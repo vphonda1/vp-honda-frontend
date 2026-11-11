@@ -100,6 +100,7 @@ const syncToMongoDB = async (data) => {
       district: v.dist,
       pinCode: v.pinCode || '',
       dob: v.dob || '',
+      nomineeName: v.nomineeName || '',
       // ये फ़ील्ड CustomerManagement के लिए जरूरी हैं
       vehicleModel: v.vehicleModel,
       variant: v.variant,
@@ -175,6 +176,7 @@ const syncToMongoDB = async (data) => {
             aadharNo: c.aadhar || c.aadharNo || '',
             panNo: c.pan || c.panNo || '',
             dob: c.dob || '',
+            nomineeName: c.nomineeName || '',
             price: parseFloat(c.price) || 0,
           }));
           setVehicleData(transformed);
@@ -212,6 +214,7 @@ const syncToMongoDB = async (data) => {
         pinCode: v.pinCode || '',
         state: 'M.P.',
         dob: v.dob || '',
+        nomineeName: v.nomineeName || '',
         financerName: v.financerName || '',
         variant: v.variant || '',
         price: v.price || 0,
@@ -456,6 +459,17 @@ const syncToMongoDB = async (data) => {
           return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
         };
 
+        // 🆕 Nominee Name (Excel में "नाम (रिश्ता) DOB" एक ही कॉलम में) — header के आगे-पीछे space हो तो भी मिल जाए
+        const nomineeOf = (row) => {
+          const k = Object.keys(row).find(h => /nomin|नॉमिनी|नामिनी/i.test(h));
+          const v = k ? row[k] : '';
+          if (v instanceof Date && !isNaN(v)) {
+            const d = new Date(v.getTime() + 12 * 3600 * 1000);
+            return `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${d.getFullYear()}`;
+          }
+          return String(v || '').trim();
+        };
+
         const transformedData = jsonData
           .filter(row => row['Cost Name'])
           .map((row, idx) => ({
@@ -468,6 +482,7 @@ const syncToMongoDB = async (data) => {
             color: row['Colour'] || '',
             variant: row['Varit '] || '',
             dob: parseExcelDate(row['DOB']),
+            nomineeName: nomineeOf(row),
             aadharNo: row['Aadhar No'] || '',
             panNo: row['PAN No'] || '',
             mobileNo: row['Mob No'] || '',
