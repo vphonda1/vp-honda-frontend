@@ -510,7 +510,10 @@ const syncToMongoDB = async (data) => {
         localStorage.setItem('vehDashboardModels', JSON.stringify(uniqueModels));
         await syncToMongoDB(transformedData);
         
-        alert('✅ डेटा सफलतापूर्वक लोड हो गया!\n💾 Data save हो गया - अगली बार auto-load होगा!');
+        const nomCount = transformedData.filter(d => d.nomineeName).length;
+        alert('✅ डेटा सफलतापूर्वक लोड हो गया!\n💾 Data save हो गया - अगली बार auto-load होगा!'
+          + `\n👥 Nominee मिले: ${nomCount} / ${transformedData.length}`
+          + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : ''));
       } catch (error) {
         alert('❌ फाइल लोड करने में त्रुटि: ' + error.message);
       }

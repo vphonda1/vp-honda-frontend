@@ -1241,13 +1241,17 @@ export default function DocumentVault() {
   //    (हर खाना साफ़ सेट होता है, ताकि पिछले ग्राहक की जानकारी बची न रह जाए)
   const folderFormFill = (folder) => {
     const prev = prevDocInfo(folder.name, folder.phone);
-    const ph10 = (folder.phone || '').toString().replace(/\D/g, '').slice(-10);
-    const nmL  = (folder.name || '').trim().toLowerCase();
-    const cust = (customerPool || []).find(c => {
-      const p = (c.phone || c.mobileNo || '').toString().replace(/\D/g, '').slice(-10);
-      const n = (c.customerName || c.name || '').trim().toLowerCase();
-      return (ph10.length === 10 && p === ph10) || (n && n === nmL);
-    }) || {};
+    // ग्राहक का record ढूँढना: पहले मोबाइल नंबर से (एक से ज़्यादा नंबर हों तो कोई भी एक मिल जाए),
+    // फिर नाम से। एक ही नाम के कई ग्राहक हों (जैसे SUNIL) तो गलत record न उठे, इसलिए नाम सिर्फ़ तब जब नंबर से न मिले।
+    const nums = (v) => ((v || '').toString().replace(/[^0-9]/g, ' ').match(/\d{10}/g) || [])
+      .concat((v || '').toString().replace(/\D/g, '').length >= 10 ? [(v || '').toString().replace(/\D/g, '').slice(-10)] : []);
+    const myNums = nums(folder.phone);
+    const nmL    = (folder.name || '').trim().toLowerCase();
+    const pool   = customerPool || [];
+    const byPhone = myNums.length ? pool.filter(c => nums(c.phone || c.mobileNo).some(n => myNums.includes(n))) : [];
+    const byName  = pool.filter(c => (c.customerName || c.name || '').trim().toLowerCase() === nmL);
+    const best    = (arr) => arr.find(c => c.nomineeName || c.nominee) || arr[0];
+    const cust    = (byPhone.length ? best(byPhone) : best(byName)) || {};
     const pickS = (...v) => { for (const x of v) if (x && String(x).trim()) return String(x).trim(); return ''; };
     return {
       customerName:  folder.name,
