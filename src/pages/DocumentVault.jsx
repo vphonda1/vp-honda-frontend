@@ -1041,7 +1041,10 @@ export default function DocumentVault() {
     // 1) फोन पर तुरंत निशान (server का इंतज़ार नहीं)
     setSentLog(prev => {
       const old = prev[k] || { count: 0 };
-      const next = { ...prev, [k]: { count: old.count + (newPack ? 1 : 0), last: new Date().toISOString(), files: nFiles || old.files || 0 } };
+      const nowIso = new Date().toISOString();
+      const hist = Array.isArray(old.history) ? old.history : [];
+      const next = { ...prev, [k]: { count: old.count + (newPack ? 1 : 0), last: nowIso, files: nFiles || old.files || 0,
+                                     history: newPack ? [...hist, nowIso].slice(-50) : hist } };
       saveSentLocal(next);
       return next;
     });
@@ -1064,11 +1067,11 @@ export default function DocumentVault() {
       const merged = { ...server };
       Object.entries(local).forEach(([k, v]) => {
         const sv = server[k];
-        if (!sv || (v?.count || 0) > (sv.count || 0)) {
+        if (!sv || (v?.count || 0) > (sv.count || 0) || ((v?.history || []).length > (sv.history || []).length)) {
           merged[k] = v;
           const [fKey, kind] = k.split('|');
           if (fKey && kind) {
-            apiFetch('/api/documents/sent-log', { method: 'POST', body: JSON.stringify({ fKey, kind, count: v.count || 1, files: v.files || 0, last: v.last }) }).catch(() => {});
+            apiFetch('/api/documents/sent-log', { method: 'POST', body: JSON.stringify({ fKey, kind, count: v.count || 1, files: v.files || 0, last: v.last, history: v.history || [] }) }).catch(() => {});
           }
         }
       });
@@ -1077,6 +1080,34 @@ export default function DocumentVault() {
     } catch (e) { console.warn('[sent-log] load fail:', e?.message); }
   };
   const sentInfo = (fKey, kind) => sentLog[`${fKey}|${kind}`] || null;
+  // हर बार की तारीख़ — एक ही तारीख़ में एक से ज़्यादा बार हुआ हो तो उन सबके साथ समय भी
+  const sentDay  = (iso) => {
+    try { const d = new Date(iso); const same = d.getFullYear() === new Date().getFullYear();
+      return d.toLocaleDateString('en-IN', same ? { day:'2-digit', month:'short' } : { day:'2-digit', month:'short', year:'numeric' }); }
+    catch { return ''; }
+  };
+  const sentTime = (iso) => {
+    try { return new Date(iso).toLocaleTimeString('en-IN', { hour:'numeric', minute:'2-digit', hour12:true }); }
+    catch { return ''; }
+  };
+  const sentLines = (si, max) => {
+    let hist = (Array.isArray(si.history) ? si.history : []).filter(h => !isNaN(new Date(h).getTime()))
+      .sort((a, b) => new Date(a) - new Date(b));
+    if (!hist.length && si.last) hist = [si.last];                 // पुराने रिकॉर्ड में सिर्फ़ आख़िरी तारीख़ थी
+    const perDay = {};
+    hist.forEach(h => { const d = sentDay(h); perDay[d] = (perDay[d] || 0) + 1; });
+    const offset = Math.max(0, (si.count || 0) - hist.length);     // history से पहले के बार (तारीख़ मालूम नहीं)
+    const rows = hist.map((h, i) => `${offset + i + 1}) ${sentDay(h)}${perDay[sentDay(h)] > 1 ? ', ' + sentTime(h) : ''}`);
+    const shown = rows.slice(-max);
+    const hidden = rows.length - shown.length + offset;
+    return hidden > 0 ? [`… पहले के ${hidden} बार`, ...shown] : shown;
+  };
+  const renderSent = (si, max, small, label) => (
+    <div style={{ fontSize: small ? 9 : 10, marginTop:3, background:'rgba(0,0,0,.35)', borderRadius:6, padding:'3px 6px', textAlign:'left', fontWeight:600, lineHeight:1.35 }}>
+      <div style={{ fontWeight:800 }}>✅ {label} ×{si.count}</div>
+      {sentLines(si, max).map((t, i) => <div key={i} style={{ opacity:0.92 }}>{t}</div>)}
+    </div>
+  );
   const sentWhen = (iso) => {
     try { return new Date(iso).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }); }
     catch { return ''; }
@@ -1614,6 +1645,9 @@ export default function DocumentVault() {
         showInAppToast('⬇️ Download शुरू', `${files.length} files — Downloads folder देखें`, 'success');
       }
 
+      // ✅ Laptop में Save हो गया — रिकॉर्ड में दर्ज करें (तारीख़-समय के साथ)
+      markSent({ fKey: folderKey(savePick.folder?.name, savePick.folder?.phone), kind: 'disk', packId: `disk-${Date.now()}` }, files.length);
+
       if (failReasons.length) {
         showInAppToast('⚠️', `${failReasons.length} document छूट गए`, 'warning');
       }
@@ -1841,24 +1875,26 @@ export default function DocumentVault() {
                     <button onClick={() => sendInsurance(folder.docs, folder)}
                       style={{ background:si?'#065f46':(insCount>=5?'#16a34a':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
                       {si ? `✅ Insurance भेजा ×${si.count}` : `🛡️ Insurance (${insCount}/${INSURANCE_REQUIRED_KEYS.length})`}
-                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.85 }}>{sentWhen(si.last)}</div>}
+                      {si && renderSent(si, 3, true, 'भेजा गया')}
                     </button>); })()}
                     {(() => { const si = sentInfo(key, 'rto'); return (
                     <button onClick={() => sendRTO(folder.docs, folder)}
                       style={{ background:si?'#065f46':(rtoCount>=6?'#7c3aed':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
                       {si ? `✅ RTO भेजा ×${si.count}` : `🚗 RTO (${rtoCount}/${RTO_REQUIRED_KEYS.length})`}
-                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.85 }}>{sentWhen(si.last)}</div>}
+                      {si && renderSent(si, 3, true, 'भेजा गया')}
                     </button>); })()}
                     {(() => { const si = sentInfo(key, 'su'); return (
                     <button onClick={() => sendSUTax(folder.docs, folder)}
                       style={{ background:si?'#065f46':(suCount>=4?'#f59e0b':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
                       {si ? `✅ SU Tax भेजा ×${si.count}` : `📄 SU Tax (${suCount}/${SU_TAX_REQUIRED_KEYS.length})`}
-                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.85 }}>{sentWhen(si.last)}</div>}
+                      {si && renderSent(si, 3, true, 'भेजा गया')}
                     </button>); })()}
+                    {(() => { const si = sentInfo(key, 'disk'); return (
                     <button onClick={() => openSavePicker(folder.docs, folder)}
-                      style={{ background:'#0891b2', color:'#fff', border:'none', padding:'7px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                      💾 Save ({folder.docs.length})
-                    </button>
+                      style={{ background:si?'#065f46':'#0891b2', color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
+                      {si ? `✅ Save हुआ ×${si.count}` : `💾 Save (${folder.docs.length})`}
+                      {si && renderSent(si, 3, true, 'Save हुआ')}
+                    </button>); })()}
                   </div>
                   <ChevronRight size={16} color="#475569" style={{ cursor:'pointer', flexShrink:0 }} onClick={() => { setActiveFolder(key); setView('folder_detail'); }}/>
                 </div>
@@ -1890,11 +1926,7 @@ export default function DocumentVault() {
                   style={{ background: sentInfo(activeFolder, 'ins') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#16a34a,#15803d)', color:'#fff', border: sentInfo(activeFolder, 'ins') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'ins') ? '✅' : '🛡️'}</div>
                   <div>Insurance Documents</div>
-                  {sentInfo(activeFolder, 'ins') && (
-                    <div style={{ fontSize:10, marginTop:3, background:'rgba(0,0,0,.35)', borderRadius:6, padding:'3px 6px', display:'inline-block' }}>
-                      ✅ भेजा गया ×{sentInfo(activeFolder, 'ins').count} · {sentWhen(sentInfo(activeFolder, 'ins').last)}
-                    </div>
-                  )}
+                  {sentInfo(activeFolder, 'ins') && renderSent(sentInfo(activeFolder, 'ins'), 5, false, 'भेजा गया')}
                   <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{insCount}/{INSURANCE_REQUIRED_KEYS.length} ready</div>
                   {INSURANCE_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
@@ -1902,11 +1934,7 @@ export default function DocumentVault() {
                   style={{ background: sentInfo(activeFolder, 'rto') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color:'#fff', border: sentInfo(activeFolder, 'rto') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'rto') ? '✅' : '🚗'}</div>
                   <div>RTO / Pal</div>
-                  {sentInfo(activeFolder, 'rto') && (
-                    <div style={{ fontSize:10, marginTop:3, background:'rgba(0,0,0,.35)', borderRadius:6, padding:'3px 6px', display:'inline-block' }}>
-                      ✅ भेजा गया ×{sentInfo(activeFolder, 'rto').count} · {sentWhen(sentInfo(activeFolder, 'rto').last)}
-                    </div>
-                  )}
+                  {sentInfo(activeFolder, 'rto') && renderSent(sentInfo(activeFolder, 'rto'), 5, false, 'भेजा गया')}
                   <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{rtoCount}/{RTO_REQUIRED_KEYS.length} ready</div>
                   {RTO_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
@@ -1914,18 +1942,15 @@ export default function DocumentVault() {
                   style={{ background: sentInfo(activeFolder, 'su') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#f59e0b,#d97706)', color:'#fff', border: sentInfo(activeFolder, 'su') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'su') ? '✅' : '📄'}</div>
                   <div>SU Tax Invoice</div>
-                  {sentInfo(activeFolder, 'su') && (
-                    <div style={{ fontSize:10, marginTop:3, background:'rgba(0,0,0,.35)', borderRadius:6, padding:'3px 6px', display:'inline-block' }}>
-                      ✅ भेजा गया ×{sentInfo(activeFolder, 'su').count} · {sentWhen(sentInfo(activeFolder, 'su').last)}
-                    </div>
-                  )}
+                  {sentInfo(activeFolder, 'su') && renderSent(sentInfo(activeFolder, 'su'), 5, false, 'भेजा गया')}
                   <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{suCount}/{SU_TAX_REQUIRED_KEYS.length} ready</div>
                   {SU_TAX_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
                 <button onClick={() => openSavePicker(folder.docs, folder)}
-                  style={{ background:'linear-gradient(135deg,#0891b2,#0e7490)', color:'#fff', border:'none', padding:12, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
-                  <div style={{ fontSize:18, marginBottom:3 }}>💾</div>
+                  style={{ background: sentInfo(activeFolder, 'disk') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#0891b2,#0e7490)', color:'#fff', border: sentInfo(activeFolder, 'disk') ? '2px solid #34d399' : '2px solid transparent', padding:12, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
+                  <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'disk') ? '✅' : '💾'}</div>
                   <div>Laptop में Save</div>
+                  {sentInfo(activeFolder, 'disk') && renderSent(sentInfo(activeFolder, 'disk'), 5, false, 'Save हुआ')}
                   <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{folder.docs.length} documents</div>
                   <div style={{ fontSize:9, marginTop:3, opacity:0.85 }}>चुनकर hard disk में save करें</div>
                 </button>
