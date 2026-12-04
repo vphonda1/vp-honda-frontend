@@ -1108,6 +1108,15 @@ export default function DocumentVault() {
       {sentLines(si, max).map((t, i) => <div key={i} style={{ opacity:0.92 }}>{t}</div>)}
     </div>
   );
+  // list की एक-लाइन वाली row के लिए: सिर्फ़ आख़िरी बार की तारीख़ (पूरी सूची tooltip/detail में)
+  const sentLast = (si) => { const ls = sentLines(si, 1); return (ls[ls.length - 1] || '').replace(/^\d+\)\s*/, ''); };
+  // 3D उभरा हुआ बटन
+  const btn3d = (c1, c2, edge) => ({
+    background:`linear-gradient(180deg,${c1},${c2})`, color:'#fff', border:'none', borderBottom:`3px solid ${edge}`,
+    boxShadow:'0 3px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.28)', padding:'4px 10px', borderRadius:8,
+    fontSize:11, fontWeight:800, cursor:'pointer', whiteSpace:'nowrap', lineHeight:1.25, textAlign:'center', flexShrink:0,
+  });
+  const SENT3D = ['#10b981', '#047857', '#064e3b'];
   const sentWhen = (iso) => {
     try { return new Date(iso).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }); }
     catch { return ''; }
@@ -1848,6 +1857,7 @@ export default function DocumentVault() {
       {/* FOLDER LIST */}
       {view === 'folders' && !activeFolder && (
         <div>
+          <style>{`.vp3d{transition:transform .06s, box-shadow .06s} .vp3d:active{transform:translateY(2px);box-shadow:0 1px 2px rgba(0,0,0,.5)}`}</style>
           {visibleFolders.length === 0 ? (
             <div style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:12, padding:40, textAlign:'center', color:'#64748b' }}>
               {search ? '❌ कोई customer नहीं मिला' : '+ Add Document से शुरू करें'}
@@ -1857,46 +1867,54 @@ export default function DocumentVault() {
             const rtoCount = folder.docs.filter(d => RTO_REQUIRED_KEYS.includes(d.docType)).length;
             const suCount  = folder.docs.filter(d => SU_TAX_REQUIRED_KEYS.includes(d.docType)).length;
             return (
-              <div key={key} style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:12, padding:14, marginBottom:8 }}>
-                <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
-                  <div style={{ width:44, height:44, background:'#1e40af', borderRadius:10, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, flexShrink:0 }}>📁</div>
-                  <div style={{ flex:1, minWidth:140, cursor:'pointer' }} onClick={() => { setActiveFolder(key); setView('folder_detail'); }}>
-                    <p style={{ fontWeight:800, fontSize:14, margin:'0 0 2px' }}>{folder.name}</p>
-                    <p style={{ fontSize:11, color:'#94a3b8', margin:0 }}>📞 {folder.phone || '—'} · {folder.docs.length} docs</p>
-                    {folder.nomineeName   && <p style={{ fontSize:10, color:'#c084fc', margin:'2px 0 0' }}>Nominee: {folder.nomineeName}</p>}
-                    {folder.hypothecation && <p style={{ fontSize:10, color:'#fbbf24', margin:'2px 0 0' }}>Bank: {folder.hypothecation}</p>}
-                    <div style={{ display:'flex', gap:3, marginTop:4, flexWrap:'wrap' }}>
-                      {folder.docs.slice(0,4).map((d,i) => <span key={i} style={{ background:'#1e293b', color:'#94a3b8', padding:'1px 5px', borderRadius:3, fontSize:9 }}>{d.docIcon}</span>)}
-                      {folder.docs.length > 4 && <span style={{ color:'#64748b', fontSize:9 }}>+{folder.docs.length-4}</span>}
-                    </div>
-                  </div>
-                  <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
-                    {(() => { const si = sentInfo(key, 'ins'); return (
-                    <button onClick={() => sendInsurance(folder.docs, folder)}
-                      style={{ background:si?'#065f46':(insCount>=5?'#16a34a':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                      {si ? `✅ Insurance भेजा ×${si.count}` : `🛡️ Insurance (${insCount}/${INSURANCE_REQUIRED_KEYS.length})`}
-                      {si && renderSent(si, 3, true, 'भेजा गया')}
+              <div key={key} style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:10, padding:'7px 10px', marginBottom:6 }}>
+                <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+                  {/* 👤 customer का नाम — 3D बटन (दबाने पर folder खुलेगा) */}
+                  <button className="vp3d" onClick={() => { setActiveFolder(key); setView('folder_detail'); }}
+                    title={[folder.nomineeName && `Nominee: ${folder.nomineeName}`, folder.hypothecation && `Bank: ${folder.hypothecation}`].filter(Boolean).join('\n')}
+                    style={{ ...btn3d('#3b82f6', '#1d4ed8', '#1e3a8a'), fontSize:13, padding:'6px 12px', maxWidth:230, overflow:'hidden', textOverflow:'ellipsis', textAlign:'left' }}>
+                    📁 {folder.name}
+                  </button>
+                  <div style={{ flex:1, minWidth:0 }}/>
+                  <div style={{ display:'flex', gap:6, alignItems:'stretch', flexWrap:'wrap' }}>
+                    {(() => { const si = sentInfo(key, 'ins'); const c = si ? SENT3D : (insCount>=5 ? ['#22c55e','#15803d','#14532d'] : ['#64748b','#475569','#1e293b']); return (
+                    <button className="vp3d" onClick={() => sendInsurance(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
+                      style={btn3d(c[0], c[1], c[2])}>
+                      {si ? `✅ Insurance ×${si.count}` : `🛡️ Insurance ${insCount}/${INSURANCE_REQUIRED_KEYS.length}`}
+                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
-                    {(() => { const si = sentInfo(key, 'rto'); return (
-                    <button onClick={() => sendRTO(folder.docs, folder)}
-                      style={{ background:si?'#065f46':(rtoCount>=6?'#7c3aed':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                      {si ? `✅ RTO भेजा ×${si.count}` : `🚗 RTO (${rtoCount}/${RTO_REQUIRED_KEYS.length})`}
-                      {si && renderSent(si, 3, true, 'भेजा गया')}
+                    {(() => { const si = sentInfo(key, 'rto'); const c = si ? SENT3D : (rtoCount>=6 ? ['#8b5cf6','#6d28d9','#4c1d95'] : ['#64748b','#475569','#1e293b']); return (
+                    <button className="vp3d" onClick={() => sendRTO(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
+                      style={btn3d(c[0], c[1], c[2])}>
+                      {si ? `✅ RTO ×${si.count}` : `🚗 RTO ${rtoCount}/${RTO_REQUIRED_KEYS.length}`}
+                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
-                    {(() => { const si = sentInfo(key, 'su'); return (
-                    <button onClick={() => sendSUTax(folder.docs, folder)}
-                      style={{ background:si?'#065f46':(suCount>=4?'#f59e0b':'#334155'), color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                      {si ? `✅ SU Tax भेजा ×${si.count}` : `📄 SU Tax (${suCount}/${SU_TAX_REQUIRED_KEYS.length})`}
-                      {si && renderSent(si, 3, true, 'भेजा गया')}
+                    {(() => { const si = sentInfo(key, 'su'); const c = si ? SENT3D : (suCount>=4 ? ['#fbbf24','#d97706','#92400e'] : ['#64748b','#475569','#1e293b']); return (
+                    <button className="vp3d" onClick={() => sendSUTax(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
+                      style={btn3d(c[0], c[1], c[2])}>
+                      {si ? `✅ SU Tax ×${si.count}` : `📄 SU Tax ${suCount}/${SU_TAX_REQUIRED_KEYS.length}`}
+                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
-                    {(() => { const si = sentInfo(key, 'disk'); return (
-                    <button onClick={() => openSavePicker(folder.docs, folder)}
-                      style={{ background:si?'#065f46':'#0891b2', color:'#fff', border:si?'2px solid #34d399':'2px solid transparent', padding:'6px 12px', borderRadius:8, fontSize:11, fontWeight:700, cursor:'pointer', whiteSpace:'nowrap' }}>
-                      {si ? `✅ Save हुआ ×${si.count}` : `💾 Save (${folder.docs.length})`}
-                      {si && renderSent(si, 3, true, 'Save हुआ')}
+                    {(() => { const si = sentInfo(key, 'disk'); const c = si ? SENT3D : ['#06b6d4','#0e7490','#164e63']; return (
+                    <button className="vp3d" onClick={() => openSavePicker(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
+                      style={btn3d(c[0], c[1], c[2])}>
+                      {si ? `✅ Save ×${si.count}` : `💾 Save ${folder.docs.length}`}
+                      {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
                   </div>
                   <ChevronRight size={16} color="#475569" style={{ cursor:'pointer', flexShrink:0 }} onClick={() => { setActiveFolder(key); setView('folder_detail'); }}/>
+                </div>
+                {/* सारी जानकारी — पहले की तरह दिखती रहे (अलग-अलग छोटे डिब्बे, एक ही पंक्ति में, जगह कम पड़े तो नीचे उतर जाएँ) */}
+                <div onClick={() => { setActiveFolder(key); setView('folder_detail'); }}
+                  style={{ display:'flex', alignItems:'center', gap:6, flexWrap:'wrap', marginTop:6, cursor:'pointer' }}>
+                  <span style={{ fontSize:11, color:'#94a3b8', background:'#1e293b', borderRadius:6, padding:'2px 8px' }}>📞 {folder.phone || '—'} · {folder.docs.length} docs</span>
+                  {folder.vehicleModel  && <span style={{ fontSize:11, color:'#7dd3fc', background:'#0c4a6e55', borderRadius:6, padding:'2px 8px' }}>🏍️ {folder.vehicleModel}</span>}
+                  {folder.nomineeName   && <span style={{ fontSize:11, color:'#c084fc', background:'#581c8755', borderRadius:6, padding:'2px 8px' }}>👤 Nominee: {folder.nomineeName}</span>}
+                  {folder.hypothecation && <span style={{ fontSize:11, color:'#fbbf24', background:'#78350f55', borderRadius:6, padding:'2px 8px' }}>🏦 Bank: {folder.hypothecation}</span>}
+                  <span style={{ display:'inline-flex', gap:3, alignItems:'center' }}>
+                    {folder.docs.slice(0,4).map((d,i) => <span key={i} style={{ background:'#1e293b', color:'#94a3b8', padding:'1px 5px', borderRadius:3, fontSize:9 }}>{d.docIcon}</span>)}
+                    {folder.docs.length > 4 && <span style={{ color:'#64748b', fontSize:9 }}>+{folder.docs.length-4}</span>}
+                  </span>
                 </div>
               </div>
             );
