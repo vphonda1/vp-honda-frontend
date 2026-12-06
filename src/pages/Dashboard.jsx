@@ -103,7 +103,7 @@ const buildSummaryPL = (ov, serverRows) => (serverRows?.length ? serverRows : BA
   const gift = num('gift', row.gift), accesory = num('accesory', row.accesory);
   const rent = num('rent', row.rent), other = num('other', row.other), parts = num('parts', row.parts);
   return { ...row, gift, accesory, rent, other, parts,
-    pft: row.access + row.rto + row.ins + row.service + gift + accesory + rent + other + parts };
+    pft: row.access + row.rto + row.ins + row.service + (row.ew || 0) + gift + accesory + rent + other + parts };
 });
 
 // ── UI atoms ─────────────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ export default function Dashboard({ user }) {
   }), [overrides, pnlRows, yr, mo]);
 
   const totalPft = plData.reduce((s, r) => s + r.pft, 0);
-  const totalRev = plData.reduce((s, r) => s + r.access + r.rto + r.ins + r.service, 0);
+  const totalRev = plData.reduce((s, r) => s + r.access + r.rto + r.ins + r.service + (r.ew || 0), 0);
   const totalExp = plData.reduce((s, r) => s + Math.abs(r.rent) + Math.abs(r.other) + Math.abs(r.parts) + Math.abs(r.gift) + Math.abs(r.accesory), 0);
 
   const saveOverride = (row, field, value) => {
@@ -880,7 +880,7 @@ export default function Dashboard({ user }) {
                   <YAxis tick={{ fill:C.muted, fontSize:10 }} tickFormatter={fmtINR}/>
                   <Tooltip content={<Tip/>}/>
                   <Legend wrapperStyle={{ fontSize:11 }}/>
-                  <Bar dataKey="access"  name="Accessories" stackId="r" fill={C.blue}/>
+                  <Bar dataKey="access"  name="Access (Accs)" stackId="r" fill={C.blue}/>
                   <Bar dataKey="rto"     name="RTO"         stackId="r" fill={C.purple}/>
                   <Bar dataKey="ins"     name="Insurance"   stackId="r" fill={C.amber}/>
                   <Bar dataKey="service" name="Service"     stackId="r" fill={C.green}/>
