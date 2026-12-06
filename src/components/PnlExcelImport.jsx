@@ -24,13 +24,15 @@ const FIELDS = [
   { key:'vehSale',  label:'गाड़ियाँ बिकीं',    need:false, match:['vehsale','vehiclesale','vehsold','vehsales'] },
   { key:'fin',      label:'Finance वाली',     need:false, match:['fin','finance','financed'] },
   { key:'cash',     label:'Cash वाली',        need:false, match:['cash','cashsale'] },
-  { key:'access',   label:'Accessories आमदनी', need:false, match:['access','accessmargin','accessories','accessorymargin'] },
+  // ⚠️ Access ("Accs") = गाड़ी बिक्री पर मिलने वाला Accessories का मुनाफ़ा (आमदनी). यह "Accessory" (ख़रीद / ख़र्च) से बिल्कुल अलग है —
+  //    इसलिए Accessory / Accessories नाम वाला कोई भी column यहाँ नहीं आएगा (exclude), वह नीचे "Accessory खरीद" में जाएगा.
+  { key:'access',   label:'Access / Accs (मुनाफ़ा)', need:false, match:['accs','access','accsmargin','accessmargin','accsprofit','accessprofit','vehaccs'], exclude:['accessor','accesor','acessor'] },
   { key:'rto',      label:'RTO margin',       need:false, match:['rto','rtomargine','rtomargin'] },
   { key:'ins',      label:'Insurance margin', need:false, match:['insurance','insurancemrgine','insurancemargin','insmargin'] },
   { key:'service',  label:'Service आमदनी',    need:false, match:['service','serviceprice','servicemargin','vehservic'] },
   { key:'ew',       label:'EW (warranty)',    need:false, match:['ew','extendedwarranty','ewmargin'] },
   { key:'gift',     label:'Gift ख़र्च',        need:false, match:['gift','gifts'] },
-  { key:'accesory', label:'Accessory खरीद',   need:false, match:['accesorybuy','accessorybuy','acessories','accessorypurchase'] },
+  { key:'accesory', label:'Accessory खरीद (ख़र्च)', need:false, match:['accesory','accessory','accesorybuy','accessorybuy','accessorybuying','acessories','accessories','accessorypurchase','accesorypurchase','accbuy','accessoryexp'] },
   { key:'rent',     label:'किराया + वेतन',     need:false, match:['rentsallery','rentsalary','rent','sallery','salary','rentsal'] },
   { key:'other',    label:'अन्य ख़र्च',        need:false, match:['otherexpense','other','otherexp','misc'] },
   { key:'parts',    label:'Parts खरीद',       need:false, match:['partspurcs','partspurchase','parts','partsbuy'] },
@@ -175,11 +177,12 @@ export default function PnlExcelImport({ onDone, onClose }) {
    *     40 = नाम के अंदर header, पर तभी जब header काफ़ी लंबा हो
    */
   const autoMap = (header) => {
-    const score = (fieldMatches, h) => {
+    const score = (field, h) => {
       const n = norm(h);
       if (!n) return 0;
+      if (field.exclude && field.exclude.some(x => n.includes(x))) return 0;   // इस खाने में नहीं जाना चाहिए
       let best = 0;
-      for (const mt of fieldMatches) {
+      for (const mt of field.match) {
         if (n === mt) best = Math.max(best, 100);
         else if (n.includes(mt)) best = Math.max(best, 80 - (n.length - mt.length));
         else if (mt.includes(n) && n.length >= 6) best = Math.max(best, 40);
@@ -191,7 +194,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
     const pairs = [];
     FIELDS.forEach(f => {
       header.forEach((h, i) => {
-        const sc = score(f.match, h);
+        const sc = score(f, h);
         if (sc > 0) pairs.push({ field: f.key, col: i, sc });
       });
     });
