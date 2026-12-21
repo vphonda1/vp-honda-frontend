@@ -202,6 +202,7 @@ export default function Dashboard({ user }) {
   const [oldBikes, setOldBikes]           = useState([]);
   const [overrides, setOverrides]         = useState(() => getLS(LS_PL_OVERRIDES, {}));
   const [pnlRows,   setPnlRows]           = useState(null);   // server से आया P&L (null = अभी नहीं आया)
+  const [pnlMeta,   setPnlMeta]           = useState(null);   // 🆕 Summary की मॉडल-वार तालिका + नोट
   const [showImport, setShowImport]       = useState(false);
   const pulseRef                          = useRef(null);   // आख़िरी बार की "मुहर"
   const [targets, setTargets]             = useState(() => getLS(LS_TARGETS, {}));
@@ -259,6 +260,9 @@ export default function Dashboard({ user }) {
         const d = await r.json();
         if (Array.isArray(d) && d.length) setPnlRows(d);
       }
+      // 🆕 मॉडल-वार तालिका + नोट (पुराना backend हो तो चुपचाप छोड़ दो)
+      const mr = await fetch(api('/api/pnl/meta')).catch(() => null);
+      if (mr && mr.ok) setPnlMeta(await mr.json());
     } catch {}
 
     setLastUpd(new Date());
@@ -889,6 +893,109 @@ export default function Dashboard({ user }) {
                 </BarChart>
               </ResponsiveContainer>
             </Panel>
+
+            {/* 🆕 Summary sheet का नीचे वाला हिस्सा — गाड़ी ख़रीद, सर्विस संख्या, EW, Acc+EW मुनाफ़ा */}
+            {plData.some(r => r.vehPurchase != null || r.serviceQty != null || r.ewQty != null || r.vehSaleText) && (() => {
+              const t = k => plData.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+              const cell = { padding:'6px 7px', textAlign:'right', whiteSpace:'nowrap' };
+              return (
+                <Panel>
+                  <SH title="📋 Summary — गाड़ी, सर्विस और EW" sub="Excel Summary की नीचे वाली तालिका. Acc+EW मुनाफ़ा = Margine − EW लागत − Acessories (यह TOTAL PFT में नहीं जुड़ता)"/>
+                  <div style={{ overflowX:'auto' }}>
+                    <table style={{ width:'100%', borderCollapse:'collapse', fontSize:11.5, minWidth:900 }}>
+                      <thead>
+                        <tr style={{ color:C.muted }}>
+                          {['महीना','बिक्री (F+C)','DLX / STD ब्योरा','गाड़ी ख़रीद','सर्विस','EW संख्या','EW लागत','Acc+EW वसूली','Acessories','Acc+EW मुनाफ़ा'].map((h, i) => (
+                            <th key={h} style={{ ...cell, textAlign: i < 3 ? 'left' : 'right', borderBottom:`1px solid ${C.border}`, fontWeight:700 }}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plData.map(r => (
+                          <tr key={r.lbl} style={{ borderBottom:'1px solid rgba(255,255,255,.04)' }}>
+                            <td style={{ ...cell, textAlign:'left', fontWeight:700 }}>{r.lbl}</td>
+                            <td style={{ ...cell, textAlign:'left' }}>{r.vehSaleText || `${r.fin || 0}(F)+${r.cash || 0}(C) = ${r.veh}`}</td>
+                            <td style={{ ...cell, textAlign:'left', color:C.muted, fontSize:10.5, maxWidth:260, whiteSpace:'normal' }}
+                                title={`DLX:\n${r.dlxText || ''}\n\nSTD:\n${r.stdText || ''}`}>
+                              {[r.dlxText, r.stdText].filter(Boolean).map(x => x.replace(/\s*\n\s*/g, ' · ')).join('  |  ') || '—'}
+                            </td>
+                            <td style={cell}>{r.vehPurchase ?? '—'}</td>
+                            <td style={cell}>{r.serviceQty ?? '—'}</td>
+                            <td style={cell}>{r.ewQty ?? '—'}</td>
+                            <td style={{ ...cell, color:'#fca5a5' }}>{r.ewCost == null ? '—' : fmtINR(r.ewCost)}</td>
+                            <td style={{ ...cell, color:C.green }}>{r.ewMargin == null ? '—' : fmtINR(r.ewMargin)}</td>
+                            <td style={{ ...cell, color:'#fca5a5' }}>{r.accBuy == null ? '—' : fmtINR(r.accBuy)}</td>
+                            <td style={{ ...cell, fontWeight:800, color:(r.accEwPft || 0) >= 0 ? C.green : C.rose }}>{r.accEwPft == null ? '—' : fmtINR(r.accEwPft)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr style={{ borderTop:`2px solid ${C.border}`, fontWeight:900 }}>
+                          <td style={{ ...cell, textAlign:'left' }}>कुल</td>
+                          <td style={{ ...cell, textAlign:'left' }}>{plTotals.veh} गाड़ियाँ</td>
+                          <td style={cell}></td>
+                          <td style={cell}>{t('vehPurchase')}</td>
+                          <td style={cell}>{t('serviceQty')}</td>
+                          <td style={cell}>{t('ewQty')}</td>
+                          <td style={{ ...cell, color:'#fca5a5' }}>{fmtINR(t('ewCost'))}</td>
+                          <td style={{ ...cell, color:C.green }}>{fmtINR(t('ewMargin'))}</td>
+                          <td style={{ ...cell, color:'#fca5a5' }}>{fmtINR(t('accBuy'))}</td>
+                          <td style={{ ...cell, color:t('accEwPft') >= 0 ? C.green : C.rose }}>{fmtINR(t('accEwPft'))}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  {pnlMeta?.notes?.length > 0 && (
+                    <div style={{ display:'flex', flexWrap:'wrap', gap:8, marginTop:12 }}>
+                      {pnlMeta.notes.map(n => (
+                        <div key={n.label} style={{ background:'rgba(255,255,255,.04)', border:`1px solid ${C.border}`, borderRadius:10, padding:'7px 11px', fontSize:11.5 }}>
+                          <span style={{ color:C.muted }}>{n.label}: </span>
+                          <b style={{ color:n.value >= 0 ? C.green : C.rose }}>{fmtINR(n.value)}</b>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Panel>
+              );
+            })()}
+
+            {/* 🆕 मॉडल-वार बिक्री (Summary की बाईं तालिका — पूरे समय की) */}
+            {pnlMeta?.models?.length > 0 && (
+              <Panel>
+                <SH title="🏍️ मॉडल-वार बिक्री (Summary)" sub="शुरू से अब तक — STD / DLX / कुल"/>
+                <div style={{ overflowX:'auto' }}>
+                  <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12, minWidth:360 }}>
+                    <thead>
+                      <tr style={{ color:C.muted }}>
+                        {['मॉडल','STD','DLX','कुल'].map((h, i) => (
+                          <th key={h} style={{ padding:'6px 8px', textAlign: i ? 'right' : 'left', borderBottom:`1px solid ${C.border}` }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pnlMeta.models.map(m => (
+                        <tr key={m.model} style={{ borderBottom:'1px solid rgba(255,255,255,.04)' }}>
+                          <td style={{ padding:'6px 8px', fontWeight:700 }}>{m.model}</td>
+                          <td style={{ padding:'6px 8px', textAlign:'right' }}>{m.std}</td>
+                          <td style={{ padding:'6px 8px', textAlign:'right' }}>{m.dlx}</td>
+                          <td style={{ padding:'6px 8px', textAlign:'right', fontWeight:800 }}>{m.qty}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {pnlMeta.modelTotal && (
+                      <tfoot>
+                        <tr style={{ borderTop:`2px solid ${C.border}`, fontWeight:900 }}>
+                          <td style={{ padding:'7px 8px' }}>कुल</td>
+                          <td style={{ padding:'7px 8px', textAlign:'right' }}>{pnlMeta.modelTotal.std}</td>
+                          <td style={{ padding:'7px 8px', textAlign:'right' }}>{pnlMeta.modelTotal.dlx}</td>
+                          <td style={{ padding:'7px 8px', textAlign:'right' }}>{pnlMeta.modelTotal.qty}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </Panel>
+            )}
 
             <Panel>
               <SH title="💸 ख़र्च" sub="Accessory ख़रीद = Excel का Accesory (Buy) कॉलम — यह ख़र्च है"/>

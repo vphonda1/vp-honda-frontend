@@ -12,6 +12,7 @@ import { sendWhatsApp, buildInvoiceWAMessage, showInAppToast } from '../utils/sm
 import { HONDA_MODELS, HONDA_COLORS, FINANCE_COMPANIES, findModel, getHSN, getModelsByCategory, calculateTaxBreakdown } from './hondaRateList';
 // 🚚 गाड़ी स्टॉक — इसी पन्ने का तीसरा टैब; उसी Excel की "Challan_(2)" sheet से
 import { findStockSheets, readSheet, importStockSheets } from '../utils/stockExcel';
+import { readCostDetl, costDetlToCustomer } from '../utils/excelImporters';   // 🆕 एक ही cost_detl नियम
 const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
 
 /** app का login (मालिक/स्टाफ़) — स्टॉक टैब और Admin पहचान के लिए */
@@ -101,32 +102,7 @@ export default function VehDashboard() {
 const syncToMongoDB = async (data) => {
   try {
     // ✅ अब हर customer के लिए linkedVehicle बनाकर भेजेंगे
-    const syncData = data.map(v => ({
-      customerName: v.customerName,
-      fatherName: v.fatherName,
-      phone: v.mobileNo,
-      aadhar: v.aadharNo || '',
-      pan: v.panNo || '',
-      address: v.address,
-      district: v.dist,
-      pinCode: v.pinCode || '',
-      dob: v.dob || '',
-      nomineeName: v.nomineeName || '',
-      // ये फ़ील्ड CustomerManagement के लिए जरूरी हैं
-      vehicleModel: v.vehicleModel,
-      variant: v.variant,
-      vehicleColor: v.color,
-      engineNo: v.engineNo,
-      chassisNo: v.chassisNo,
-      registrationNo: v.regNo,
-      keyNo: v.keyNo,
-      batteryNo: v.batteryNo,
-      invoiceDate: v.date,
-      financeCompany: v.financerName,
-      price: v.price || 0,
-      insurance: v.insurance || 0,
-      rto: v.rto || 0,
-    }));
+    const syncData = data.map(costDetlToCustomer);   // 🆕 साझा mapping (excelImporters.js)
     const res = await fetch(api('/api/customers/sync'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -402,90 +378,19 @@ const syncToMongoDB = async (data) => {
     reader.onload = async (event) => {
       try {
         const workbook = XLSX.read(event.target.result, { cellDates: true });
-        const worksheet = workbook.Sheets['cost_detl'];
-        const jsonData = XLSX.utils.sheet_to_json(worksheet);
-        
-        const rateSheet = workbook.Sheets['Rate_List'];
-        const priceMap = {};
-        if (rateSheet) {
-          const rateData = XLSX.utils.sheet_to_json(rateSheet, { header: 1 });
-          for (let i = 0; i < rateData.length; i++) {
-            const row = rateData[i];
-            if (!row) continue;
-            const model = row[1];
-            const exShowroom = parseFloat(row[4]);
-            const taxRate = parseFloat(row[15]);
-            if (model && typeof model === 'string' && model.length > 3 && exShowroom > 0) {
-              priceMap[model.trim().toUpperCase()] = { exShowroom, taxRate: taxRate || 0 };
-            }
-          }
+        // 🆕 cost_detl + Rate_List अब utils/excelImporters.js के एक ही नियम से पढ़े जाते हैं
+        //    (Excel इंपोर्ट केंद्र भी यही चलाता है). फ़ायदा: तारीख़ अब एक दिन पीछे नहीं
+        //    खिसकती (1 तारीख़ की बिक्री पिछले महीने में नहीं गिनी जाती), और नीचे की
+        //    finance कंपनियों की सूची ग्राहक नहीं बनती.
+        const cd = readCostDetl(XLSX, workbook);
+        if (!cd.ok) { alert('❌ ' + (cd.error || 'cost_detl में कोई ग्राहक नहीं मिला')); return; }
+        const priceMap = cd.priceMap;
+        if (Object.keys(priceMap).length) {
           setRatePrices(priceMap);
           localStorage.setItem('sharedRatePrices', JSON.stringify(priceMap));
         }
-        
-        const parseExcelDate = (val) => {
-          if (!val) return '';
-          let d;
-          if (val instanceof Date) d = val;
-          else if (typeof val === 'number') d = new Date(Math.round((val - 25569) * 86400 * 1000) + 43200000);
-          else {
-            const str = String(val).trim();
-            const parts = str.split(/[\/\-\.]/);
-            if (parts.length === 3) {
-              let a = parseInt(parts[0]), b = parseInt(parts[1]), c = parseInt(parts[2]);
-              if (c > 100) d = new Date(c, b-1, a);
-              else if (a > 100) d = new Date(a, b-1, c);
-              else d = new Date(str);
-            } else d = new Date(str);
-          }
-          if (!d || isNaN(d.getTime())) return '';
-          return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
-        };
+        const transformedData = cd.rows;
 
-        // 🆕 Nominee Name (Excel में "नाम (रिश्ता) DOB" एक ही कॉलम में) — header के आगे-पीछे space हो तो भी मिल जाए
-        const nomineeOf = (row) => {
-          const k = Object.keys(row).find(h => /nomin|नॉमिनी|नामिनी/i.test(h));
-          const v = k ? row[k] : '';
-          if (v instanceof Date && !isNaN(v)) {
-            const d = new Date(v.getTime() + 12 * 3600 * 1000);
-            return `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${d.getFullYear()}`;
-          }
-          return String(v || '').trim();
-        };
-
-        // ⚠️ cost_detl के नीचे Cost Name कॉलम में finance कंपनियों की सूची भी है (HDB, MUTHOOT, CASH…)
-        //    — उनमें न तारीख़, न गाड़ी, न चेसिस. पहले ये 8 नाम भी "ग्राहक" बनकर जुड़ जाते थे.
-        const isCustomerRow = (row) => row['Cost Name'] && (row['Date'] || row['Veh '] || row['Chassis No'] || row['Mob No']);
-        const transformedData = jsonData
-          .filter(isCustomerRow)
-          .map((row, idx) => ({
-            id: idx,
-            customerName: row['Cost Name'] || '',
-            fatherName: row['Father'] || '',
-            sNo: row['S No'] || '',
-            date: parseExcelDate(row['Date']),
-            vehicleModel: row['Veh '] || '',
-            color: row['Colour'] || '',
-            variant: row['Varit '] || '',
-            dob: parseExcelDate(row['DOB']),
-            nomineeName: nomineeOf(row),
-            aadharNo: row['Aadhar No'] || '',
-            panNo: row['PAN No'] || '',
-            mobileNo: row['Mob No'] || '',
-            address: row['Add'] || '',
-            dist: row['Dist'] || '',
-            pinCode: row['Pin Code'] || '',
-            engineNo: row['Ingine No'] || '',
-            chassisNo: row['Chassis No'] || '',
-            keyNo: row['Key No'] || '',
-            financerName: row['Fin/ Cash'] || row['Fin/Cash'] || row['Financer'] || row['Finance'] || '',
-            batteryNo: row['Bty No'] || row['Battery No'] || '',
-            regNo: row['Veh Reg No'] || '',
-            price: parseFloat(row['Price']) || 0,
-            insurance: parseFloat(row['Insurance']) || 0,
-            rto: parseFloat(row['RTO']) || 0
-          }));
-        
         syncModeRef.current = 'skip';           // नीचे ख़ुद एक बार sync करते हैं (पहले दो बार होता था)
         setVehicleData(transformedData);
         setFilteredData(transformedData);
@@ -499,7 +404,7 @@ const syncToMongoDB = async (data) => {
         
         const nomCount = transformedData.filter(d => d.nomineeName).length;
         // 📅 तारीख़ जाँच — ख़ाली या शोरूम खुलने (Sep 2024) से पहले की तारीख़ = Excel में टाइपिंग की ग़लती
-        const badDates = transformedData.filter(d => !d.date || d.date < '2024-09-01' || d.date > new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+        const badDates = cd.badDates;
         alert('✅ डेटा सफलतापूर्वक लोड हो गया!' + (synced ? '\n💾 Server पर भी सेव हो गया।' : '\n⚠️ Server पर सेव नहीं हुआ — सिर्फ़ इस phone में है।')
           + `\n👥 Nominee मिले: ${nomCount} / ${transformedData.length}`
           + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : '')
