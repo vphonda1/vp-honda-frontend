@@ -317,7 +317,7 @@ export default function App() {
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsAnalytics user={user} /></AdminOnly>} />
               <Route path="/data-management" element={<AdminOnly user={user}><DataManagement /></AdminOnly>} />
-              <Route path="/data-import"     element={<AdminOnly user={user}><DataImportCenter user={user} /></AdminOnly>} />
+              <Route path="/data-import"     element={<DataImportCenter user={user} />} />   {/* मालिक: सब; staff: बिल PDF + Parts */}
               <Route path="/admin"           element={<AdminOnly user={user}><AdminPanel user={user} /></AdminOnly>} />
               <Route path="/admin-panel"     element={<Navigate to="/admin" replace />} />
               <Route path="/diagnostic"      element={<AdminOnly user={user}><DiagnosticPage /></AdminOnly>} />
