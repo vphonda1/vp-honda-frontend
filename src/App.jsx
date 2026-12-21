@@ -69,6 +69,7 @@ const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
 const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
+const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
 const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
 // 📋 ऐप खुलते ही पॉप-अप — स्टाफ़: हाज़िरी → आज का काम → फ़ीडबैक · मालिक: आज का हाल
@@ -324,6 +325,7 @@ export default function App() {
 
               {/* ❓ मदद और गाइड — सबके लिए */}
               <Route path="/help" element={<HelpSupportPage user={user} />} />
+              <Route path="/sop" element={<SopPage user={user} />} />   {/* 🆕 SOP v1.2 — staff: रिपोर्ट; मालिक: टीम का लेखा-जोखा */}
 
               {/* ग़लत पता → dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
