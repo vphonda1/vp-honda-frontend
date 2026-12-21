@@ -36,6 +36,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Payments',        path:'/payments',             show: isStaff, icon:'💰' },
     { label:'Receipts',        path:'/received-payments',    show: isStaff, icon:'🧾' },
     { label:'Documents',       path:'/documents',            show: isStaff, icon:'📂' },
+    { label:'मदद / गाइड',      path:'/help',                 show: isStaff, icon:'❓' },
   ].filter(i => i.show);
 
   // ── Manage group ──────────────────────────────────────────────────────────
