@@ -133,16 +133,16 @@ export const GUIDES = [
   },
   {
     key: 'vehicle-stock', icon: '🚚', title: 'गाड़ी स्टॉक — Challan Excel से import',
-    intro: 'नई गाड़ियाँ Excel की "Challan" sheet से स्टॉक में आती हैं; Vehicle Sales में ग्राहक जुड़ते ही बिकी गाड़ी अपने-आप स्टॉक से हट जाती है।',
-    before: ['वह Excel फ़ाइल जिसमें "Challan" नाम की sheet हो (चेसिस नंबर ज़रूरी)'],
+    intro: 'Veh Details Excel की "Challan_(2)" sheet की हर गाड़ी स्टॉक में आती है; Vehicle Sales में उसी चेसिस/इंजन (आख़िरी अंक) का ग्राहक जुड़ते ही वह अपने-आप स्टॉक से हट जाती है।',
+    before: ['Veh Details वाली Excel फ़ाइल (.xlsm/.xlsx) जिसमें "Challan_(2)" sheet हो'],
     steps: [
       { t: 'गाड़ी स्टॉक पन्ना खोलें', d: ['ऊपर मेनू में "🚚 गाड़ी स्टॉक" दबाएँ।'] },
-      { t: 'Excel चुनें', d: ['"📥 Challan Excel से Import" दबाकर फ़ाइल चुनें — "Challan" sheet अपने-आप चुनी जाती है (सिर्फ़ मालिक)।'] },
-      { t: 'कॉलम जाँचें', d: ['चेसिस, इंजन, मॉडल, रंग, चालान वाले कॉलम अपने-आप पहचाने जाते हैं; ग़लत हो तो बदलें — यह चुनाव याद रहता है।'] },
-      { t: 'स्टॉक में डालें', d: ['"✅ गाड़ियाँ स्टॉक में डालें" दबाएँ — वही गाड़ी दोबारा नहीं जुड़ती, सिर्फ़ अपडेट होती है।'] },
-      { t: 'बिकी गाड़ियाँ', d: ['Vehicle Sales में उसी चेसिस/इंजन का ग्राहक आते ही गाड़ी "✅ बिक गईं" में चली जाती है; "🔄 बिक्री से मिलाएँ" से तुरंत मिलान करें।'] },
+      { t: 'Excel चुनें', d: ['"📥 Excel से Import" दबाकर फ़ाइल चुनें — "Challan_(2)" sheet अपने-आप चुनी जाती है (सिर्फ़ मालिक)।'] },
+      { t: 'कॉलम जाँचें', d: ['VEHICLE, VARIANT, COLOUR, CHASIS NO, ENGINE NO, KEY NO, COST NAME अपने-आप पहचाने जाते हैं; ग़लत हो तो बदलें — यह चुनाव याद रहता है।'] },
+      { t: 'स्टॉक में डालें', d: ['"✅ स्टॉक में डालें" दबाएँ — वही file दोबारा डालें तो कोई गाड़ी दोहराई नहीं जाती; नई जुड़ती हैं, बाक़ी अपडेट।'] },
+      { t: 'बिकी / वापस गाड़ियाँ', d: ['Vehicle Sales में ग्राहक जुड़ते ही गाड़ी "बिक गईं" में जाती है; COST NAME में Return/Refund/EXCG हो तो "वापस गईं" में।'] },
     ],
-    tips: ['60 दिन से पुरानी गाड़ियाँ ⚠️ के साथ दिखती हैं।', 'सहायक से पूछें — "Shine लाल स्टॉक में है?"'],
+    tips: ['चेसिस/इंजन के आख़िरी 6 अंक मिलाए जाते हैं — W-314469 = ME4JK…W314469।', 'सहायक से पूछें — "SP 125 काला स्टॉक में है?"'],
     link: '/vehicle-stock',
   },
   {
@@ -551,7 +551,7 @@ const FILLER = new Set(normalize(`
   आज कल परसों हफ्ते हफ़्ते सप्ताह महीने महीना साल अब तक अभी इस उस पिछले पिछला अगले अगला आने वाले
   dikhao dikha batao kitna kitni kaun kiska kiski sab sabhi pura naam shri ji wala wali
   aaj kal hafte mahine month week today yesterday tomorrow this last next total list लिस्ट सूची
-  कुल गिनती संख्या count number का
+  कुल गिनती संख्या count number का सी सा से गाडियां गाड़ियां गाड़ियाँ गाडियाँ gadiya gadiyan gadiyaan konsi kaunsi
 `).split(' '));
 
 const HOWTO = ['कैसे', 'kaise', 'kese', 'kaisa', 'how', 'तरीका', 'tarika', 'विधि', 'steps', 'प्रक्रिया', 'सिखाओ'];
@@ -772,6 +772,15 @@ export function routeQuestion(q, path = '') {
   if (data.howto) return { route: 'guide', data };
   const report = parseReportQuestion(q);
   const hasId = !!(data.digits || data.regNo);
+
+  // स्टॉक: बचा हुआ शब्द ग्राहक का नाम नहीं, मॉडल है ("Rubie स्टॉक में", "Raavta लाल कितनी")
+  if (report.type === 'stock') {
+    if (!report.model && data.name) {
+      const m = data.name.split(' ').filter(w => !COLOR_WORDS[w]).join(' ');
+      if (m) report.model = m.slice(0, 20);
+    }
+    return { route: 'report', report, data };
+  }
 
   // 1) रिपोर्ट — "सूची/कुल/सब" हो, या कोई नाम/नंबर न बचा हो
   if (report.type && (report.force || (!data.name && !hasId))) {
