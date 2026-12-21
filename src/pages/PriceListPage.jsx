@@ -9,11 +9,12 @@
 // • पुरानी list भी देख सकते हैं (आख़िरी 12 imports)
 // • Print — सिर्फ़ table छपती है
 // ════════════════════════════════════════════════════════════════════════════
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import { showInAppToast } from '../utils/smartUtils';
 import {
-  parsePriceWorkbook, comparePriceLists, mergeIntoSharedRatePrices, modelKey, fmt,
+  comparePriceLists, mergeIntoSharedRatePrices, modelKey, fmt,
 } from '../utils/priceListParser';
 
 const CACHE_KEY = 'vp_price_list_cache';
@@ -181,9 +182,12 @@ function PriceTable({ data, changes = {}, query = '' }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// इंपोर्ट केंद्र से आई (अभी सेव नहीं हुई) list — utils/excelImporters.js भी यही key लिखता है
+const PENDING_KEY = 'vpPendingPriceList';
+
 export default function PriceListPage({ user }) {
   const isAdmin = user?.role === 'admin';
-  const fileRef = useRef(null);
+  const navigate = useNavigate();
 
   const [current, setCurrent]   = useState(() => {
     try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
@@ -230,24 +234,18 @@ export default function PriceListPage({ user }) {
   }, [current, prevDoc, viewing]);
   const changeCount = Object.keys(changes).length;
 
-  // ── 📥 Excel चुनो → पढ़ो → preview ──────────────────────────────────────
-  const onPickFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';                 // वही file दोबारा चुनी जा सके
-    if (!file) return;
-    setBusy(true);
-    try {
-      const XLSX = await import('xlsx');
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const parsed = parsePriceWorkbook(XLSX, wb);
-      const cmp = comparePriceLists(current?.rows || [], parsed.rows);
-      setPreview({ ...parsed, sourceFile: file.name, compare: cmp });
-    } catch (err) {
-      alert('❌ Price List नहीं पढ़ी जा सकी\n\n' + (err.message || err));
-    }
-    setBusy(false);
-  };
+  // ── 📥 Excel अब इंपोर्ट केंद्र (/data-import) में चुनी जाती है. वहाँ "🔍 पूरी list देखकर सेव
+  //    करें" दबाने पर पढ़ी हुई list यहाँ आती है — और यहाँ पहले जैसा ही पूरा preview (▲▼ बदलाव)
+  //    दिखता है, फिर "सेव करें". नियम वही: अभी की list से तुलना, importedBy, auto-price merge.
+  useEffect(() => {
+    if (loading || !isAdmin) return;
+    let pending = null;
+    try { pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch { /* ignore */ }
+    if (!pending?.rows?.length) return;
+    sessionStorage.removeItem(PENDING_KEY);
+    setViewing(null);
+    setPreview({ ...pending, compare: comparePriceLists(current?.rows || [], pending.rows) });
+  }, [loading]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── ✅ सेव करो ──────────────────────────────────────────────────────────
   const savePreview = async () => {
@@ -350,10 +348,9 @@ export default function PriceListPage({ user }) {
             {shown && <button onClick={() => window.print()} style={btn('#334155')}>🖨️ Print</button>}
             {isAdmin && (
               <>
-                <button onClick={() => fileRef.current?.click()} disabled={busy} style={btn(C.red, { opacity: busy ? 0.6 : 1 })}>
-                  {busy ? '⏳ पढ़ रहे हैं…' : '📥 Excel से Import'}
+                <button onClick={() => navigate('/data-import')} style={btn(C.red)}>
+                  📥 Excel import — केंद्र में
                 </button>
-                <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={onPickFile} style={{ display: 'none' }} />
               </>
             )}
           </div>

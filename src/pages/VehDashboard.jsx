@@ -5,14 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 import { Upload, Download, Filter, TrendingUp, Calendar, FileText, Share2, Trash2, Edit2, Plus, Eye, EyeOff, Activity, Bike } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import html2pdf from 'html2pdf.js';
 import { api } from '../utils/apiConfig';
 import { sendWhatsApp, buildInvoiceWAMessage, showInAppToast } from '../utils/smartUtils';
 import { HONDA_MODELS, HONDA_COLORS, FINANCE_COMPANIES, findModel, getHSN, getModelsByCategory, calculateTaxBreakdown } from './hondaRateList';
 // 🚚 गाड़ी स्टॉक — इसी पन्ने का तीसरा टैब; उसी Excel की "Challan_(2)" sheet से
-import { findStockSheets, readSheet, importStockSheets } from '../utils/stockExcel';
-import { readCostDetl, costDetlToCustomer } from '../utils/excelImporters';   // 🆕 एक ही cost_detl नियम
+import { costDetlToCustomer } from '../utils/excelImporters';   // 🆕 एक ही cost_detl नियम (server वाला ग्राहक ढाँचा)
 const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
 
 /** app का login (मालिक/स्टाफ़) — स्टॉक टैब और Admin पहचान के लिए */
@@ -267,39 +265,8 @@ const syncToMongoDB = async (data) => {
     setOldBikes(updated); localStorage.setItem('oldBikeData', JSON.stringify(updated));
     window.dispatchEvent(new Event('storage'));
   };
-  const handleOldBikeImport = async (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
-    const sn = wb.SheetNames.find(n => /old.?bike/i.test(n));
-    if (!sn) { alert('❌ OLD BIKE sheet नहीं मिली! Available: ' + wb.SheetNames.join(', ')); e.target.value=''; return; }
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval:'', header:1 });
-    let added = 0;
-    const updated = [...oldBikes];
-    const fmtDate = (v) => { if(!v) return ''; try { const d = v instanceof Date ? v : new Date(v); if(isNaN(d)) return ''; return d.toISOString().split('T')[0]; } catch{return '';} };
-    for (let i = 1; i < rows.length; i++) {
-      const r = rows[i];
-      if (!r[0] && !r[1]) continue;
-      const custName = String(r[1]||'').trim();
-      if (!custName) continue;
-      updated.push({
-        id: Date.now() + added,
-        custName, custFather: String(r[2]||'').trim(), custAdd: String(r[3]||'').trim(), custMob: String(r[4]||'').trim(),
-        owner: String(r[5]||'').trim(), ownerFather: String(r[6]||'').trim(),
-        veh: String(r[7]||'').trim(), mdl: String(r[8]||'').trim(), regNo: String(r[9]||'').trim(),
-        psPrice: parseFloat(r[10]) || 0, purchaseDate: fmtDate(r[11]),
-        buyerName: String(r[12]||'').trim(), buyerFather: String(r[13]||'').trim(),
-        buyerAdd: String(r[14]||'').trim(), buyerMob: String(r[15]||'').trim(),
-        buyerAadhar: String(r[16]||'').trim(), slPrice: parseFloat(r[17]) || 0, slDate: fmtDate(r[18]),
-        status: String(r[12]||'').trim() ? 'Sold' : 'Available',
-        addedAt: new Date().toISOString(),
-      });
-      added++;
-    }
-    setOldBikes(updated); localStorage.setItem('oldBikeData', JSON.stringify(updated));
-    window.dispatchEvent(new Event('storage'));
-    alert(`✅ ${added} old bikes imported from "${sn}" sheet!`);
-    e.target.value = '';
-  };
+  // 📥 OLD BIKE का Excel import अब इंपोर्ट केंद्र (/data-import) से — utils/excelImporters.js (readOldBikes).
+  //    पहले यहाँ हर import पुरानी सूची में दोबारा जुड़ जाता था (दोहरी गाड़ियाँ) और server पर नहीं जाता था.
 
   const handleDeleteInvoice = (id) => {
     if (!isAdmin) { alert('❌ Admin only!'); return; }
@@ -371,69 +338,9 @@ const syncToMongoDB = async (data) => {
   });
 
   // Excel Import
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const workbook = XLSX.read(event.target.result, { cellDates: true });
-        // 🆕 cost_detl + Rate_List अब utils/excelImporters.js के एक ही नियम से पढ़े जाते हैं
-        //    (Excel इंपोर्ट केंद्र भी यही चलाता है). फ़ायदा: तारीख़ अब एक दिन पीछे नहीं
-        //    खिसकती (1 तारीख़ की बिक्री पिछले महीने में नहीं गिनी जाती), और नीचे की
-        //    finance कंपनियों की सूची ग्राहक नहीं बनती.
-        const cd = readCostDetl(XLSX, workbook);
-        if (!cd.ok) { alert('❌ ' + (cd.error || 'cost_detl में कोई ग्राहक नहीं मिला')); return; }
-        const priceMap = cd.priceMap;
-        if (Object.keys(priceMap).length) {
-          setRatePrices(priceMap);
-          localStorage.setItem('sharedRatePrices', JSON.stringify(priceMap));
-        }
-        const transformedData = cd.rows;
-
-        syncModeRef.current = 'skip';           // नीचे ख़ुद एक बार sync करते हैं (पहले दो बार होता था)
-        setVehicleData(transformedData);
-        setFilteredData(transformedData);
-        const uniqueModels = [...new Set(transformedData.map(d => d.vehicleModel))].filter(Boolean);
-        setModels(uniqueModels);
-        calculateAnalytics(transformedData);
-        
-        localStorage.setItem('vehDashboardData', JSON.stringify(transformedData));
-        localStorage.setItem('vehDashboardModels', JSON.stringify(uniqueModels));
-        const synced = await syncToMongoDB(transformedData);
-        
-        const nomCount = transformedData.filter(d => d.nomineeName).length;
-        // 📅 तारीख़ जाँच — ख़ाली या शोरूम खुलने (Sep 2024) से पहले की तारीख़ = Excel में टाइपिंग की ग़लती
-        const badDates = cd.badDates;
-        alert('✅ डेटा सफलतापूर्वक लोड हो गया!' + (synced ? '\n💾 Server पर भी सेव हो गया।' : '\n⚠️ Server पर सेव नहीं हुआ — सिर्फ़ इस phone में है।')
-          + `\n👥 Nominee मिले: ${nomCount} / ${transformedData.length}`
-          + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : '')
-          + (badDates.length ? `\n\n📅 इनकी तारीख़ जाँचें (ख़ाली / Sep 2024 से पहले / आगे की):\n${badDates.slice(0, 8).map(d => `• ${d.customerName} — ${d.date || 'ख़ाली'} (${d.sNo || ''})`).join('\n')}` : ''));
-
-        // 🚚 इसी फ़ाइल में "Challan_(2)" / "STOCK" sheet हो तो गाड़ी स्टॉक भी (बिक्री पहले सेव हुई,
-        //    इसलिए बिकी गाड़ियाँ उसी समय स्टॉक से हट जाती हैं)
-        if (synced) {
-          try {
-            const items = findStockSheets(XLSX, workbook);
-            const pre = items.map(it => readSheet(XLSX, workbook, it.sheet, it.kind));
-            const usable = pre.filter(p => p?.ok && p.rows.length);
-            if (usable.length) {
-              const what = usable.map(p => `"${p.sheet}" (${p.kind === 'stock' ? `${p.rows.length} गाड़ियाँ` : `${p.rows.reduce((t, r) => t + r.qty, 0)} गाड़ियाँ, मॉडल-वार`})`).join(', ');
-              if (window.confirm(`🚚 इसी फ़ाइल में ${what} भी है।\n\nगाड़ी स्टॉक भी अपडेट करें?`)) {
-                const parts = await importStockSheets(pre, items, file.name);
-                alert('🚚 गाड़ी स्टॉक अपडेट हुआ:\n\n' + parts.join('\n') + '\n\nदेखें: ऊपर "🚚 गाड़ी स्टॉक" टैब');
-              }
-            }
-          } catch (stErr) {
-            alert('⚠️ गाड़ी स्टॉक अपडेट नहीं हुआ: ' + stErr.message + (stErr.status === 404 ? '\n(Render पर backend का नया code deploy करें)' : ''));
-          }
-        }
-      } catch (error) {
-        alert('❌ फाइल लोड करने में त्रुटि: ' + error.message);
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  };
+  // 📥 cost_detl (+ Rate_List, Challan) का Excel import अब इंपोर्ट केंद्र (/data-import) से —
+  //    वही नियम utils/excelImporters.js में: finance कंपनियों की सूची ग्राहक नहीं बनती,
+  //    तारीख़ नहीं खिसकती, ग़लत तारीख़ों की चेतावनी, Nominee, Rate_List दाम, फिर स्टॉक मिलान.
 
   const calculateAnalytics = (data) => {
     if (!data || data.length === 0) return;
@@ -760,11 +667,10 @@ const syncToMongoDB = async (data) => {
           <Card className="bg-slate-800 border-slate-700 mb-3">
             <CardContent className="py-3 px-4">
               <div className="flex flex-wrap items-center gap-2">
-                {/* Excel Import (compact) */}
-                <label className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded cursor-pointer flex items-center gap-1.5 text-xs whitespace-nowrap">
-                  <Upload size={13}/> Excel Import (cost_detl)
-                  <input type="file" accept=".xlsx,.xlsm" onChange={handleFileUpload} className="hidden" />
-                </label>
+                {/* 📥 Excel import अब एक जगह — इंपोर्ट केंद्र */}
+                <button onClick={() => navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded cursor-pointer flex items-center gap-1.5 text-xs whitespace-nowrap">
+                  <Upload size={13}/> Excel Import — केंद्र में
+                </button>
 
                 <div className="h-6 w-px bg-slate-600"/>
 
@@ -1158,7 +1064,7 @@ const syncToMongoDB = async (data) => {
             </div>
           )}
 
-          <div className="flex gap-3 flex-wrap"><Button onClick={()=>{resetOldBikeForm();setShowOldBikeForm(true);}} className="bg-green-600 hover:bg-green-700 text-white font-bold"><Plus size={16} className="mr-1"/> Add Old Bike</Button><label className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded cursor-pointer flex items-center gap-2 text-sm"><Upload size={16}/> Import Excel (OLD BIKE sheet)<input type="file" accept=".xlsx,.xlsm,.xls" onChange={handleOldBikeImport} className="hidden"/></label></div>
+          <div className="flex gap-3 flex-wrap"><Button onClick={()=>{resetOldBikeForm();setShowOldBikeForm(true);}} className="bg-green-600 hover:bg-green-700 text-white font-bold"><Plus size={16} className="mr-1"/> Add Old Bike</Button><button onClick={()=>navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded cursor-pointer flex items-center gap-2 text-sm"><Upload size={16}/> OLD BIKE Excel — इंपोर्ट केंद्र में</button></div>
 
           {showOldBikeForm && (
             <Card className="bg-slate-800 border-green-600 border-2"><CardHeader className="bg-gradient-to-r from-green-700 to-green-800 py-3"><CardTitle className="text-white text-sm">{editOldBikeId ? '✏️ Edit Old Bike' : '➕ Add Old Bike'}</CardTitle></CardHeader><CardContent className="pt-4 space-y-4"><p className="text-orange-400 text-xs font-bold">📤 जिसने गाड़ी दी (Seller)</p><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Input placeholder="Customer Name *" value={oldBikeForm.custName} onChange={e=>setOldBikeForm({...oldBikeForm,custName:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Father Name" value={oldBikeForm.custFather} onChange={e=>setOldBikeForm({...oldBikeForm,custFather:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Address" value={oldBikeForm.custAdd} onChange={e=>setOldBikeForm({...oldBikeForm,custAdd:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Mobile No" value={oldBikeForm.custMob} onChange={e=>setOldBikeForm({...oldBikeForm,custMob:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/></div><p className="text-blue-400 text-xs font-bold">🏍️ Vehicle & Owner (RC पर नाम)</p><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Input placeholder="Owner Name (RC)" value={oldBikeForm.owner} onChange={e=>setOldBikeForm({...oldBikeForm,owner:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Owner Father" value={oldBikeForm.ownerFather} onChange={e=>setOldBikeForm({...oldBikeForm,ownerFather:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Vehicle *" value={oldBikeForm.veh} onChange={e=>setOldBikeForm({...oldBikeForm,veh:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Model/Year" value={oldBikeForm.mdl} onChange={e=>setOldBikeForm({...oldBikeForm,mdl:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Reg No" value={oldBikeForm.regNo} onChange={e=>setOldBikeForm({...oldBikeForm,regNo:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input type="number" placeholder="Purchase Price" value={oldBikeForm.psPrice||''} onChange={e=>setOldBikeForm({...oldBikeForm,psPrice:parseFloat(e.target.value)||0})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input type="date" placeholder="Purchase Date" value={oldBikeForm.purchaseDate} onChange={e=>setOldBikeForm({...oldBikeForm,purchaseDate:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/></div><p className="text-green-400 text-xs font-bold">📥 जिसको बेची (Buyer)</p><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Input placeholder="Buyer Name" value={oldBikeForm.buyerName} onChange={e=>setOldBikeForm({...oldBikeForm,buyerName:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Buyer Father" value={oldBikeForm.buyerFather} onChange={e=>setOldBikeForm({...oldBikeForm,buyerFather:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Buyer Address" value={oldBikeForm.buyerAdd} onChange={e=>setOldBikeForm({...oldBikeForm,buyerAdd:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Buyer Mobile" value={oldBikeForm.buyerMob} onChange={e=>setOldBikeForm({...oldBikeForm,buyerMob:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Buyer Aadhar" value={oldBikeForm.buyerAadhar} onChange={e=>setOldBikeForm({...oldBikeForm,buyerAadhar:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input type="number" placeholder="Sell Price" value={oldBikeForm.slPrice||''} onChange={e=>setOldBikeForm({...oldBikeForm,slPrice:parseFloat(e.target.value)||0})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input type="date" placeholder="Sell Date" value={oldBikeForm.slDate} onChange={e=>setOldBikeForm({...oldBikeForm,slDate:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/><Input placeholder="Notes" value={oldBikeForm.notes} onChange={e=>setOldBikeForm({...oldBikeForm,notes:e.target.value})} className="bg-slate-700 border-slate-500 text-white text-sm"/></div><div className="flex gap-3 mt-2"><Button onClick={saveOldBike} className="bg-green-600 hover:bg-green-700 text-white font-bold">{editOldBikeId ? 'Update' : 'Save'}</Button><Button onClick={()=>{setShowOldBikeForm(false);resetOldBikeForm();}} className="bg-slate-600 hover:bg-slate-700 text-white">Cancel</Button></div></CardContent></Card>

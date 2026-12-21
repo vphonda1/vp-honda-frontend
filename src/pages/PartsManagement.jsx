@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Edit2, Trash2, Search, FileSpreadsheet, CheckCircle, AlertCircle, RefreshCw, Eye, ArrowLeft, Package, TrendingUp, AlertTriangle } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import * as XLSX from 'xlsx';
 import { api } from '../utils/apiConfig';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -201,80 +200,8 @@ export default function PartsManagement({ user }) {
   };
 
   // ── ORIGINAL: Excel Import ─────────────────────────────────────────────────
-  const handleExcelImport = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setImporting(true);
-    setImportResult(null);
-
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-
-      const sheetName = workbook.SheetNames.find(
-        name => name.toLowerCase().replace(/[_\s]/g, '') === 'jobcard' ||
-                name.toLowerCase() === 'job_card' || name.toLowerCase() === 'parts'
-      );
-
-      if (!sheetName) {
-        alert(`❌ "Job_card" sheet नहीं मिली!\nAvailable: ${workbook.SheetNames.join(', ')}`);
-        setImporting(false);
-        fileInputRef.current.value = '';
-        return;
-      }
-
-      const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-      if (rows.length === 0) { alert('❌ Sheet में data नहीं!'); setImporting(false); fileInputRef.current.value = ''; return; }
-
-      const get = (row, keys) => {
-        for (const k of keys) {
-          const found = Object.keys(row).find(rk => rk.toLowerCase().trim() === k.toLowerCase());
-          if (found && row[found] !== '') return row[found];
-        }
-        return '';
-      };
-
-      let added = 0, skipped = 0, errors = 0;
-      const existingPartNos = parts.map(p => p.partNo?.toLowerCase());
-
-      for (const row of rows) {
-        const partNo = String(get(row, ['partno', 'part no', 'part_no', 'b'])).trim();
-        const description = String(get(row, ['description', 'decription', 'desc', 'c'])).trim();
-        if (!partNo || !description || partNo === 'PartNo') continue;
-        if (existingPartNos.includes(partNo.toLowerCase())) { skipped++; continue; }
-
-        const hsnCode = String(get(row, ['hsn code', 'hsncode', 'hsn', 'd'])).trim();
-        const mrp = parseFloat(get(row, ['mrp', 'e'])) || 0;
-        const mrpDis = parseFloat(get(row, ['mrp discount', 'mrpdiscount', 'f'])) || 0;
-        const unitPrice = parseFloat(get(row, ['unit price', 'unitprice', 'g'])) || 0;
-        const discount = parseFloat(get(row, ['discount %', 'discount%', 'h'])) || 5;
-        const sgstRate = parseFloat(get(row, ['sgs t/ut', 'sgst', 'n'])) || 9;
-
-        const category = autoDetectCategory(hsnCode, description);
-        const partData = { partNo, description, hsnCode, category, mrp, mrpDis, unitPrice, discount, gstRate: sgstRate * 2, stock: 0 };
-
-        try {
-          const res = await fetch(api('/api/parts'), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(partData)
-          });
-          if (res.ok) { added++; existingPartNos.push(partNo.toLowerCase()); }
-          else errors++;
-        } catch {
-          setParts(prev => [...prev, { ...partData, _id: Date.now().toString() + added }]);
-          added++; existingPartNos.push(partNo.toLowerCase());
-        }
-      }
-
-      setImportResult({ sheetName, added, skipped, errors });
-      loadParts();
-    } catch (err) {
-      alert('❌ Import failed: ' + err.message);
-    }
-    setImporting(false);
-    fileInputRef.current.value = '';
-  };
+  // 📥 Job_card से parts का Excel import अब इंपोर्ट केंद्र (/data-import) से — वही नियम
+  //    (utils/excelImporters.js → readJobCardParts): सिर्फ़ नए PartNo, category अपने-आप, GST = SGST×2.
 
   // ── ORIGINAL: CRUD operations ──────────────────────────────────────────────
   const handleAddPart = async () => {
@@ -496,11 +423,10 @@ export default function PartsManagement({ user }) {
           <Button onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData({ partNo: '', description: '', hsnCode: '', category: '', mrp: 0, unitPrice: 0, stock: 0 }); }} className="bg-green-600 hover:bg-green-700 text-white">
             <Plus className="mr-2" /> Add Part
           </Button>
-          <Button onClick={() => fileInputRef.current.click()} disabled={importing} className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
+          <Button onClick={() => navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
             <FileSpreadsheet className="mr-2" size={18} />
-            {importing ? '⏳ Importing...' : '📥 Import from Excel (Job_card)'}
+            📥 Excel (Job_card) — इंपोर्ट केंद्र में
           </Button>
-          <input ref={fileInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleExcelImport} style={{ display: 'none' }} />
         </div>
 
         {/* IMPORT RESULT (ORIGINAL) */}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Upload, Download, AlertCircle, CheckCircle } from 'lucide-react';
@@ -6,204 +7,15 @@ import * as XLSX from 'xlsx';
 import { api } from '../utils/apiConfig';
 
 export default function DataManagement() {
+  const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const [importStats, setImportStats] = useState(null);
 
-  const parseExcelDate = (val) => {
-    if (!val) return '';
-    let d;
-    if (val instanceof Date) {
-      d = val;
-    } else if (typeof val === 'number') {
-      d = new Date(Math.round((val - 25569) * 86400 * 1000) + 43200000);
-    } else {
-      const str = String(val).trim();
-      const parts = str.split(/[\/\-\.]/);
-      if (parts.length === 3) {
-        const a = parseInt(parts[0]), b = parseInt(parts[1]), c = parseInt(parts[2]);
-        if (c > 100) { d = new Date(c, b - 1, a); }
-        else if (a > 100) { d = new Date(a, b - 1, c); }
-        else { d = new Date(str); }
-      } else { d = new Date(str); }
-    }
-    if (!d || isNaN(d.getTime())) return '';
-    const dd = String(d.getUTCDate()).padStart(2,'0');
-    const mm = String(d.getUTCMonth()+1).padStart(2,'0');
-    const yyyy = d.getUTCFullYear();
-    return `${yyyy}-${mm}-${dd}`;
-  };
-
-  const handleFileSelect = (e) => {
-    const selectedFile = e.target.files[0];
-    if (selectedFile) {
-      if (selectedFile.name.endsWith('.xls') || selectedFile.name.endsWith('.xlsm') || selectedFile.name.endsWith('.xlsx')) {
-        setFile(selectedFile);
-        setMessage('✓ File selected: ' + selectedFile.name);
-        setMessageType('info');
-      } else {
-        setMessage('❌ Please select an Excel file (.xls .xlsm or .xlsx)');
-        setMessageType('error');
-        setFile(null);
-      }
-    }
-  };
-
-  const handleImport = async () => {
-    if (!file) {
-      setMessage('❌ Please select a file first');
-      setMessageType('error');
-      return;
-    }
-
-    setLoading(true);
-    setMessage('📊 Processing file...');
-    setMessageType('info');
-
-    try {
-      // 1. Read Excel locally for localStorage sync
-      const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { cellDates: true });
-      
-      // Parse cost_detl sheet
-      const worksheet = workbook.Sheets['cost_detl'];
-      if (!worksheet) {
-        setMessage('❌ "cost_detl" sheet not found in Excel file!');
-        setMessageType('error');
-        setLoading(false);
-        return;
-      }
-      const jsonData = XLSX.utils.sheet_to_json(worksheet);
-
-      // Parse Rate_List sheet for prices (rows 35-46)
-      const rateSheet = workbook.Sheets['Rate_List'];
-      const ratePrices = {};
-      if (rateSheet) {
-        const rateData = XLSX.utils.sheet_to_json(rateSheet, { header: 1 });
-        // Find rows with model data (rows 35-46 area, header at row 34)
-        for (let i = 0; i < rateData.length; i++) {
-          const row = rateData[i];
-          if (!row) continue;
-          const model = row[1]; // Column B = Model
-          const exShowroom = parseFloat(row[4]); // Column E = EX-Shroom
-          const taxRate = parseFloat(row[15]); // Column P = Tax Rate
-          if (model && typeof model === 'string' && model.length > 3 && exShowroom > 0) {
-            ratePrices[model.trim().toUpperCase()] = {
-              exShowroom: exShowroom,
-              taxRate: taxRate || 0
-            };
-          }
-        }
-      }
-
-      // Transform vehicle data
-      const vehicleData = jsonData
-        .filter(row => row['Cost Name'])
-        .map((row, idx) => ({
-          id: idx,
-          customerName: row['Cost Name'] || '',
-          fatherName: row['Father'] || '',
-          sNo: row['S No'] || '',
-          date: parseExcelDate(row['Date']),
-          vehicleModel: row['Veh '] || '',
-          color: row['Colour'] || '',
-          variant: row['Varit '] || '',
-          dob: parseExcelDate(row['DOB']),
-          aadharNo: row['Aadhar No'] || '',
-          panNo: row['PAN No'] || '',
-          mobileNo: row['Mob No'] || '',
-          address: row['Add'] || '',
-          dist: row['Dist'] || '',
-          pinCode: row['Pin Code'] || '',
-          engineNo: row['Ingine No'] || '',
-          chassisNo: row['Chassis No'] || '',
-          keyNo: row['Key No'] || '',
-          financerName: row['Fin/ Cash'] || row['Fin/Cash'] || row['Financer'] || '',
-          batteryNo: row['Bty No'] || row['Battery No'] || '',
-          regNo: row['Veh Reg No'] || '',
-          price: parseFloat(row['Price']) || 0,
-          insurance: parseFloat(row['Insurance']) || 0,
-          rto: parseFloat(row['RTO']) || 0
-        }));
-
-      // Transform to customer format
-      const customerData = vehicleData.map(v => ({
-        _id: String(v.id),
-        name: v.customerName,
-        fatherName: v.fatherName,
-        phone: v.mobileNo,
-        aadhar: v.aadharNo || '',
-        pan: v.panNo || '',
-        address: v.address,
-        district: v.dist,
-        pinCode: v.pinCode,
-        state: 'M.P.',
-        dob: v.dob || '',
-        financerName: v.financerName || '',
-        linkedVehicle: {
-          name: (v.vehicleModel + ' ' + (v.variant || '')).trim(),
-          regNo: v.regNo || '',
-          frameNo: v.chassisNo || '',
-          engineNo: v.engineNo || '',
-          color: v.color || '',
-          model: v.vehicleModel || '',
-          keyNo: v.keyNo || '',
-          purchaseDate: v.date || '',
-          warranty: 'YES'
-        }
-      }));
-
-      const uniqueModels = [...new Set(vehicleData.map(d => d.vehicleModel))].filter(Boolean);
-
-      // Save ALL to localStorage - shared across pages
-      localStorage.setItem('vehDashboardData', JSON.stringify(vehicleData));
-      localStorage.setItem('vehDashboardModels', JSON.stringify(uniqueModels));
-      localStorage.setItem('sharedCustomerData', JSON.stringify(customerData));
-      localStorage.setItem('sharedVehicleData', JSON.stringify(vehicleData));
-      localStorage.setItem('sharedRatePrices', JSON.stringify(ratePrices));
-
-      // Notify other open pages
-      window.dispatchEvent(new Event('dataSync'));
-
-      setImportStats({
-        vehicles: vehicleData.length,
-        customers: customerData.length,
-        models: uniqueModels.length,
-        rates: Object.keys(ratePrices).length
-      });
-
-      // 2. Also try API upload
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        const response = await fetch(api('/api/import-vehicle-data'), {
-          method: 'POST',
-          body: formData
-        });
-        if (response.ok) {
-          const result = await response.json();
-          setMessage(`✅ Import Complete!\n\n📊 ${vehicleData.length} Vehicle Records\n👥 ${customerData.length} Customers\n🏍️ ${uniqueModels.length} Models\n💰 ${Object.keys(ratePrices).length} Rate Prices\n\n✅ API: ${result.imported} records synced\n\n💾 All pages synced via localStorage!`);
-        } else {
-          setMessage(`✅ Import Complete!\n\n📊 ${vehicleData.length} Vehicle Records\n👥 ${customerData.length} Customers\n🏍️ ${uniqueModels.length} Models\n💰 ${Object.keys(ratePrices).length} Rate Prices\n\n⚠️ API sync failed, but localStorage synced!\n💾 All pages will auto-load data.`);
-        }
-      } catch (apiErr) {
-        setMessage(`✅ Import Complete!\n\n📊 ${vehicleData.length} Vehicle Records\n👥 ${customerData.length} Customers\n🏍️ ${uniqueModels.length} Models\n💰 ${Object.keys(ratePrices).length} Rate Prices\n\n⚠️ Backend not running, but localStorage synced!\n💾 Veh Dashboard, Customers - all pages will auto-load.`);
-      }
-
-      setMessageType('success');
-      setFile(null);
-      document.getElementById('fileInput').value = '';
-
-    } catch (error) {
-      console.error('Import error:', error);
-      setMessage(`❌ Error: ${error.message}`);
-      setMessageType('error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 📥 cost_detl import (handleImport) अब इंपोर्ट केंद्र (/data-import) में — utils/excelImporters.js.
+  //    पहले यहाँ server वाला हिस्सा कभी सेव नहीं होता था (file भेजी जाती थी, server JSON माँगता था).
 
   const handleExport = async () => {
     setLoading(true);
@@ -339,53 +151,16 @@ export default function DataManagement() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
+              {/* 📥 Import अब एक ही जगह — इंपोर्ट केंद्र. यहाँ का cost_detl import (Rate_List दाम,
+                  Vehicle Sales + Customers दोनों में डेटा, सारे पेज ताज़ा) वहीं होता है —
+                  और वहाँ finance कंपनियों की सूची ग्राहक नहीं बनती. */}
               <div className="bg-blue-50 border-2 border-blue-200 rounded p-4">
-                <p className="text-sm text-blue-900 font-bold mb-2">📋 Steps:</p>
-                <ol className="text-sm text-blue-800 space-y-1 ml-4 list-decimal">
-                  <li>Select Excel file (Veh_Details_Jan_25.xlsm)</li>
-                  <li>Click "Import Data"</li>
-                  <li>Data syncs to ALL pages automatically!</li>
-                </ol>
+                <p className="text-sm text-blue-900 font-bold mb-2">📥 सारे import अब एक जगह</p>
+                <p className="text-sm text-blue-800">cost_detl, Rate_List, Challan, OLD BIKE, Job_card, Summary (P&amp;L) और बिल PDF — एक file चुनिए, सब अपडेट.</p>
               </div>
-
-              <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
-                <p className="font-bold mb-1">📂 Reads these sheets:</p>
-                <p>• <b>cost_detl</b> — Customer & Vehicle data</p>
-                <p>• <b>Rate_List</b> — Vehicle prices (Tax Rate column)</p>
-              </div>
-
-              <div className="border-2 border-dashed border-blue-300 rounded p-6 text-center hover:border-blue-500 cursor-pointer transition bg-white">
-                <input
-                  id="fileInput"
-                  type="file"
-                  accept=".xls,.xlsm,.xlsx"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
-                <label htmlFor="fileInput" className="cursor-pointer block">
-                  <p className="text-4xl mb-2">📁</p>
-                  <p className="font-bold text-gray-700">Click to select Excel file</p>
-                  <p className="text-sm text-gray-500">or drag and drop</p>
-                </label>
-              </div>
-
-              {file && (
-                <div className="bg-green-100 border-2 border-green-500 rounded p-3 text-center">
-                  <p className="text-green-700 font-bold">✓ {file.name}</p>
-                  <p className="text-green-600 text-sm">{(file.size / 1024).toFixed(2)} KB</p>
-                </div>
-              )}
-
-              <Button
-                onClick={handleImport}
-                disabled={!file || loading}
-                className={`w-full font-bold py-3 text-base ${
-                  loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'
-                }`}
-              >
-                {loading ? '⏳ Processing...' : '📤 Import Data'}
+              <Button onClick={() => navigate('/data-import')} className="w-full font-bold py-3 text-base bg-blue-600 hover:bg-blue-700 text-white">
+                📥 इंपोर्ट केंद्र खोलें
               </Button>
-              
             </CardContent>
           </Card>
 

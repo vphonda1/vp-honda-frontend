@@ -28,7 +28,6 @@ import {
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 import { sendWhatsApp, getServiceSchedule, showInAppToast } from '../utils/smartUtils';
-import PnlExcelImport from '../components/PnlExcelImport';
 
 // ════════════════════════════════════════════════════════════════════════════
 // HISTORICAL P&L — Excel Summary sheet से (VPHondaDashboard से preserve किया)
@@ -203,7 +202,6 @@ export default function Dashboard({ user }) {
   const [overrides, setOverrides]         = useState(() => getLS(LS_PL_OVERRIDES, {}));
   const [pnlRows,   setPnlRows]           = useState(null);   // server से आया P&L (null = अभी नहीं आया)
   const [pnlMeta,   setPnlMeta]           = useState(null);   // 🆕 Summary की मॉडल-वार तालिका + नोट
-  const [showImport, setShowImport]       = useState(false);
   const pulseRef                          = useRef(null);   // आख़िरी बार की "मुहर"
   const [targets, setTargets]             = useState(() => getLS(LS_TARGETS, {}));
 
@@ -845,12 +843,13 @@ export default function Dashboard({ user }) {
                   ⚠️ {overrideCount} हाथ के बदलाव — हटाएँ
                 </button>
               )}
-              <button onClick={() => setShowImport(true)} style={{
+              {/* 📥 Summary का import अब इंपोर्ट केंद्र से (वहीं "🔍 कॉलम ख़ुद मिलाएँ" में यही पुरानी स्क्रीन) */}
+              <button onClick={() => navigate('/data-import')} style={{
                 background:'linear-gradient(135deg,#059669,#047857)', border:'none', borderRadius:11,
                 padding:'10px 16px', color:'#fff', fontSize:12.5, fontWeight:800, cursor:'pointer',
                 display:'flex', alignItems:'center', gap:7, whiteSpace:'nowrap',
               }}>
-                📥 Excel Import
+                📥 Excel Import — केंद्र में
               </button>
             </div>
 
@@ -1360,13 +1359,6 @@ export default function Dashboard({ user }) {
         {/* Staff ने admin-only tab खोलने की कोशिश की */}
         {!isAdmin && ['profit', 'payroll', 'insights'].includes(tab) && (
           <Panel><Empty text="यह हिस्सा सिर्फ़ admin के लिए है."/></Panel>
-        )}
-
-        {showImport && (
-          <PnlExcelImport
-            onClose={() => setShowImport(false)}
-            onDone={() => { clearOverrides(); loadAll(true); }}
-          />
         )}
 
         <footer style={{ textAlign:'center', color:'#334155', fontSize:11, marginTop:34 }}>

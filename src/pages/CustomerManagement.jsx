@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Plus, Trash2, Search, FileText, Download, FileSpreadsheet, CheckCircle, AlertCircle, Eye, EyeOff, Users, Car, MapPin, TrendingUp } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import html2pdf from 'html2pdf.js';
-import * as XLSX from 'xlsx';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 
@@ -204,150 +203,8 @@ export default function CustomerManagement({ user }) {
     } catch (err) { console.error('Sync error:', err); }
   };
 
-  // ── Excel Import (FIXED – correct column mapping) ────────────────────────
-  const handleExcelImport = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setImporting(true);
-    setImportResult(null);
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-      let sheetName = workbook.SheetNames.find(
-        name => name.toLowerCase().replace(/[_\s]/g, '') === 'costdetl' ||
-                name.toLowerCase().includes('cost') ||
-                name.toLowerCase().includes('customer')
-      );
-      if (!sheetName) sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', cellDates: true });
-      if (!rows.length) throw new Error('Sheet में डाटा नहीं: ' + sheetName);
-
-      const columnNames = Object.keys(rows[0]);
-      console.log('📋 Excel Columns:', columnNames);
-
-      // 🆕 Nominee वाले कॉलम अलग पहचानें — ताकि वे Customer के Name/DOB/Address वाले कॉलम में न मिल जाएँ
-      const isNomCol = (c) => /nomin|नॉमिनी|नामिनी/i.test(c);
-      const findCol = (patterns) => columnNames.find(c => !isNomCol(c) && patterns.some(p => c.toLowerCase().includes(p.toLowerCase())));
-      const nameCol = findCol(['cost name', 'customer name', 'cust name', 'name']);
-      const phoneCol = findCol(['mob no', 'mobile no', 'phone', 'mob', 'contact']);
-      const vehicleCol = findCol(['veh', 'vehicle', 'model name']);
-      const variantCol = findCol(['varit', 'variant', 'cc']);
-      const priceCol = findCol(['price', 'amount']);
-      const dateCol = findCol(['date', 'invoice date', 'sale date']);
-      const regNoCol = findCol(['reg no', 'registration no', 'veh reg no']);
-      const fatherCol = findCol(['father', 's/o', 'w/o']);
-      const aadharCol = findCol(['aadhar', 'aadhaar']);
-      const addressCol = findCol(['add', 'address']);
-      const districtCol = findCol(['dist', 'district']);
-      const pinCol = findCol(['pin code', 'pincode', 'pin']);
-      const engineCol = findCol(['engine no', 'ingine no']);
-      const chassisCol = findCol(['chassis no', 'frame no']);
-      const colorCol = findCol(['colour', 'color']);
-      const dobCol = findCol(['dob', 'birth']);
-      const financeCol = findCol(['fin/cash', 'financer', 'finance', 'bank']);
-      const batteryCol = findCol(['bty no', 'battery']);
-      const keyCol = findCol(['key no', 'key']);
-
-      if (!nameCol) throw new Error('❌ Name वाला कॉलम नहीं मिला! कॉलम: ' + columnNames.join(', '));
-
-      // 🆕 Nominee: Excel में एक ही कॉलम में "नाम (रिश्ता) DOB" हो सकता है, या अलग-अलग कॉलम (नाम / Relation / DOB)
-      const nomCols   = columnNames.filter(isNomCol);
-      const nomDobCol = nomCols.find(c => /dob|birth|date|जन्म/i.test(c));
-      const nomRelCol = nomCols.find(c => /relat|रिश्ता|रिलेशन/i.test(c))
-                     || columnNames.find(c => !isNomCol(c) && /^\s*relation/i.test(c) && nomCols.length);
-      const nomNameCols = nomCols.filter(c => c !== nomDobCol && c !== nomRelCol);
-      const fmtDMY = (val) => {
-        if (!val && val !== 0) return '';
-        const pad = (n) => String(n).padStart(2, '0');
-        if (val instanceof Date && !isNaN(val)) {
-          const d = new Date(val.getTime() + 12 * 3600 * 1000);   // 12 घंटे जोड़ें — timezone से तारीख़ न खिसके
-          return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
-        }
-        if (typeof val === 'number' && val > 1000) {
-          const d = new Date((val - 25569) * 86400000);
-          return `${pad(d.getUTCDate())}-${pad(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
-        }
-        return String(val).trim();
-      };
-      const buildNominee = (row) => {
-        const nm  = nomNameCols.map(c => String(row[c] || '').trim()).filter(Boolean).join(' ');
-        if (!nm) return '';
-        const rel = nomRelCol ? String(row[nomRelCol] || '').trim() : '';
-        const dob = nomDobCol ? fmtDMY(row[nomDobCol]) : '';
-        // एक ही कॉलम में पहले से पूरा लिखा हो (नाम + रिश्ता + DOB) तो वैसा ही रखें
-        return `${nm}${rel && !nm.includes(rel) ? ` (${rel})` : ''}${dob && !nm.includes(dob) ? ` ${dob}` : ''}`.trim();
-      };
-
-      const parseDate = (val) => {
-        if (!val) return '';
-        if (val instanceof Date) return val.toISOString().split('T')[0];
-        if (typeof val === 'number') {
-          const d = new Date((val - 25569) * 86400000);
-          return d.toISOString().split('T')[0];
-        }
-        const str = String(val).trim();
-        const parts = str.split(/[\/\-\.]/);
-        if (parts.length === 3) {
-          let d = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
-          if (!isNaN(d)) return d.toISOString().split('T')[0];
-          d = new Date(`${parts[2]}-${parts[0]}-${parts[1]}`);
-          if (!isNaN(d)) return d.toISOString().split('T')[0];
-        }
-        return '';
-      };
-
-      const newCustomers = [];
-      for (const row of rows) {
-        const name = String(row[nameCol] || '').trim();
-        if (!name) continue;
-
-        newCustomers.push({
-          name,
-          fatherName: fatherCol ? String(row[fatherCol] || '').trim() : '',
-          phone: phoneCol ? String(row[phoneCol] || '').trim() : '',
-          aadhar: aadharCol ? String(row[aadharCol] || '').trim() : '',
-          pan: '',
-          nomineeName: buildNominee(row),
-          address: addressCol ? String(row[addressCol] || '').trim() : '',
-          district: districtCol ? String(row[districtCol] || '').trim() : '',
-          pinCode: pinCol ? String(row[pinCol] || '').trim() : '',
-          state: 'M.P.',
-          dob: parseDate(row[dobCol]),
-          financerName: financeCol ? String(row[financeCol] || '').trim() : '',
-          vehiclePrice: priceCol ? parseFloat(row[priceCol]) || 0 : 0,
-          linkedVehicle: {
-            name: vehicleCol ? String(row[vehicleCol] || '').trim() : '',
-            regNo: regNoCol ? String(row[regNoCol] || '').trim().toUpperCase() : '',
-            frameNo: chassisCol ? String(row[chassisCol] || '').trim().toUpperCase() : '',
-            engineNo: engineCol ? String(row[engineCol] || '').trim().toUpperCase() : '',
-            color: colorCol ? String(row[colorCol] || '').trim() : '',
-            model: variantCol ? String(row[variantCol] || '').trim() : '',
-            keyNo: keyCol ? String(row[keyCol] || '').trim() : '',
-            batteryNo: batteryCol ? String(row[batteryCol] || '').trim() : '',
-            price: priceCol ? parseFloat(row[priceCol]) || 0 : 0,
-            purchaseDate: parseDate(row[dateCol]),
-            warranty: 'YES'
-          }
-        });
-      }
-
-      if (newCustomers.length === 0) throw new Error('कोई valid customer नहीं मिला।');
-
-      const sorted = sortByNewest(newCustomers);
-      setCustomers(sorted);
-      localStorage.setItem('sharedCustomerData', JSON.stringify(sorted));
-      await syncCustomersToMongo(sorted);
-      setImportResult({ sheetName, added: newCustomers.length, columnNames: columnNames.join(', ') });
-      alert(`✅ ${newCustomers.length} customers import हो गए!`);
-    } catch (err) {
-      console.error(err);
-      alert('❌ Import failed: ' + err.message);
-      setImportResult({ error: err.message });
-    }
-    setImporting(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
+  // 📥 cost_detl का Excel import अब इंपोर्ट केंद्र (/data-import) से. इसके नियम — Nominee के अलग
+  //    कॉलम जोड़ना, चेसिस/इंजन/नंबर बड़े अक्षर, state M.P. — utils/excelImporters.js में मिला दिए.
 
   // ── Add / Edit Customer ──────────────────────────────────────────────────
   const handleAddCustomer = async () => {
@@ -496,91 +353,8 @@ export default function CustomerManagement({ user }) {
     fetch(api('/api/oldbikes/sync'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bikes:updated})}).catch(()=>{});
     window.dispatchEvent(new Event('storage'));
   };
-  const handleOldBikeImport = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setObImporting(true);
-    setObImportResult(null);
-    try {
-      const data = await file.arrayBuffer();
-      const wb = XLSX.read(data, { cellDates: true });
-      const sheetName = wb.SheetNames.find(n => n.toUpperCase().includes('OLD') && n.toUpperCase().includes('BIKE')) || wb.SheetNames[0];
-      const ws = wb.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-      if (!rows.length) throw new Error('No data in sheet: ' + sheetName);
-      const cols = Object.keys(rows[0]);
-      const exact = (name) => cols.find(c => c === name) || '';
-      const fuzzy = (key) => cols.find(c => c.toUpperCase().replace(/[^A-Z0-9_]/g,'').includes(key)) || '';
-      const str = v => { if (v == null || v === '') return ''; if (v instanceof Date) return v.toISOString().split('T')[0]; return String(v).trim(); };
-      const num = v => { if (v == null || v === '') return ''; const n = parseFloat(String(v).replace(/[^0-9.-]/g,'')); return isNaN(n) ? '' : n; };
-      const cName = exact('CUST NAME') || fuzzy('CUSTNAME');
-      const cFather = exact('FATHER') || fuzzy('FATHER');
-      const cAddr = exact('ADD') || fuzzy('ADD');
-      const cMob = exact('MOB NO') || fuzzy('MOBNO');
-      const cOwner = exact('OWNER') || fuzzy('OWNER');
-      const cOwnerF = exact('FATHER_1') || '';
-      const cVeh = exact('VEH') || fuzzy('VEH');
-      const cMdl = exact('MDL') || fuzzy('MDL');
-      const cRegNo = exact('REG NO') || fuzzy('REGNO');
-      const cPsPrice = exact('PS PRICE') || fuzzy('PSPRICE');
-      const cDate = exact('DATE') || fuzzy('DATE');
-      const cBuyer = exact('CUST NAME_1') || '';
-      const cBuyerF = exact('FATHER_2') || '';
-      const cBuyerA = exact('ADD_1') || '';
-      const cBuyerM = exact('MOB NO_1') || '';
-      const cAadhar = exact('AADHAR NO') || fuzzy('AADHAR');
-      const cSlPrice = exact('SL PRICE') || fuzzy('SLPRICE');
-      const cSlDate = exact('SL DATE') || fuzzy('SLDATE');
-      let imported = 0;
-      const newBikes = rows.map(r => {
-        const name = str(r[cName]);
-        if (!name) return null;
-        imported++;
-        const ps = num(r[cPsPrice]);
-        const sl = num(r[cSlPrice]);
-        const buyer = str(r[cBuyer]);
-        return {
-          id: Date.now() + imported,
-          exchangeCustName: name,
-          exchangeFathName: str(r[cFather]),
-          exchangeCustMob: str(r[cMob]),
-          exchangeCustAadhar: '',
-          exchangeCustAddress: str(r[cAddr]),
-          exchangeDate: str(r[cDate]),
-          regOwnerName: str(r[cOwner]),
-          regFatherName: str(r[cOwnerF]),
-          regOwnerMob: '',
-          veh: str(r[cVeh]),
-          mdl: str(r[cMdl]),
-          regNo: str(r[cRegNo]),
-          engineNo: '', chassisNo: '',
-          color: '', year: '',
-          psPrice: ps,
-          exchangeNotes: '',
-          status: (sl || buyer) ? 'Sold' : 'Available',
-          buyerName: buyer,
-          buyerFather: str(r[cBuyerF]),
-          buyerMob: str(r[cBuyerM]),
-          buyerAadhar: str(r[cAadhar]),
-          buyerAddress: str(r[cBuyerA]),
-          slPrice: sl,
-          sellDate: str(r[cSlDate]),
-          sellNotes: '',
-          createdAt: new Date().toISOString(),
-          custName: name, custMob: str(r[cMob]),
-        };
-      }).filter(Boolean);
-      setOldBikes(newBikes);
-      localStorage.setItem('oldBikeData', JSON.stringify(newBikes));
-      await fetch(api('/api/oldbikes/sync'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({bikes:newBikes}) });
-      window.dispatchEvent(new Event('storage'));
-      setObImportResult({ success: imported, sheet: sheetName, columns: cols.join(', ') });
-    } catch (err) {
-      setObImportResult({ success: 0, error: err.message });
-    }
-    setObImporting(false);
-    if (oldBikeFileRef.current) oldBikeFileRef.current.value = '';
-  };
+  // 📥 OLD BIKE का Excel import अब इंपोर्ट केंद्र से (utils/excelImporters.js → readOldBikes: कॉलम नाम से
+  //    पहचान, पूरी सूची बदलकर server पर sync — यहाँ वाले नियम वही).
 
   // ── Invoice Generation (keep your existing) ──────────────────────────────
   const handleTaxInvoice = (customer) => {
@@ -1022,7 +796,7 @@ export default function CustomerManagement({ user }) {
       {activeTab === 'oldBikes' && (
         <div className="space-y-4">
           {/* ... (keep your existing oldBikes JSX – it's unchanged) ... */}
-          <div className="flex justify-between items-center flex-wrap gap-2"><h2 className="text-lg font-black text-gray-800">🚲 Old Bikes — Exchange Tracking</h2><div className="flex gap-2"><button onClick={()=>oldBikeFileRef.current?.click()} disabled={obImporting} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-bold text-sm">{obImporting?'⏳ Importing...':'📥 Import Excel (OLD BIKE)'}</button><input ref={oldBikeFileRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleOldBikeImport} style={{display:'none'}}/><button onClick={()=>{resetObForm();setShowOldBikeForm(true);}} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-5 py-2 rounded-lg font-bold text-sm hover:opacity-90">➕ Add Old Bike</button></div></div>
+          <div className="flex justify-between items-center flex-wrap gap-2"><h2 className="text-lg font-black text-gray-800">🚲 Old Bikes — Exchange Tracking</h2><div className="flex gap-2"><button onClick={()=>navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-bold text-sm">📥 OLD BIKE Excel — इंपोर्ट केंद्र में</button><button onClick={()=>{resetObForm();setShowOldBikeForm(true);}} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-5 py-2 rounded-lg font-bold text-sm hover:opacity-90">➕ Add Old Bike</button></div></div>
           {obImportResult && (<div className={`p-3 rounded-lg text-sm font-bold ${obImportResult.error?'bg-red-50 border-2 border-red-300 text-red-700':'bg-green-50 border-2 border-green-300 text-green-700'}`}>{obImportResult.error?`❌ ${obImportResult.error}`:`✅ ${obImportResult.success} bikes imported from sheet "${obImportResult.sheet}"`}</div>)}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3"><Card className="bg-blue-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">🚲 Total</p><p className="text-blue-700 font-black text-2xl">{oldBikes.length}</p></CardContent></Card><Card className="bg-green-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">✅ Available</p><p className="text-green-700 font-black text-2xl">{oldBikes.filter(b=>b.status!=='Sold').length}</p></CardContent></Card><Card className="bg-red-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">🏷️ Sold</p><p className="text-red-700 font-black text-2xl">{oldBikes.filter(b=>b.status==='Sold').length}</p></CardContent></Card><Card className="bg-yellow-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">💰 Purchase Total</p><p className="text-yellow-700 font-black text-lg">₹{oldBikes.reduce((s,b)=>s+(parseFloat(b.psPrice)||0),0).toLocaleString('en-IN')}</p></CardContent></Card><Card className="bg-emerald-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">💵 Sell Total</p><p className="text-emerald-700 font-black text-lg">₹{oldBikes.reduce((s,b)=>s+(parseFloat(b.slPrice)||0),0).toLocaleString('en-IN')}</p></CardContent></Card></div>
           <Card className="border-2"><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-100"><tr><th className="px-3 py-2 text-left font-bold text-xs">#</th><th className="px-3 py-2 text-left font-bold text-xs">Exchange Customer</th><th className="px-3 py-2 text-left font-bold text-xs">Address</th><th className="px-3 py-2 text-left font-bold text-xs">Reg. Owner</th><th className="px-3 py-2 text-left font-bold text-xs">Father</th><th className="px-3 py-2 text-left font-bold text-xs">Vehicle</th><th className="px-3 py-2 text-left font-bold text-xs">Reg No</th><th className="px-3 py-2 text-left font-bold text-xs">Exchange ₹</th><th className="px-3 py-2 text-left font-bold text-xs">Buyer</th><th className="px-3 py-2 text-left font-bold text-xs">Father</th><th className="px-3 py-2 text-left font-bold text-xs">Aadhar No</th><th className="px-3 py-2 text-left font-bold text-xs">Address</th><th className="px-3 py-2 text-left font-bold text-xs">Sell ₹</th><th className="px-3 py-2 text-left font-bold text-xs">P/L</th><th className="px-3 py-2 text-left font-bold text-xs">Status</th><th className="px-3 py-2 text-left font-bold text-xs">Action</th></tr></thead><tbody>{oldBikes.length===0?<tr><td colSpan="16" className="px-6 py-8 text-center text-gray-400">➕ Add Old Bike बटन से नई entry करें या 📥 Excel import करें</td></tr>:oldBikes.slice((currentPage-1)*CUSTOMERS_PER_PAGE, currentPage*CUSTOMERS_PER_PAGE).map((b,i)=>{const idx=(currentPage-1)*CUSTOMERS_PER_PAGE+i;const pl=(parseFloat(b.slPrice)||0)-(parseFloat(b.psPrice)||0);return(<tr key={idx} className="border-b hover:bg-gray-50"><td className="px-3 py-2 text-gray-400 text-xs">{idx+1}</td><td className="px-3 py-2 text-xs"><span className="font-bold">{b.exchangeCustName||b.custName||'—'}</span><br/><span className="text-blue-500">{b.exchangeCustMob||b.custMob||''}</span></td><td className="px-3 py-2 text-xs text-gray-500 max-w-[120px] truncate">{b.exchangeCustAddress||'—'}</td><td className="px-3 py-2 text-xs">{b.regOwnerName||b.regNo||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.exchangeFathName||b.regFatherName||'—'}</td><td className="px-3 py-2 text-blue-600 text-xs font-bold">{b.veh} {b.mdl}<br/><span className="text-gray-400 font-normal">{b.color||''} {b.year||''}</span></td><td className="px-3 py-2 font-mono text-xs">{b.regNo||'—'}</td><td className="px-3 py-2 text-yellow-600 font-bold text-xs">₹{(parseFloat(b.psPrice)||0).toLocaleString('en-IN')}</td><td className="px-3 py-2 text-xs">{b.buyerName||'—'}<br/><span className="text-green-500">{b.buyerMob||''}</span></td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerFather||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerAadhar||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerAddress||'—'}</td><td className="px-3 py-2 text-green-700 font-bold text-xs">{b.slPrice?'₹'+parseFloat(b.slPrice).toLocaleString('en-IN'):'—'}</td><td className={`px-3 py-2 font-bold text-xs ${pl>=0?'text-green-600':'text-red-600'}`}>{b.slPrice?(pl>=0?'+':'')+'₹'+pl.toLocaleString('en-IN'):'—'}</td><td className="px-3 py-2"><span className={`text-xs font-bold px-2 py-0.5 rounded ${b.status==='Sold'?'bg-red-100 text-red-700':'bg-green-100 text-green-700'}`}>{b.status||'Available'}</span></td><td className="px-3 py-2"><div className="flex gap-1"><button onClick={()=>editOldBike(idx)} className="text-blue-500 hover:bg-blue-50 px-2 py-1 rounded text-xs font-bold">✏️</button>{isAdmin&&<button onClick={()=>deleteOldBike(idx)} className="text-red-500 hover:bg-red-50 px-2 py-1 rounded text-xs font-bold">🗑️</button>}</div></td></tr>);})}</tbody></table></div>{oldBikes.length>CUSTOMERS_PER_PAGE&&(<div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t"><p className="text-sm text-gray-600">Page <b>{currentPage}</b> / <b>{Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE)}</b> — {oldBikes.length} bikes</p><div className="flex gap-2"><button onClick={()=>setCurrentPage(p=>Math.max(1,p-1))} disabled={currentPage===1} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">◀ Previous</button><button onClick={()=>setCurrentPage(p=>Math.min(Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE),p+1))} disabled={currentPage>=Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE)} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">Next ▶</button></div></div>)}</CardContent></Card>
