@@ -165,6 +165,47 @@ export function storeCostDetlLocally(rows, priceMap) {
   try { window.dispatchEvent(new Event('dataSync')); } catch { /* ignore */ }
 }
 
+// ══════════════ 🆕 RTO sheet → 🚗 RTO बाक़ी की याद ═══════════════════════════
+// कॉलम: S No | Name | Veh | Colour | Varie | RTO | Depo | Access | Remarks (फ़ाइनेंस) | RTO No | Date of RTO | Insu Date | FATHER
+// मोबाइल / बिक्री की तारीख़ / चेसिस — cost_detl से (उसी S No से). नीचे के महीने-वार जोड़ और
+// "Chattar (Surana)" जैसी बिना S No/मॉडल वाली पंक्तियाँ छोड़ी जाती हैं.
+export function readRto(XLSX, wb) {
+  const sn = wb.SheetNames.find(n => n.trim().toUpperCase() === 'RTO');
+  if (!sn) return { ok: false, error: 'RTO sheet नहीं मिली' };
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+  const H = (rows[0] || []).map(h => String(h || '').toLowerCase().replace(/[^a-z]/g, ''));
+  const col = (names, fb) => { for (const n of names) { const i = H.indexOf(n); if (i >= 0) return i; } return fb; };
+  const ix = { sNo: col(['sno'], 0), name: col(['name'], 1), model: col(['veh'], 2), color: col(['colour', 'color'], 3), rto: col(['rto'], 5),
+    finance: col(['remarks'], 8), regNo: col(['rtono'], 9), rtoDate: col(['dateofrto'], 10), insDate: col(['insudate', 'insdate', 'insurancedate'], 11), father: col(['father'], 12) };
+  // cost_detl से मोबाइल / बिक्री तारीख़
+  const cd = readCostDetl(XLSX, wb);
+  const bySno = {};
+  if (cd.ok) cd.rows.forEach(r => { if (r.sNo !== '' && r.sNo !== undefined) bySno[String(r.sNo).trim().toUpperCase()] = r; });
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= '2024-06-01' && d <= today;
+  const out = []; let badIns = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const sNo = String(r[ix.sNo] ?? '').trim(), name = String(r[ix.name] ?? '').trim(), model = String(r[ix.model] ?? '').trim();
+    if (!sNo || !name || !model) continue;
+    const c = bySno[sNo.toUpperCase()];
+    const ins = r[ix.insDate] instanceof Date || typeof r[ix.insDate] === 'number' ? parseExcelDate(r[ix.insDate]) : '';
+    const rtoD = r[ix.rtoDate] instanceof Date || typeof r[ix.rtoDate] === 'number' ? parseExcelDate(r[ix.rtoDate]) : '';
+    if (!okDay(ins)) badIns++;
+    out.push({
+      sNo, name, model, father: String(r[ix.father] ?? '').trim(), color: String(r[ix.color] ?? '').trim(),
+      finance: String(r[ix.finance] ?? '').trim(), rtoAmount: Number(r[ix.rto]) || 0,
+      regNo: String(r[ix.regNo] ?? '').trim() === '0' ? '' : String(r[ix.regNo] ?? '').trim(),
+      rtoDate: okDay(rtoD) ? rtoD : '', insDate: okDay(ins) ? ins : '',
+      // मोबाइल में कई बार दो नंबर होते हैं ('97542…/ 97542…') — पहला लो
+      saleDate: c?.date || '', phone: (String(c?.mobileNo || '').match(/\d{10}/) || [''])[0], chassisNo: c?.chassisNo || '',
+    });
+  }
+  const realReg = s => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}$/.test(String(s).toUpperCase().replace(/[\s-]/g, ''));
+  const pending = out.filter(r => !r.rtoDate && !realReg(r.regNo));
+  return { ok: out.length > 0, rows: out, pending, badIns, sheet: sn };
+}
+
 // ══════════════ 2. OLD BIKE ══════════════════════════════════════════════════
 // Vehicle Sales और Customer Management — दोनों के खाने एक साथ, ताकि दोनों पेज पर दिखे
 export function readOldBikes(XLSX, wb) {
@@ -352,6 +393,22 @@ export const IMPORTERS = [
       }
       window.dispatchEvent(new Event('storage'));
       return `${out.count ?? c.rows.length} ग्राहक server पर सेव` + (out.warning ? ` (⚠️ ${out.warning})` : '');
+    },
+  },
+  {
+    key: 'rto', title: '🚗 RTO (RTO sheet)', page: '/rto',
+    detect: (XLSX, wb) => {
+      const r = readRto(XLSX, wb);
+      if (!r.ok) return r;
+      const warn = [];
+      if (r.badIns) warn.push(`${r.badIns} की insurance तारीख़ ख़ाली/ग़लत — उनकी बिक्री की तारीख़ से गिनेंगे`);
+      const noBase = r.pending.filter(x => !x.insDate && !x.saleDate);
+      if (noBase.length) warn.push(`${noBase.length} बाक़ी वालों की कोई तारीख़ नहीं: ${noBase.slice(0, 4).map(x => x.name).join(', ')}`);
+      return { ...r, warn, line: `${r.rows.length} ग्राहक · ${r.pending.length} का RTO बाक़ी (तारीख़ भी नहीं, नंबर भी नहीं)` };
+    },
+    save: async (r) => {
+      const o = await postJSON('/api/rto/import', { rows: r.rows });
+      return `${o.added} नए + ${o.updated} अपडेट · अभी याद दिलाने वाले ${o.due}` + (o.penalty ? ` · 🚨 ${o.penalty} पर पेनल्टी` : '');
     },
   },
   {
