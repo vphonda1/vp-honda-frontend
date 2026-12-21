@@ -68,6 +68,8 @@ const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
 const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
+// 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
+const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
 
 // ── session पढ़ना (LoginPage वाले ही नियम) ──────────────────────────────────
 // पहले ही पढ़ लेते हैं ताकि app खुलते ही एक झलक login पन्ने की न दिखे.
@@ -214,6 +216,7 @@ export default function App() {
               <Route path="/login"         element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard"     element={<Dashboard user={user} />} />
               <Route path="/veh-dashboard" element={<VehDashboard />} />
+              <Route path="/vehicle-stock" element={<VehicleStockPage user={user} />} />
 
               {/* पुराने dashboard के पते — अब सब एक ही Dashboard के tabs में हैं */}
               <Route path="/vph-dashboard"          element={<Navigate to="/dashboard" replace />} />
