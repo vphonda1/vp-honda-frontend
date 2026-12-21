@@ -59,7 +59,9 @@ const PriceListPage              = lazy(() => import('./pages/PriceListPage'));
 const DocumentVault              = lazy(() => import('./pages/DocumentVault'));
 const AdvancedPDFImporter        = lazy(() => import('./pages/AdvancedPDFImporter'));
 const StaffManagementPage        = lazy(() => import('./pages/StaffManagementPage'));
-const SalaryManagementPage       = lazy(() => import('./pages/SalaryManagementPage'));
+const SalaryManagementPage       = lazy(() => import('./pages/SalaryManagementPage'));   // पुराना पेज — /salary-management/old
+const SalaryKhataPage            = lazy(() => import('./pages/SalaryKhataPage'));        // 🆕 सरल सैलरी खाता
+const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));
 const ReportsAnalytics           = lazy(() => import('./pages/ReportsAnalytics'));
@@ -309,7 +311,9 @@ export default function App() {
 
               {/* स्टाफ़ */}
               <Route path="/staff-management"  element={<StaffManagementPage />} />
-              <Route path="/salary-management" element={<AdminOnly user={user}><SalaryManagementPage /></AdminOnly>} />
+              <Route path="/salary-management" element={<AdminOnly user={user}><SalaryKhataPage /></AdminOnly>} />   {/* 🆕 सरल खाता */}
+              <Route path="/salary-management/old" element={<AdminOnly user={user}><SalaryManagementPage /></AdminOnly>} />
+              <Route path="/rto" element={<RtoPage user={user} />} />   {/* 🆕 🚗 RTO बाक़ी */}
 
               {/* बातचीत */}
               <Route path="/chat"    element={<TeamChat user={user} />} />
