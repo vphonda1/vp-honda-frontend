@@ -405,7 +405,7 @@ export default function RemindersPage() {
 
   const addManual = async () => {
     if (!addForm.title.trim()) { window.alert('Title लिखना ज़रूरी है'); return; }
-    const st = staff.find(x => String(x._id || x.staffId) === addForm.assignedTo);
+    const st = staff.find(x => String(x._id || x.staffId || x.id) === addForm.assignedTo);
     try {
       const res = await fetch(api('/api/reminders'), {
         method:'POST', headers:{ 'Content-Type':'application/json' },
@@ -1205,7 +1205,7 @@ export default function RemindersPage() {
                 <option value="all">सभी</option>
                 <option value="me">सिर्फ़ मेरे</option>
                 <option value="none">किसी को नहीं सौंपे</option>
-                {staff.map(x => <option key={x._id} value={String(x._id || x.staffId)}>{x.name}</option>)}
+                {staff.map(x => <option key={x._id || x.id} value={String(x._id || x.staffId || x.id)}>{x.name}</option>)}
               </select>
             </div>
             <div>
@@ -1448,8 +1448,8 @@ export default function RemindersPage() {
                 <select value={addForm.assignedTo} onChange={e => setAddForm(f => ({ ...f, assignedTo:e.target.value }))} style={S.fld}>
                   <option value="">किसी को नहीं (सबको दिखेगा)</option>
                   <option value={me.staffId || me.id || ''}>मुझे — {me.name || 'मैं'}</option>
-                  {staff.filter(x => String(x._id || x.staffId) !== String(me.staffId || me.id)).map(x => (
-                    <option key={x._id} value={String(x._id || x.staffId)}>{x.name}{x.position ? ` (${x.position})` : ''}</option>
+                  {staff.filter(x => String(x._id || x.staffId || x.id) !== String(me.staffId || me.id)).map(x => (
+                    <option key={x._id || x.id} value={String(x._id || x.staffId || x.id)}>{x.name}{x.position ? ` (${x.position})` : ''}</option>
                   ))}
                 </select>
               </div>
