@@ -70,6 +70,8 @@ const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
 const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
+// 📋 ऐप खुलते ही पॉप-अप — स्टाफ़: हाज़िरी → आज का काम → फ़ीडबैक · मालिक: आज का हाल
+const DailyBrief                 = lazy(() => import('./components/DailyBrief'));
 
 // ── session पढ़ना (LoginPage वाले ही नियम) ──────────────────────────────────
 // पहले ही पढ़ लेते हैं ताकि app खुलते ही एक झलक login पन्ने की न दिखे.
@@ -102,6 +104,49 @@ function PageLoader() {
       <span style={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>खुल रहा है…</span>
       <style>{`@keyframes vpLoad{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.92)}}`}</style>
     </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 📋 रोज़ का पॉप-अप कब खुले — यहाँ सिर्फ़ localStorage देखते हैं (कोई network नहीं),
+// पॉप-अप का भारी हिस्सा (DailyBrief) तभी download होता है जब सच में खुलना हो.
+//   • मालिक: दिन में पहली बार ऐप खुलने पर
+//   • स्टाफ़: दिन में पहली बार, और जब तक हाज़िरी न लगे — हर बार ऐप खोलने पर
+//   • मेनू का "📋 आज का काम" (?brief=1) — कभी भी
+// ════════════════════════════════════════════════════════════════════════════
+function briefDue(user) {
+  try {
+    const s = JSON.parse(localStorage.getItem('vpBrief') || 'null');
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const uid = String(user?.staffId || user?.id || '');
+    if (!s || s.uid !== uid || s.date !== today) return true;
+    return user?.role === 'staff' && !s.att;
+  } catch { return true; }
+}
+
+function BriefGate({ user }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const asked = new URLSearchParams(location.search).get('brief') === '1';
+
+  useEffect(() => { if (asked) setOpen(true); }, [asked]);
+  useEffect(() => {
+    // पहले पन्ना खुल जाए, फिर पॉप-अप (ऐप धीमा न लगे)
+    const t = setTimeout(() => { if (briefDue(user)) setOpen(true); }, 1500);
+    return () => clearTimeout(t);
+  }, [user]);
+
+  if (!open) return null;
+  const close = () => {
+    setOpen(false);
+    if (asked) navigate(location.pathname, { replace: true });   // ?brief=1 हटाओ
+  };
+  return (
+    <Suspense fallback={null}>
+      <DailyBrief user={user} onClose={close} />
+    </Suspense>
   );
 }
 
@@ -285,6 +330,8 @@ export default function App() {
         </PageBoundary>
 
         <SmartFAB user={user} />
+        {/* 📋 रोज़ का पॉप-अप (हाज़िरी / आज का काम / फ़ीडबैक — मालिक के लिए आज का हाल) */}
+        <BriefGate user={user} />
         {/* 📱 mobile पर नीचे की पट्टी — होम, ग्राहक, Price List, रिमाइंडर, जॉब कार्ड */}
         <BottomNav />
       </div>
