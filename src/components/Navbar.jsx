@@ -57,6 +57,7 @@ export default function Navbar({ user, onLogout }) {
   // ── Main nav items (always visible in top bar) ────────────────────────────
   const mainItems = [
     { label:'Dashboard',     path:'/dashboard',          show: isStaff, icon:'🏠' },
+    { label:'आज का काम',     path:'/dashboard?brief=1',  show: isStaff, icon:'📋' },
     { label:'Profit/Loss',   path:'/dashboard?tab=profit',show: isAdmin, icon:'💹' },
     { label:'Veh Sales',     path:'/veh-dashboard',      show: isAdmin, icon:'🏍️' },
     { label:'गाड़ी स्टॉक',    path:'/vehicle-stock',      show: isStaff, icon:'🚚' },
