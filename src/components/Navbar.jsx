@@ -59,6 +59,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Dashboard',     path:'/dashboard',          show: isStaff, icon:'🏠' },
     { label:'Profit/Loss',   path:'/dashboard?tab=profit',show: isAdmin, icon:'💹' },
     { label:'Veh Sales',     path:'/veh-dashboard',      show: isAdmin, icon:'🏍️' },
+    { label:'गाड़ी स्टॉक',    path:'/vehicle-stock',      show: isStaff, icon:'🚚' },
     { label:'Customers',     path:'/customers',          show: isStaff, icon:'👥' },
     { label:'Reminders',     path:'/reminders',          show: isStaff, icon:'🔔' },
     { label:'Job Cards',     path:'/job-cards',          show: isStaff, icon:'🎫' },
