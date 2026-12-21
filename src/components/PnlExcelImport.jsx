@@ -16,96 +16,11 @@ import { useState, useRef, useEffect } from 'react';
 import { Upload, X, CheckCircle, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 
-// ── हमें किन-किन खानों की ज़रूरत है, और Excel में वे किन नामों से हो सकते हैं ──
-// नाम मिलाते समय छोटे-बड़े अक्षर, space और spelling की मामूली गलतियाँ नज़रअंदाज़
-// होती हैं (आपकी file में "Margine", "Accesory", "Sallery" जैसी spellings हैं).
-const FIELDS = [
-  { key:'month',    label:'महीना',            need:true,  match:['month','महीना','mnth'] },
-  { key:'vehSale',  label:'गाड़ियाँ बिकीं',    need:false, match:['vehsale','vehiclesale','vehsold','vehsales'] },
-  { key:'fin',      label:'Finance वाली',     need:false, match:['fin','finance','financed'] },
-  { key:'cash',     label:'Cash वाली',        need:false, match:['cash','cashsale'] },
-  // ⚠️ Access ("Accs") = गाड़ी बिक्री पर मिलने वाला Accessories का मुनाफ़ा (आमदनी). यह "Accessory" (ख़रीद / ख़र्च) से बिल्कुल अलग है —
-  //    इसलिए Accessory / Accessories नाम वाला कोई भी column यहाँ नहीं आएगा (exclude), वह नीचे "Accessory खरीद" में जाएगा.
-  { key:'access',   label:'Access / Accs (मुनाफ़ा)', need:false, match:['accs','access','accsmargin','accessmargin','accsprofit','accessprofit','vehaccs'], exclude:['accessor','accesor','acessor'] },
-  { key:'rto',      label:'RTO margin',       need:false, match:['rto','rtomargine','rtomargin'] },
-  { key:'ins',      label:'Insurance margin', need:false, match:['insurance','insurancemrgine','insurancemargin','insmargin'] },
-  { key:'service',  label:'Service आमदनी',    need:false, match:['service','serviceprice','servicemargin','vehservic'] },
-  { key:'ew',       label:'EW (warranty)',    need:false, match:['ew','extendedwarranty','ewmargin'] },
-  { key:'gift',     label:'Gift ख़र्च',        need:false, match:['gift','gifts'] },
-  { key:'accesory', label:'Accessory खरीद (ख़र्च)', need:false, match:['accesory','accessory','accesorybuy','accessorybuy','accessorybuying','acessories','accessories','accessorypurchase','accesorypurchase','accbuy','accessoryexp'] },
-  { key:'rent',     label:'किराया + वेतन',     need:false, match:['rentsallery','rentsalary','rent','sallery','salary','rentsal'] },
-  { key:'other',    label:'अन्य ख़र्च',        need:false, match:['otherexpense','other','otherexp','misc'] },
-  { key:'parts',    label:'Parts खरीद',       need:false, match:['partspurcs','partspurchase','parts','partsbuy'] },
-  { key:'pft',      label:'महीने का लाभ',      need:false, match:['monthwisepft','monthlypft','pft','netprofit','profit'] },
-];
-
-const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const MONTHS = { jan:'Jan', feb:'Feb', mar:'Mar', apr:'Apr', may:'May', jun:'Jun',
-                 jul:'Jul', aug:'Aug', sep:'Sep', oct:'Oct', nov:'Nov', dec:'Dec' };
-
-/** "Sep-24" / "Oct-2024" / Excel की तारीख़ — तीनों से महीना+साल निकालो */
-function parseMonth(v) {
-  if (v === null || v === undefined || v === '') return null;
-
-  // Excel कभी-कभी तारीख़ को संख्या में रखता है
-  if (typeof v === 'number' && v > 20000 && v < 60000) {
-    const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
-    return { m: Object.values(MONTHS)[d.getUTCMonth()], y: d.getUTCFullYear() };
-  }
-  if (v instanceof Date && !isNaN(v)) {
-    // ⚠️ बड़ी गड़बड़ी यहीं थी: Excel की "01-Sep-2024" तारीख़ browser में कभी-कभी
-    // "31-Aug-2024 23:5x" बनकर आती है (पुराने भारतीय समय-अंतर की वजह से). तब हर महीना
-    // एक पीछे खिसक जाता था — Sep का डेटा Aug में, Oct का Sep में… इसी से app में
-    // "Aug 2024" का फ़ालतू महीना बना और जोड़ दोगुना हुआ. 12 घंटे जोड़कर UTC दिन लेने से
-    // दोनों हालत में सही महीना मिलता है.
-    const d = new Date(v.getTime() + 12 * 3600 * 1000);
-    return { m: Object.values(MONTHS)[d.getUTCMonth()], y: d.getUTCFullYear() };
-  }
-
-  const s = String(v).trim();
-  const mm = s.match(/([A-Za-z]{3,9})[\s\-/,]*(\d{2,4})/);
-  if (!mm) return null;
-  const m = MONTHS[mm[1].slice(0, 3).toLowerCase()];
-  if (!m) return null;
-  let y = parseInt(mm[2], 10);
-  if (y < 100) y += 2000;                       // "24" → 2024
-  if (y < 2000 || y > 2100) return null;
-  return { m, y };
-}
-
-/** "02 (F)+00(C)= 02" / "30+11=41" / "14" — तीनों से गाड़ियों की गिनती */
-function parseVehCount(v) {
-  if (v === null || v === undefined || v === '') return 0;
-  if (typeof v === 'number') return Math.round(v);
-  const s = String(v);
-  // "= 41" जैसा जोड़ लिखा हो तो वही लो
-  const eq = s.match(/=\s*(\d+)\s*$/);
-  if (eq) return parseInt(eq[1], 10);
-  // वरना सारे अंक जोड़ दो
-  const nums = s.match(/\d+/g);
-  if (!nums) return 0;
-  return nums.reduce((a, n) => a + parseInt(n, 10), 0);
-}
-
-/** "-₹ 24,243.24" / "(1,234)" / 1234.5 — तीनों से संख्या */
-function parseMoney(v) {
-  if (v === null || v === undefined || v === '') return 0;
-  if (typeof v === 'number') return isFinite(v) ? v : 0;
-  let s = String(v).replace(/[₹,\s]/g, '');
-  let negative = false;
-  if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1); }   // (123) = -123
-  if (s.startsWith('-')) { negative = true; s = s.slice(1); }
-  const n = parseFloat(s);
-  if (!isFinite(n)) return 0;
-  return negative ? -n : n;
-}
-
-const fmtINR = n => {
-  const a = Math.abs(n || 0), sg = (n || 0) < 0 ? '-' : '';
-  if (a >= 1e5) return `${sg}₹${(a / 1e5).toFixed(2)}L`;
-  if (a >= 1e3) return `${sg}₹${(a / 1e3).toFixed(1)}K`;
-  return `${sg}₹${Math.round(a)}`;
-};
+// 🆕 Summary पढ़ने का सारा code अब utils/summaryExcel.js में है — ताकि यह P&L import और
+// "Excel इंपोर्ट केंद्र" दोनों एक ही नियम से पढ़ें. यहाँ सिर्फ़ दिखाने/चुनने का UI है.
+// नया: Summary की नीचे वाली तालिका (EW, गाड़ी ख़रीद, सर्विस संख्या, Acc+EW मुनाफ़ा)
+//      और मॉडल-वार तालिका भी साथ में सेव होती है.
+import { FIELDS, norm, fmtINR, autoMap, findHeaderRow, readSummaryGrid, saveSummary } from '../utils/summaryExcel';
 
 const C = { border:'rgba(255,255,255,.1)', muted:'#94a3b8', dim:'#64748b' };
 const fld = {
@@ -161,9 +76,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
     setGrid(rows);
 
     // header वाली पंक्ति खोजो — जिसमें "month" जैसा शब्द हो
-    let hr = rows.findIndex(r => r.some(c => norm(c) === 'month'));
-    if (hr < 0) hr = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 5);
-    if (hr < 0) hr = 0;
+    const hr = findHeaderRow(rows);
     setHeaderRow(hr);
     setMapping(autoMap(rows[hr] || []));
   };
@@ -180,105 +93,20 @@ export default function PnlExcelImport({ onDone, onClose }) {
     setBusy(false);
   };
 
-  /**
-   * header के नामों से अपने आप column पहचानो.
-   *
-   * ⚠️ पहला तरीक़ा बहुत ढीला था — "Accesory Buy" वाला खाना "Access" column पकड़
-   * लेता था और "Month Wise PFT" वाला "Month". इसलिए अब अंक (score) दिए जाते हैं
-   * और सबसे ऊँचे अंक वाली जोड़ी पहले तय होती है:
-   *    100 = बिल्कुल वही नाम        ("accesorybuy" = "Accesory Buy")
-   *     80 = header के अंदर पूरा नाम ("partspurcs" ⊂ "Parts Purcs")
-   *     40 = नाम के अंदर header, पर तभी जब header काफ़ी लंबा हो
-   */
-  const autoMap = (header) => {
-    const score = (field, h) => {
-      const n = norm(h);
-      if (!n) return 0;
-      if (field.exclude && field.exclude.some(x => n.includes(x))) return 0;   // इस खाने में नहीं जाना चाहिए
-      let best = 0;
-      for (const mt of field.match) {
-        if (n === mt) best = Math.max(best, 100);
-        else if (n.includes(mt)) best = Math.max(best, 80 - (n.length - mt.length));
-        else if (mt.includes(n) && n.length >= 6) best = Math.max(best, 40);
-      }
-      return best;
-    };
-
-    // हर (खाना, column) जोड़ी के अंक निकालो
-    const pairs = [];
-    FIELDS.forEach(f => {
-      header.forEach((h, i) => {
-        const sc = score(f, h);
-        if (sc > 0) pairs.push({ field: f.key, col: i, sc });
-      });
-    });
-
-    // सबसे पक्की जोड़ी पहले — एक column एक ही खाने को मिलेगा
-    pairs.sort((a, b) => b.sc - a.sc);
-    const map = {}, usedCols = new Set();
-    for (const p of pairs) {
-      if (map[p.field] !== undefined || usedCols.has(p.col)) continue;
-      map[p.field] = p.col;
-      usedCols.add(p.col);
-    }
-    return map;
-  };
-
   const reMapHeader = (hr) => { setHeaderRow(hr); setMapping(autoMap(grid[hr] || [])); };
 
-  // ── preview बनाओ ────────────────────────────────────────────────────────
-  const preview = (() => {
-    if (mapping.month === undefined) return [];
-    const out = [];
-    for (let i = headerRow + 1; i < grid.length; i++) {
-      const row = grid[i] || [];
-      const mo = parseMonth(row[mapping.month]);
-      if (!mo) continue;                                  // Grand Total जैसी पंक्तियाँ अपने आप छूट जाती हैं
-      const g = k => mapping[k] !== undefined ? row[mapping[k]] : '';
-      const r = {
-        m: mo.m, y: mo.y,
-        // गाड़ियों की गिनती: "Veh Sale" हो तो वही, वरना Fin + Cash
-        veh: mapping.vehSale !== undefined
-          ? parseVehCount(g('vehSale'))
-          : parseVehCount(g('fin')) + parseVehCount(g('cash')),
-        fin: parseVehCount(g('fin')), cash: parseVehCount(g('cash')),
-        access: parseMoney(g('access')), rto: parseMoney(g('rto')), ins: parseMoney(g('ins')),
-        service: parseMoney(g('service')), ew: parseMoney(g('ew')),
-        gift: parseMoney(g('gift')), accesory: parseMoney(g('accesory')),
-        rent: parseMoney(g('rent')), other: parseMoney(g('other')), parts: parseMoney(g('parts')),
-        pft: mapping.pft !== undefined ? parseMoney(g('pft')) : '',
-      };
-      // pft न मिले तो खुद जोड़ लो (ख़र्च ऋणात्मक मानकर)
-      if (r.pft === '' || r.pft === 0) {
-        const neg = v => -Math.abs(v);
-        r.pft = r.access + r.rto + r.ins + r.service + r.ew +
-                neg(r.gift) + neg(r.accesory) + neg(r.rent) + neg(r.other) + neg(r.parts);
-      }
-      out.push(r);
-    }
-    return out;
-  })();
+  // ── preview बनाओ (ऊपर + नीचे की तालिका, मॉडल-वार, नोट) ───────────────────
+  const parsed = mapping.month === undefined ? null : readSummaryGrid(grid, sheet, headerRow, mapping);
+  const preview = parsed ? parsed.rows : [];
 
   const apply = async () => {
     if (!preview.length) { setErr('कोई महीना नहीं मिला — column mapping जाँचें'); return; }
     if (dupKeys.length) { setErr(`ये महीने Excel में दो बार हैं: ${dupKeys.join(', ')} — Month कॉलम जाँचें`); return; }
     setBusy(true); setErr('');
     try {
-      const res = await fetch(api('/api/pnl/import'), {
-        method:'POST', headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify({ rows: preview }),
-      });
-      const out = await res.json();
-      if (!res.ok) throw new Error(out.error || 'import नहीं हुआ');
-      // Excel में न होने वाले महीने हटाओ (जैसे पहले ग़लती से बना "Aug 2024")
-      let removed = [];
-      if (removeOld && staleKeys.length) {
-        for (const k of staleKeys) {
-          const r = await fetch(api(`/api/pnl/${encodeURIComponent(k)}`), { method:'DELETE' }).catch(() => null);
-          if (r && r.ok) removed.push(k);
-        }
-      }
-      setResult({ ...out, removed }); setStep('done');
+      // महीने + मॉडल-वार/नोट सेव; Excel में न होने वाले महीने (जैसे पहले बना "Aug 2024") हटाओ
+      const out = await saveSummary(preview, parsed?.meta, removeOld ? staleKeys : []);
+      setResult(out); setStep('done');
       onDone?.();
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -286,7 +114,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
 
   const header = grid[headerRow] || [];
   const previewKeys = preview.map(r => `${r.y}-${r.m}`);
-  const dupKeys = previewKeys.filter((k, i) => previewKeys.indexOf(k) !== i);
+  const dupKeys = parsed?.dupKeys || [];
   const staleKeys = existing.map(r => r.key || `${r.y}-${r.m}`).filter(k => !previewKeys.includes(k));
   const sumPft = preview.reduce((t, r) => t + (Number(r.pft) || 0), 0);
   const sumVeh = preview.reduce((t, r) => t + (Number(r.veh) || 0), 0);
@@ -405,10 +233,10 @@ export default function PnlExcelImport({ onDone, onClose }) {
                   Preview — यही सेव होगा
                 </p>
                 <div style={{ overflowX:'auto', maxHeight:270, overflowY:'auto', border:`1px solid ${C.border}`, borderRadius:12 }}>
-                  <table style={{ width:'100%', borderCollapse:'collapse', fontSize:11, minWidth:700 }}>
+                  <table style={{ width:'100%', borderCollapse:'collapse', fontSize:11, minWidth:1100 }}>
                     <thead style={{ position:'sticky', top:0, background:'#0f172a' }}>
                       <tr style={{ color:C.muted }}>
-                        {['महीना','गाड़ी','Access','RTO','Ins','Service','Gift','Acc.खरीद','किराया','अन्य','Parts','लाभ'].map((h, i) => (
+                        {['महीना','गाड़ी','Access','RTO','Ins','Service','Gift','Acc.खरीद','किराया','अन्य','Parts','लाभ','गाड़ी ख़रीद','सर्विस','EW संख्या','EW लागत','Acc+EW वसूली','Acc+EW मुनाफ़ा'].map((h, i) => (
                           <th key={h} style={{ padding:'7px 8px', textAlign: i === 0 ? 'left' : 'right', borderBottom:`1px solid ${C.border}`, fontWeight:700, whiteSpace:'nowrap' }}>{h}</th>
                         ))}
                       </tr>
@@ -425,6 +253,13 @@ export default function PnlExcelImport({ onDone, onClose }) {
                             <td key={k} style={{ padding:'5px 8px', textAlign:'right', color:'#fca5a5' }}>{fmtINR(-Math.abs(r[k]))}</td>
                           ))}
                           <td style={{ padding:'5px 8px', textAlign:'right', fontWeight:900, color: r.pft > 0 ? '#22c55e' : '#ef4444' }}>{fmtINR(r.pft)}</td>
+                          {/* 🆕 Summary की नीचे वाली तालिका से */}
+                          {['vehPurchase','serviceQty','ewQty'].map(k => (
+                            <td key={k} style={{ padding:'5px 8px', textAlign:'right', color:'#93c5fd' }}>{r[k] ?? '—'}</td>
+                          ))}
+                          {['ewCost','ewMargin','accEwPft'].map(k => (
+                            <td key={k} style={{ padding:'5px 8px', textAlign:'right', color: k === 'accEwPft' ? (r[k] >= 0 ? '#4ade80' : '#fca5a5') : '#cbd5e1' }}>{r[k] == null ? '—' : fmtINR(r[k])}</td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>
@@ -443,6 +278,12 @@ export default function PnlExcelImport({ onDone, onClose }) {
                 कुल गाड़ियाँ <b>{sumVeh}</b> · कुल नफ़ा/नुक़सान <b>{fmtINR(sumPft)}</b>
                 <span style={{ color:C.dim }}> — Summary sheet की "Grand Total" पंक्ति (TOTAL PFT) से यही आना चाहिए</span>
                 {dupKeys.length > 0 && <div style={{ color:'#fca5a5', marginTop:4 }}>⚠️ दो बार आए महीने: {dupKeys.join(', ')}</div>}
+                <div style={{ marginTop:4, color: parsed?.meta?.lowerFound ? '#86efac' : '#fcd34d' }}>
+                  {parsed?.meta?.lowerFound
+                    ? `✔ नीचे वाली तालिका भी मिली (EW, गाड़ी ख़रीद, सर्विस संख्या, Acc+EW) · मॉडल-वार ${parsed.meta.models.length} मॉडल · ${parsed.meta.notes.length} नोट`
+                    : '⚠️ Summary की नीचे वाली तालिका (Veh Sale / VEH PRCS / EW…) नहीं मिली — सिर्फ़ ऊपर वाली सेव होगी'}
+                </div>
+                {parsed?.vehMismatch?.length > 0 && <div style={{ color:'#fcd34d', marginTop:4 }}>⚠️ गाड़ी संख्या ऊपर/नीचे अलग: {parsed.vehMismatch.join(' · ')}</div>}
               </div>
             )}
             {staleKeys.length > 0 && (
@@ -484,6 +325,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
             {result.skipped?.length > 0 && (
               <p style={{ color:C.dim, fontSize:11 }}>{result.skipped.length} पंक्तियाँ छोड़ी गईं (महीना नहीं मिला)</p>
             )}
+            {result.metaSaved && <p style={{ color:'#86efac', fontSize:12 }}>📋 मॉडल-वार तालिका और नोट भी सेव हुए</p>}
             {result.removed?.length > 0 && (
               <p style={{ color:'#fcd34d', fontSize:12 }}>🗑️ फ़ालतू महीने हटाए: {result.removed.join(', ')}</p>
             )}
