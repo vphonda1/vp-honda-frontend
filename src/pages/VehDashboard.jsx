@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,12 @@ import html2pdf from 'html2pdf.js';
 import { api } from '../utils/apiConfig';
 import { sendWhatsApp, buildInvoiceWAMessage, showInAppToast } from '../utils/smartUtils';
 import { HONDA_MODELS, HONDA_COLORS, FINANCE_COMPANIES, findModel, getHSN, getModelsByCategory, calculateTaxBreakdown } from './hondaRateList';
+// 🚚 गाड़ी स्टॉक — इसी पन्ने का तीसरा टैब; उसी Excel की "Challan_(2)" sheet से
+import { findStockSheets, readSheet, importStockSheets } from '../utils/stockExcel';
+const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
+
+/** app का login (मालिक/स्टाफ़) — स्टॉक टैब और Admin पहचान के लिए */
+const readSession = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}') || {}; } catch { return {}; } };
 
 export default function VehDashboard() {
   const navigate = useNavigate();
@@ -43,7 +49,12 @@ export default function VehDashboard() {
   const [editVehicle, setEditVehicle] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const recordsPerPage = 10;
-  const [isAdmin, setIsAdmin] = useState(false);
+  // ⭐ app में मालिक के login से आए हों तो दोबारा Admin password नहीं पूछते
+  const [isAdmin, setIsAdmin] = useState(() => readSession().role === 'admin');
+  // ⭐ MongoDB sync कब हो: 'skip' = इस बार नहीं (पन्ना खुलते समय / import जो ख़ुद sync करता है),
+  //    'auto' = आपने जोड़ा/बदला/हटाया तो sync. पहले हर बार पन्ना खुलते ही पूरी सूची server पर
+  //    दोबारा लिखी जाती थी — पुराना phone नया डेटा मिटा सकता था और ग्राहकों के id बदल जाते थे.
+  const syncModeRef = useRef('skip');
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminPass, setAdminPass] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -121,32 +132,67 @@ const syncToMongoDB = async (data) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ customers: syncData }),
     });
-    if (res.ok) console.log('✅ MongoDB sync OK');
-    else console.error('❌ MongoDB sync failed', await res.text());
-  } catch (err) { console.error('Sync error:', err); }
+    if (res.ok) { console.log('✅ MongoDB sync OK'); return true; }
+    const errText = await res.text();
+    console.error('❌ MongoDB sync failed', errText);
+    let msg = 'Server पर सेव नहीं हुआ';
+    try { msg = JSON.parse(errText).error || msg; } catch {}
+    showInAppToast('⚠️ Vehicle Sales सेव नहीं हुआ', msg, 'error');
+    return false;
+  } catch (err) {
+    console.error('Sync error:', err);
+    showInAppToast('⚠️ Server से connection नहीं', 'Internet आने पर दोबारा बदलाव करें', 'error');
+    return false;
+  }
 };
 
-  // ── Load data (localStorage + MongoDB fallback) ───────────────────────────
+  // ── Load data — पहले phone का (तुरंत दिखे), फिर server का ताज़ा (वही असली) ─────
+  //    ⚠️ पहले phone में डेटा हो तो server से कभी नहीं पढ़ते थे — दूसरे phone से जोड़े
+  //    ग्राहक नहीं दिखते थे और 🔧 Service Profile बटन "profile नहीं मिला" कहता था.
   useEffect(() => {
+    const toRows = (db) => db.filter(c => (c.customerName || c.name || '').trim()).map((c, i) => ({
+      id: c._id || i+1,
+      customerName: c.customerName || c.name || '',
+      fatherName: c.fatherName || '',
+      mobileNo: c.phone || c.mobileNo || '',
+      address: c.address || '',
+      dist: c.district || c.dist || '',
+      pinCode: c.pinCode || '',
+      vehicleModel: c.vehicleModel || '',
+      variant: c.variant || '',
+      color: c.vehicleColor || c.color || '',
+      engineNo: c.engineNo || '',
+      chassisNo: c.chassisNo || '',
+      regNo: c.registrationNo || c.regNo || '',
+      keyNo: c.keyNo || '',
+      batteryNo: c.batteryNo || '',
+      date: c.invoiceDate || c.date || '',
+      financerName: c.financeCompany || c.financerName || '',
+      aadharNo: c.aadhar || c.aadharNo || '',
+      panNo: c.pan || c.panNo || '',
+      dob: c.dob || '',
+      nomineeName: c.nomineeName || '',
+      price: parseFloat(c.price) || 0,
+      insurance: parseFloat(c.insurance) || 0,
+      rto: parseFloat(c.rto) || 0,
+    }));
+    const show = (rows, modelsArr) => {
+      syncModeRef.current = 'skip';                 // सिर्फ़ दिखाना है — server पर वापस नहीं लिखना
+      setVehicleData(rows);
+      setFilteredData(rows);
+      setModels(modelsArr.length ? modelsArr : [...new Set(rows.map(d => d.vehicleModel))].filter(Boolean));
+      calculateAnalytics(rows);
+    };
+
     const loadData = async () => {
-      const savedData = localStorage.getItem('vehDashboardData');
-      const savedModels = localStorage.getItem('vehDashboardModels');
-      
-      if (savedData) {
-        try {
-          const pd = JSON.parse(savedData);
-          const pm = JSON.parse(savedModels || '[]');
-          if (pd.length) {
-            setVehicleData(pd);
-            setFilteredData(pd);
-            setModels(pm.length ? pm : [...new Set(pd.map(d => d.vehicleModel))].filter(Boolean));
-            calculateAnalytics(pd);
-            return;
-          }
-        } catch(e) {}
-      }
-      
-      setDbLoading(true);
+      let hadLocal = false;
+      try {
+        const pd = JSON.parse(localStorage.getItem('vehDashboardData') || '[]');
+        const pm = JSON.parse(localStorage.getItem('vehDashboardModels') || '[]');
+        if (Array.isArray(pd) && pd.length) { show(pd, pm); hadLocal = true; }
+      } catch(e) {}
+
+      if (!hadLocal) setDbLoading(true);
       try {
         const res = await fetch(api('/api/customers'));
         if (!res.ok) throw new Error('Server error');
@@ -154,43 +200,17 @@ const syncToMongoDB = async (data) => {
         setCustomers(db);                                                           // ⭐ keep raw customers for lookup
         // ⭐ Cache for Service Worker notification scheduling
         try { localStorage.setItem('vpCustomers', JSON.stringify(db.slice(0, 500))); } catch {}
-        const valid = db.filter(c => (c.customerName || c.name || '').trim());
-        if (valid.length) {
-          const transformed = valid.map((c, i) => ({
-            id: c._id || i+1,
-            customerName: c.customerName || c.name || '',
-            fatherName: c.fatherName || '',
-            mobileNo: c.phone || c.mobileNo || '',
-            address: c.address || '',
-            dist: c.district || c.dist || '',
-            pinCode: c.pinCode || '',
-            vehicleModel: c.vehicleModel || '',
-            variant: c.variant || '',
-            color: c.vehicleColor || c.color || '',
-            engineNo: c.engineNo || '',
-            chassisNo: c.chassisNo || '',
-            regNo: c.registrationNo || c.regNo || '',
-            keyNo: c.keyNo || '',
-            date: c.invoiceDate || c.date || '',
-            financerName: c.financeCompany || c.financerName || '',
-            aadharNo: c.aadhar || c.aadharNo || '',
-            panNo: c.pan || c.panNo || '',
-            dob: c.dob || '',
-            nomineeName: c.nomineeName || '',
-            price: parseFloat(c.price) || 0,
-          }));
-          setVehicleData(transformed);
-          setFilteredData(transformed);
-          const modelsArr = [...new Set(transformed.map(d => d.vehicleModel))].filter(Boolean);
-          setModels(modelsArr);
-          calculateAnalytics(transformed);
-          localStorage.setItem('vehDashboardData', JSON.stringify(transformed));
+        const rows = toRows(db);
+        if (rows.length) {
+          const modelsArr = [...new Set(rows.map(d => d.vehicleModel))].filter(Boolean);
+          show(rows, modelsArr);
+          localStorage.setItem('vehDashboardData', JSON.stringify(rows));
           localStorage.setItem('vehDashboardModels', JSON.stringify(modelsArr));
-        } else {
+        } else if (!hadLocal) {
           setDbError('Data नहीं मिला — Laptop से Excel import करें');
         }
       } catch(e) {
-        setDbError('Server connecting... 30 sec wait करें');
+        if (!hadLocal) setDbError('Server connecting... 30 sec wait करें');
       }
       setDbLoading(false);
     };
@@ -201,7 +221,9 @@ const syncToMongoDB = async (data) => {
   useEffect(() => {
     if (vehicleData.length) {
       localStorage.setItem('vehDashboardData', JSON.stringify(vehicleData));
-      syncToMongoDB(vehicleData);
+      // सिर्फ़ आपके बदलाव (जोड़ा/बदला/हटाया) पर server sync — पन्ना खुलने या import पर नहीं
+      if (syncModeRef.current === 'skip') syncModeRef.current = 'auto';
+      else syncToMongoDB(vehicleData);
       const customerSync = vehicleData.map(v => ({
         _id: v.id,
         name: v.customerName,
@@ -315,6 +337,7 @@ const syncToMongoDB = async (data) => {
     if (!isAdmin) { alert('❌ Admin only!'); return; }
     if (!window.confirm('Delete this record?')) return;
     const updated = vehicleData.filter(v => v.id !== vehicleId);
+    syncModeRef.current = 'auto';
     setVehicleData(updated);
   };
 
@@ -332,56 +355,16 @@ const syncToMongoDB = async (data) => {
       purchaseDate: useDate,        // ⭐ explicit
     };
 
-    // Add to local vehicle list
+    // ⭐ सूची में जोड़ो — useEffect पूरी सूची server पर sync करता है (उसी में यह ग्राहक भी
+    //    chassisNo/engineNo के साथ जाता है, जिससे 🚚 गाड़ी स्टॉक से यह गाड़ी अपने-आप हटती है).
+    //    ⚠️ पहले साथ में अलग से POST /api/customers भी जाता था — दोनों एक साथ चलने पर
+    //    ग्राहक दो बार बन सकता था, इसलिए अब सिर्फ़ एक रास्ता.
+    nc.price = parseFloat(newCustomer.exShowroom || newCustomer.price || 0);
+    nc.aadharNo = newCustomer.aadhar || '';
+    nc.panNo = newCustomer.pan || '';
+    syncModeRef.current = 'auto';
     const updated = [...vehicleData, nc];
     setVehicleData(updated);
-
-    // ⭐ ALSO save to MongoDB customers collection (for cross-page sync)
-    try {
-      const customerPayload = {
-        name: newCustomer.customerName,
-        customerName: newCustomer.customerName,
-        fatherName: newCustomer.fatherName,
-        phone: newCustomer.mobileNo,
-        mobileNo: newCustomer.mobileNo,
-        altMobile: newCustomer.altMobile || '',
-        aadhar: newCustomer.aadhar || '',
-        pan: newCustomer.pan || '',
-        dob: newCustomer.dob || '',
-        address: newCustomer.address,
-        district: newCustomer.dist,
-        dist: newCustomer.dist,
-        state: newCustomer.state || 'MADHYA PRADESH',
-        pinCode: newCustomer.pinCode || '',
-        financerName: newCustomer.financerName || 'CASH',
-        vehiclePrice: parseFloat(newCustomer.exShowroom || newCustomer.price || 0),
-        linkedVehicle: {
-          name: newCustomer.vehicleModel || '',
-          model: newCustomer.vehicleModel || '',
-          variant: newCustomer.variant || '',
-          color: newCustomer.color || '',
-          frameNo: newCustomer.chassisNo || '',
-          chassisNo: newCustomer.chassisNo || '',
-          engineNo: newCustomer.engineNo || '',
-          keyNo: newCustomer.keyNo || '',
-          batteryNo: newCustomer.batteryNo || '',
-          hsnNumber: newCustomer.hsnNumber || '',
-          billBookNo: newCustomer.billBookNo || '',
-          year: newCustomer.year || '',
-          purchaseDate: useDate,        // ⭐ proper date
-          price: parseFloat(newCustomer.exShowroom || newCustomer.price || 0),
-          warranty: 'YES',
-          regNo: '',
-        },
-      };
-      await fetch(api('/api/customers'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(customerPayload),
-      });
-    } catch (e) {
-      console.warn('Customer MongoDB sync failed:', e.message);
-    }
 
     setShowAddCustomer(false);
     setNewCustomer({
@@ -500,6 +483,7 @@ const syncToMongoDB = async (data) => {
             rto: parseFloat(row['RTO']) || 0
           }));
         
+        syncModeRef.current = 'skip';           // नीचे ख़ुद एक बार sync करते हैं (पहले दो बार होता था)
         setVehicleData(transformedData);
         setFilteredData(transformedData);
         const uniqueModels = [...new Set(transformedData.map(d => d.vehicleModel))].filter(Boolean);
@@ -508,12 +492,31 @@ const syncToMongoDB = async (data) => {
         
         localStorage.setItem('vehDashboardData', JSON.stringify(transformedData));
         localStorage.setItem('vehDashboardModels', JSON.stringify(uniqueModels));
-        await syncToMongoDB(transformedData);
+        const synced = await syncToMongoDB(transformedData);
         
         const nomCount = transformedData.filter(d => d.nomineeName).length;
-        alert('✅ डेटा सफलतापूर्वक लोड हो गया!\n💾 Data save हो गया - अगली बार auto-load होगा!'
+        alert('✅ डेटा सफलतापूर्वक लोड हो गया!' + (synced ? '\n💾 Server पर भी सेव हो गया।' : '\n⚠️ Server पर सेव नहीं हुआ — सिर्फ़ इस phone में है।')
           + `\n👥 Nominee मिले: ${nomCount} / ${transformedData.length}`
           + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : ''));
+
+        // 🚚 इसी फ़ाइल में "Challan_(2)" / "STOCK" sheet हो तो गाड़ी स्टॉक भी (बिक्री पहले सेव हुई,
+        //    इसलिए बिकी गाड़ियाँ उसी समय स्टॉक से हट जाती हैं)
+        if (synced) {
+          try {
+            const items = findStockSheets(XLSX, workbook);
+            const pre = items.map(it => readSheet(XLSX, workbook, it.sheet, it.kind));
+            const usable = pre.filter(p => p?.ok && p.rows.length);
+            if (usable.length) {
+              const what = usable.map(p => `"${p.sheet}" (${p.kind === 'stock' ? `${p.rows.length} गाड़ियाँ` : `${p.rows.reduce((t, r) => t + r.qty, 0)} गाड़ियाँ, मॉडल-वार`})`).join(', ');
+              if (window.confirm(`🚚 इसी फ़ाइल में ${what} भी है।\n\nगाड़ी स्टॉक भी अपडेट करें?`)) {
+                const parts = await importStockSheets(pre, items, file.name);
+                alert('🚚 गाड़ी स्टॉक अपडेट हुआ:\n\n' + parts.join('\n') + '\n\nदेखें: ऊपर "🚚 गाड़ी स्टॉक" टैब');
+              }
+            }
+          } catch (stErr) {
+            alert('⚠️ गाड़ी स्टॉक अपडेट नहीं हुआ: ' + stErr.message + (stErr.status === 404 ? '\n(Render पर backend का नया code deploy करें)' : ''));
+          }
+        }
       } catch (error) {
         alert('❌ फाइल लोड करने में त्रुटि: ' + error.message);
       }
@@ -618,6 +621,7 @@ const syncToMongoDB = async (data) => {
   };
   const saveEditVehicle = () => {
     const updated = vehicleData.map(v => v.id === editVehicle.id ? editVehicle : v);
+    syncModeRef.current = 'auto';
     setVehicleData(updated);
     setShowEditModal(false);
     alert('✅ Updated!');
@@ -829,6 +833,7 @@ const syncToMongoDB = async (data) => {
           {[
             { id:'vehicles', label:`🏍️ New Vehicles (${vehicleData.length})` },
             { id:'oldBikes', label:`🚲 Old Bikes (${oldBikes.length})` },
+            { id:'stock',    label:'🚚 गाड़ी स्टॉक' },
           ].map(t => (
             <button key={t.id} onClick={()=>{ setVdActiveTab(t.id); setCurrentPage(1); setOldBikePage(1); }}
               className={`px-3 py-1.5 rounded text-xs font-bold border transition ${
@@ -1213,6 +1218,15 @@ const syncToMongoDB = async (data) => {
             />
           )}
         </>
+      )}
+
+      {/* 🚚 गाड़ी स्टॉक — अलग पन्ने वाला ही, यहाँ टैब में (खोलने पर ही download) */}
+      {vdActiveTab === 'stock' && (
+        <div className="bg-slate-100 rounded-xl p-3 mb-4">
+          <Suspense fallback={<div className="text-center text-slate-500 py-10 text-sm">⏳ खुल रहा है…</div>}>
+            <VehicleStockPage user={readSession()} embedded />
+          </Suspense>
+        </div>
       )}
 
       {vdActiveTab === 'oldBikes' && (
