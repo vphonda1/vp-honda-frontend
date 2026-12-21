@@ -121,7 +121,7 @@ function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }
       </div>
       {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); setTimeout(() => setStep(2), 900); }} next={() => setStep(2)} />}
       {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <SopStep brief={brief} close={close} next={() => setStep(3)} />)}
-      {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} />)}
+      {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} close={close} />)}
       {step === 4 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
     </>
   );
@@ -198,11 +198,45 @@ function AttendanceStep({ user, brief, done, onDone, next }) {
 }
 
 // ── 2️⃣ आज का काम ──────────────────────────────────────────────────────────────
-function TasksStep({ brief, reload, next }) {
+// ── 🆕 🚗 RTO की याद — insurance + 3 दिन से रोज़; 7वें दिन के बाद पेनल्टी ─────────
+const RTO_ST = { penalty: ['#fee2e2', '#b91c1c', '🚨'], last: ['#ffedd5', '#c2410c', '⏰'], due: ['#fef9c3', '#854d0e', '🚗'] };
+function RtoDue({ list, go }) {
+  if (!list?.length) return null;
+  const fmt = (s) => (s ? new Date(`${s}T12:00:00`).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }) : '');
+  return (
+    <div style={{ border: '1px solid #fecaca', background: '#fff7ed', borderRadius: 12, padding: 10, marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <b style={{ fontSize: 14 }}>🚗 इन ग्राहकों का RTO कटवाना है ({list.length})</b>
+        <button onClick={go} style={{ ...btn('#fff', C.blue, C.line), padding: '4px 9px', fontSize: 12 }}>सब देखें →</button>
+      </div>
+      {list.slice(0, 6).map(r => {
+        const [bg, fg, ic] = RTO_ST[r.stage] || RTO_ST.due;
+        const ph = String(r.phone || '').replace(/\D/g, '').slice(-10);
+        return (
+          <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center', padding: '5px 0', borderTop: `1px dashed ${C.line}` }}>
+            <div style={{ minWidth: 0, fontSize: 13 }}>
+              <b>{r.name}</b> <span style={{ color: C.sub }}>· {r.model}</span>
+              <div style={{ fontSize: 11.5, color: C.sub }}>आख़िरी दिन {fmt(r.deadline)}{ph ? '' : ' · नंबर नहीं'}</div>
+            </div>
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
+              <span style={{ background: bg, color: fg, borderRadius: 999, padding: '3px 9px', fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap' }}>{ic} {r.msg}</span>
+              {ph && <a href={`tel:${ph}`} aria-label={`${r.name} को कॉल`} style={{ textDecoration: 'none', fontSize: 16 }}>📞</a>}
+            </div>
+          </div>
+        );
+      })}
+      {list.length > 6 && <div style={{ fontSize: 12, color: C.sub, marginTop: 3 }}>+{list.length - 6} और</div>}
+    </div>
+  );
+}
+
+function TasksStep({ brief, reload, next, close }) {
+  const navigate = useNavigate();
   if (!brief) return <Loading />;
   const tasks = brief.tasks || [];
   return (
     <>
+      <RtoDue list={brief.rto} go={() => { close?.(); navigate('/rto'); }} />
       <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 2 }}>📋 आज का काम ({tasks.length})</div>
       <div style={{ fontSize: 12, color: C.sub, marginBottom: 10 }}>हर काम पर बताएँ कि क्या हुआ — मालिक को उसी समय दिख जाता है।</div>
       {tasks.length === 0 && <Empty>🎉 आज आपके लिए कोई काम दर्ज नहीं है।</Empty>}
@@ -407,6 +441,9 @@ function OwnerBrief({ brief, needPin, user, reload, close }) {
           {!attendance.present.length && !attendance.absent.length && <span style={{ fontSize: 12.5, color: C.sub }}>स्टाफ़ सूची ख़ाली है।</span>}
         </div>
       </Section>
+
+      {/* 🆕 🚗 RTO की याद */}
+      <RtoDue list={brief.rto} go={() => go('/rto')} />
 
       {/* 🆕 SOP — आज की दैनिक रिपोर्ट, बैठक / स्टॉक मिलान का दिन */}
       {brief.sop && (

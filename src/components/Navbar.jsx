@@ -62,6 +62,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Profit/Loss',   path:'/dashboard?tab=profit',show: isAdmin, icon:'💹' },
     { label:'Veh Sales',     path:'/veh-dashboard',      show: isAdmin, icon:'🏍️' },
     { label:'गाड़ी स्टॉक',    path:'/vehicle-stock',      show: isStaff, icon:'🚚' },
+    { label:'RTO बाक़ी',      path:'/rto',                show: isStaff, icon:'🚗' },   // 🆕
     { label:'Customers',     path:'/customers',          show: isStaff, icon:'👥' },
     { label:'Reminders',     path:'/reminders',          show: isStaff, icon:'🔔' },
     { label:'Job Cards',     path:'/job-cards',          show: isStaff, icon:'🎫' },
@@ -87,7 +88,7 @@ export default function Navbar({ user, onLogout }) {
   // ── Manage group ──────────────────────────────────────────────────────────
   const manageItems = [
     { label:'Staff Mgmt',      path:'/staff-management',    show: isStaff, icon:'👥' },
-    { label:'Salary & Rent',   path:'/salary-management',   show: isAdmin, icon:'💵' },
+    { label:'सैलरी व किराया',  path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
     { label:'Invoice Mgmt',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
