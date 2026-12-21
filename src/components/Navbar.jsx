@@ -1,11 +1,53 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { Menu, X, LogOut, Bell, MessageCircle, Video } from 'lucide-react';
 import { Button } from "@/components/ui/button";
+
+// ✨ "कुछ भी मदद" सहायक — भारी हिस्सा सिर्फ़ बटन दबाने पर download होता है
+const HelpAssistant = lazy(() => import('./HelpAssistant'));
+
+/** बटन का लोगो: सफ़ेद बातचीत-बुलबुला, अंदर VP Honda लोगो (पहले से cache वाला /logo.png), कोने में सुनहरा तारा */
+function HelpBubbleLogo() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" style={{ flexShrink: 0, display: 'block' }}>
+      <defs><clipPath id="vpHelpClip"><circle cx="15" cy="14" r="9.2" /></clipPath></defs>
+      <path d="M15 2.5C8 2.5 2.5 7.6 2.5 14c0 3 1.2 5.7 3.2 7.8L4.4 28.5l6.3-3.1c1.4.4 2.8.6 4.3.6 7 0 12.5-5.1 12.5-11.5S22 2.5 15 2.5z" fill="#fff" />
+      <image href="/logo.png" x="5.8" y="4.8" width="18.4" height="18.4" clipPath="url(#vpHelpClip)" preserveAspectRatio="xMidYMid slice" />
+      <path d="M27 1.2l1.1 2.6 2.7.3-2 1.9.6 2.7L27 7.3l-2.4 1.4.6-2.7-2-1.9 2.7-.3z" fill="#facc15" stroke="#fff" strokeWidth=".6" />
+    </svg>
+  );
+}
+
+/** header का चमकदार बटन — "← वापस" ऐप में नहीं है, इसलिए VP Honda लोगो के बग़ल में */
+function HelpButton({ open, onClick }) {
+  return (
+    <>
+      <style>{`
+        .vp-help-btn{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;height:32px;padding:0 10px 0 5px;border-radius:999px;
+          border:1.5px solid #fff;color:#fff;font-weight:900;font-size:12px;white-space:nowrap;cursor:pointer;
+          background:linear-gradient(135deg,#f97316,#ec4899 55%,#8b5cf6);box-shadow:0 0 0 0 rgba(236,72,153,.55);
+          animation:vpHelpGlow 2.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+        .vp-help-btn.is-open{box-shadow:0 0 0 3px #facc15;animation:none}
+        @keyframes vpHelpGlow{0%,100%{box-shadow:0 0 0 0 rgba(236,72,153,.5)}50%{box-shadow:0 0 0 6px rgba(236,72,153,0)}}
+        @media (prefers-reduced-motion:reduce){.vp-help-btn{animation:none}}
+        @media (max-width:360px){.vp-help-btn{font-size:11px;padding:0 8px 0 4px}}
+      `}</style>
+      <button type="button" onClick={onClick} className={`vp-help-btn${open ? ' is-open' : ''}`}
+        aria-label="कुछ भी मदद — सहायक खोलें" aria-expanded={open}>
+        <HelpBubbleLogo />
+        <span>कुछ भी मदद</span>
+      </button>
+    </>
+  );
+}
 
 export default function Navbar({ user, onLogout }) {
   const [open, setOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null); // track which dropdown is open
+  // ✨ सहायक — खुला/बंद यहीं (किसी दूसरी file के event पर निर्भर नहीं)
+  const [helpOpen, setHelpOpen] = useState(false);
+  const navRef = useRef(null);
   const location = useLocation();
   // ⚠️ अब कुछ links में ?tab= भी है (Dashboard के tabs), इसलिए pathname + search दोनों देखें
   const isActive = (p) => (location.pathname + location.search) === p || location.pathname === p;
@@ -205,21 +247,24 @@ function SyncStatus() {
 }
 
   return (
-    <nav className="sticky top-0 z-50 shadow-lg" style={{ background: 'linear-gradient(135deg, #1e1b4b, #DC0000)' }}>
+    <nav ref={navRef} className="sticky top-0 z-50 shadow-lg" style={{ background: 'linear-gradient(135deg, #1e1b4b, #DC0000)' }}>
       <div className="max-w-full mx-auto px-3">
         <div className="flex justify-between items-center h-12">
 
-          {/* Logo — असली VP Honda logo */}
-          <Link to="/dashboard" className="flex items-center gap-2 flex-shrink-0">
-            <img
-              src="/logo.png"
-              alt="VP Honda"
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-full bg-white object-contain"
-            />
-            <span className="text-white font-black text-sm hidden sm:block">VP Honda</span>
-          </Link>
+          {/* Logo — असली VP Honda logo + ✨ "कुछ भी मदद" बटन (एक ही लाइन) */}
+          <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
+            <Link to="/dashboard" className="flex items-center gap-2 flex-shrink-0">
+              <img
+                src="/logo.png"
+                alt="VP Honda"
+                width={32}
+                height={32}
+                className="h-8 w-8 rounded-full bg-white object-contain"
+              />
+              <span className="text-white font-black text-sm hidden sm:block">VP Honda</span>
+            </Link>
+            <HelpButton open={helpOpen} onClick={() => { setHelpOpen(o => !o); setOpen(false); }} />
+          </div>
 
           {/* Desktop nav */}
           <div className="hidden lg:flex items-center gap-0.5 flex-1 mx-3" style={{ overflow: "visible" }}>
@@ -316,6 +361,15 @@ function SyncStatus() {
           </div>
         )}
       </div>
+
+      {/* ✨ सहायक — header के अंदर ही, नीचे आधी स्क्रीन में (खुलने पर ही download) */}
+      {/*    portal से body में — ताकि नीचे की पट्टियों/बटनों के ऊपर सही परत में रहे */}
+      {helpOpen && createPortal(
+        <Suspense fallback={null}>
+          <HelpAssistant open onClose={() => setHelpOpen(false)} user={user} anchorRef={navRef} />
+        </Suspense>,
+        document.body
+      )}
     </nav>
   );
 }
