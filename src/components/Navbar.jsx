@@ -89,7 +89,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Salary & Rent',   path:'/salary-management',   show: isAdmin, icon:'💵' },
     { label:'Invoice Mgmt',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
-    { label:'Excel इंपोर्ट केंद्र', path:'/data-import',     show: isAdmin, icon:'📥' },   // 🆕 एक file से सब अपडेट
+    { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
     { label:'Data Mgmt',       path:'/data-management',     show: isAdmin, icon:'📊' },
     { label:'Admin',           path:'/admin',               show: isAdmin, icon:'⚙️' },
     { label:'Diagnostic',      path:'/diagnostic',          show: isAdmin, icon:'🔍' },
