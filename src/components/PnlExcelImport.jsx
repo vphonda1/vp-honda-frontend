@@ -12,7 +12,7 @@
 // इसलिए Excel में नया महीना भरकर पूरी file दोबारा import करना सुरक्षित है.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, X, CheckCircle, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 
@@ -53,7 +53,13 @@ function parseMonth(v) {
     return { m: Object.values(MONTHS)[d.getUTCMonth()], y: d.getUTCFullYear() };
   }
   if (v instanceof Date && !isNaN(v)) {
-    return { m: Object.values(MONTHS)[v.getMonth()], y: v.getFullYear() };
+    // ⚠️ बड़ी गड़बड़ी यहीं थी: Excel की "01-Sep-2024" तारीख़ browser में कभी-कभी
+    // "31-Aug-2024 23:5x" बनकर आती है (पुराने भारतीय समय-अंतर की वजह से). तब हर महीना
+    // एक पीछे खिसक जाता था — Sep का डेटा Aug में, Oct का Sep में… इसी से app में
+    // "Aug 2024" का फ़ालतू महीना बना और जोड़ दोगुना हुआ. 12 घंटे जोड़कर UTC दिन लेने से
+    // दोनों हालत में सही महीना मिलता है.
+    const d = new Date(v.getTime() + 12 * 3600 * 1000);
+    return { m: Object.values(MONTHS)[d.getUTCMonth()], y: d.getUTCFullYear() };
   }
 
   const s = String(v).trim();
@@ -118,7 +124,15 @@ export default function PnlExcelImport({ onDone, onClose }) {
   const [busy,    setBusy]    = useState(false);
   const [result,  setResult]  = useState(null);
   const [fileName, setFileName] = useState('');
+  const [existing, setExisting] = useState([]);        // server पर अभी के महीने
+  const [removeOld, setRemoveOld] = useState(true);    // Excel में न होने वाले महीने हटाएँ
   const inputRef = useRef(null);
+
+  // server पर अभी कौन-कौन से महीने हैं — ताकि Excel में न होने वाले (फ़ालतू) दिखा सकें
+  useEffect(() => {
+    if (step !== 'map') return;
+    fetch(api('/api/pnl')).then(r => (r.ok ? r.json() : [])).then(d => setExisting(Array.isArray(d) ? d : [])).catch(() => {});
+  }, [step]);
 
   // ── file पढ़ो ────────────────────────────────────────────────────────────
   const onFile = async (e) => {
@@ -247,6 +261,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
 
   const apply = async () => {
     if (!preview.length) { setErr('कोई महीना नहीं मिला — column mapping जाँचें'); return; }
+    if (dupKeys.length) { setErr(`ये महीने Excel में दो बार हैं: ${dupKeys.join(', ')} — Month कॉलम जाँचें`); return; }
     setBusy(true); setErr('');
     try {
       const res = await fetch(api('/api/pnl/import'), {
@@ -255,13 +270,26 @@ export default function PnlExcelImport({ onDone, onClose }) {
       });
       const out = await res.json();
       if (!res.ok) throw new Error(out.error || 'import नहीं हुआ');
-      setResult(out); setStep('done');
+      // Excel में न होने वाले महीने हटाओ (जैसे पहले ग़लती से बना "Aug 2024")
+      let removed = [];
+      if (removeOld && staleKeys.length) {
+        for (const k of staleKeys) {
+          const r = await fetch(api(`/api/pnl/${encodeURIComponent(k)}`), { method:'DELETE' }).catch(() => null);
+          if (r && r.ok) removed.push(k);
+        }
+      }
+      setResult({ ...out, removed }); setStep('done');
       onDone?.();
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
 
   const header = grid[headerRow] || [];
+  const previewKeys = preview.map(r => `${r.y}-${r.m}`);
+  const dupKeys = previewKeys.filter((k, i) => previewKeys.indexOf(k) !== i);
+  const staleKeys = existing.map(r => r.key || `${r.y}-${r.m}`).filter(k => !previewKeys.includes(k));
+  const sumPft = preview.reduce((t, r) => t + (Number(r.pft) || 0), 0);
+  const sumVeh = preview.reduce((t, r) => t + (Number(r.veh) || 0), 0);
   const missing = FIELDS.filter(f => f.need && mapping[f.key] === undefined);
 
   return (
@@ -408,6 +436,25 @@ export default function PnlExcelImport({ onDone, onClose }) {
               </div>
             )}
 
+            {/* ✔ Excel से मिलान — कुल यहाँ देखकर Summary की Grand Total पंक्ति से मिलाएँ */}
+            {preview.length > 0 && (
+              <div style={{ background:'rgba(59,130,246,.08)', border:'1px solid rgba(59,130,246,.3)', borderRadius:12, padding:'9px 12px', marginBottom:10, fontSize:11.5, color:'#bfdbfe' }}>
+                ✔ Excel से मिलाएँ: <b>{preview.length} महीने</b> ({preview[0].m}-{preview[0].y} से {preview[preview.length - 1].m}-{preview[preview.length - 1].y}) ·
+                कुल गाड़ियाँ <b>{sumVeh}</b> · कुल नफ़ा/नुक़सान <b>{fmtINR(sumPft)}</b>
+                <span style={{ color:C.dim }}> — Summary sheet की "Grand Total" पंक्ति (TOTAL PFT) से यही आना चाहिए</span>
+                {dupKeys.length > 0 && <div style={{ color:'#fca5a5', marginTop:4 }}>⚠️ दो बार आए महीने: {dupKeys.join(', ')}</div>}
+              </div>
+            )}
+            {staleKeys.length > 0 && (
+              <label style={{ display:'flex', gap:8, alignItems:'flex-start', background:'rgba(245,158,11,.08)', border:'1px solid rgba(245,158,11,.3)', borderRadius:12, padding:'9px 12px', marginBottom:10, fontSize:11.5, color:'#fcd34d', cursor:'pointer' }}>
+                <input type="checkbox" checked={removeOld} onChange={e => setRemoveOld(e.target.checked)} style={{ marginTop:2 }}/>
+                <span>
+                  app में ये महीने हैं पर इस Excel में नहीं: <b>{staleKeys.join(', ')}</b> — इन्हें हटा दें
+                  <span style={{ color:C.dim }}> (पहले के import में तारीख़ एक दिन खिसकने से बने फ़ालतू महीने — इनसे कुल जोड़ ग़लत आता है)</span>
+                </span>
+              </label>
+            )}
+
             {err && <p style={{ color:'#fca5a5', fontSize:12, margin:'0 0 10px' }}>⚠️ {err}</p>}
 
             <div style={{ display:'flex', gap:9 }}>
@@ -437,6 +484,10 @@ export default function PnlExcelImport({ onDone, onClose }) {
             {result.skipped?.length > 0 && (
               <p style={{ color:C.dim, fontSize:11 }}>{result.skipped.length} पंक्तियाँ छोड़ी गईं (महीना नहीं मिला)</p>
             )}
+            {result.removed?.length > 0 && (
+              <p style={{ color:'#fcd34d', fontSize:12 }}>🗑️ फ़ालतू महीने हटाए: {result.removed.join(', ')}</p>
+            )}
+            <p style={{ color:C.dim, fontSize:11 }}>इस phone पर हाथ से बदले ख़र्च भी हटा दिए — अब सब Excel जैसा।</p>
             <button onClick={onClose} style={{
               marginTop:18, background:'linear-gradient(135deg,#059669,#047857)', border:'none',
               borderRadius:12, padding:'11px 30px', color:'#fff', fontSize:12.5, fontWeight:800, cursor:'pointer',
