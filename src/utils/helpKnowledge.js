@@ -76,6 +76,7 @@ const SYNONYM_GROUPS = [
   ['कोटेशन', 'quotation', 'quote', 'कोट', 'अनुमान', 'estimate'],
   ['दाम', 'कीमत', 'रेट', 'rate', 'price', 'प्राइस', 'daam', 'keemat', 'onroad', 'ऑनरोड'],
   ['पार्ट', 'पार्ट्स', 'part', 'parts', 'स्पेयर', 'spare', 'सामान'],
+  ['स्टॉक', 'stock', 'चालान', 'challan', 'चलान', 'इन्वेंटरी', 'inventory', 'उपलब्ध'],
   ['चैट', 'chat', 'संदेश', 'मैसेज', 'message', 'msg', 'बातचीत'],
   ['मीटिंग', 'meeting', 'वीडियो', 'video', 'कॉल', 'call'],
   ['पिकअप', 'pickup', 'ड्रॉप', 'drop', 'लाना', 'छोड़ना'],
@@ -129,6 +130,20 @@ export const GUIDES = [
     ],
     tips: ['चेसिस नंबर दोबारा जाँच लें — इसी से गाड़ी पहचानी जाती है।', 'बाक़ी पैसा हो तो उसी समय "भुगतान" में भी entry कर दें।'],
     link: '/veh-dashboard',
+  },
+  {
+    key: 'vehicle-stock', icon: '🚚', title: 'गाड़ी स्टॉक — Challan Excel से import',
+    intro: 'नई गाड़ियाँ Excel की "Challan" sheet से स्टॉक में आती हैं; Vehicle Sales में ग्राहक जुड़ते ही बिकी गाड़ी अपने-आप स्टॉक से हट जाती है।',
+    before: ['वह Excel फ़ाइल जिसमें "Challan" नाम की sheet हो (चेसिस नंबर ज़रूरी)'],
+    steps: [
+      { t: 'गाड़ी स्टॉक पन्ना खोलें', d: ['ऊपर मेनू में "🚚 गाड़ी स्टॉक" दबाएँ।'] },
+      { t: 'Excel चुनें', d: ['"📥 Challan Excel से Import" दबाकर फ़ाइल चुनें — "Challan" sheet अपने-आप चुनी जाती है (सिर्फ़ मालिक)।'] },
+      { t: 'कॉलम जाँचें', d: ['चेसिस, इंजन, मॉडल, रंग, चालान वाले कॉलम अपने-आप पहचाने जाते हैं; ग़लत हो तो बदलें — यह चुनाव याद रहता है।'] },
+      { t: 'स्टॉक में डालें', d: ['"✅ गाड़ियाँ स्टॉक में डालें" दबाएँ — वही गाड़ी दोबारा नहीं जुड़ती, सिर्फ़ अपडेट होती है।'] },
+      { t: 'बिकी गाड़ियाँ', d: ['Vehicle Sales में उसी चेसिस/इंजन का ग्राहक आते ही गाड़ी "✅ बिक गईं" में चली जाती है; "🔄 बिक्री से मिलाएँ" से तुरंत मिलान करें।'] },
+    ],
+    tips: ['60 दिन से पुरानी गाड़ियाँ ⚠️ के साथ दिखती हैं।', 'सहायक से पूछें — "Shine लाल स्टॉक में है?"'],
+    link: '/vehicle-stock',
   },
   {
     key: 'customers', icon: '👥', title: 'ग्राहक ढूँढना और उसका ब्योरा देखना',
@@ -405,7 +420,7 @@ function hasAny(set, words) {
 
 /** किस रास्ते (path) पर कौन सी गाइड "अपनी" है */
 const PATH_GUIDES = [
-  ['/veh-dashboard', ['new-sale']],
+  ['/veh-dashboard', ['new-sale', 'vehicle-stock']], ['/vehicle-stock', ['vehicle-stock']],
   ['/customer', ['customers']], ['/new-customers', ['customers', 'new-sale']], ['/service-customers', ['customers']],
   ['/job-cards', ['jobcard', 'parts']], ['/parts', ['parts', 'jobcard']],
   ['/payments', ['payment-tracker', 'receipt']], ['/received-payments', ['receipt', 'payment-tracker']],
@@ -610,7 +625,7 @@ export function parseDataQuestion(q) {
 export const REPORT_TYPES = {
   summary:    { icon: '📊', label: 'आज का हाल',          link: '/dashboard' },
   sales:      { icon: '🏍️', label: 'गाड़ी बिक्री',         link: '/customers' },
-  stock:      { icon: '📦', label: 'स्टॉक',               link: '/parts' },
+  stock:      { icon: '📦', label: 'स्टॉक',               link: '/vehicle-stock' },
   jobcard:    { icon: '🎫', label: 'जॉब कार्ड / सर्विस बिल', link: '/job-cards' },
   servicedue: { icon: '🔧', label: 'सर्विस ड्यू',          link: '/reminders' },
   pending:    { icon: '⏳', label: 'बाक़ी पैसा',           link: '/payments' },
@@ -781,7 +796,8 @@ export function routeQuestion(q, path = '') {
 // ════════════════════════════════════════════════════════════════════════════
 const CHIPS = {
   '/dashboard':        [['आज का हाल', 'summary'], ['आज कितनी गाड़ियाँ बिकीं', 'sales'], ['इस महीने का मुनाफ़ा', 'profit'], ['किसका पैसा बाक़ी है', 'pending'], ['आज के रिमाइंडर', 'reminders']],
-  '/veh-dashboard':    [['इस महीने की सेल', 'sales'], ['इस महीने Activa की सेल', 'sales'], ['नई गाड़ी की बिक्री कैसे दर्ज करें', null]],
+  '/veh-dashboard':    [['इस महीने की सेल', 'sales'], ['इस महीने Activa की सेल', 'sales'], ['कुल स्टॉक', 'stock'], ['नई गाड़ी की बिक्री कैसे दर्ज करें', null]],
+  '/vehicle-stock':    [['कुल स्टॉक', 'stock'], ['Shine लाल स्टॉक में है?', 'stock'], ['Activa स्टॉक में कितनी', 'stock'], ['Challan Excel कैसे import करें', null]],
   '/customer':         [['कुल कितने ग्राहक', 'customers'], ['ग्राहक कैसे ढूँढें', null], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],
   '/job-cards':        [['आज के जॉब कार्ड', 'jobcard'], ['जॉब कार्ड कैसे बनाएँ', null], ['पार्ट कैसे जोड़ें', null], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],
   '/payments':         [['किसका पैसा बाक़ी है', 'pending'], ['डिफ़ॉल्टर लिस्ट', 'pending'], ['पेमेंट कैसे जोड़ें', null], ['आज कितना पैसा आया', 'payments']],
