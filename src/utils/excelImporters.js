@@ -11,7 +11,7 @@
 // हर importer: { key, title, page, detect(XLSX, wb) → info, save(info) → संदेश }
 // ════════════════════════════════════════════════════════════════════════════
 import { api, apiPost } from './apiConfig';
-import { parsePriceWorkbook, mergeIntoSharedRatePrices } from './priceListParser';
+import { parsePriceWorkbook, mergeIntoSharedRatePrices, comparePriceLists } from './priceListParser';
 import { findStockSheets, readSheet, importStockSheets } from './stockExcel';
 import { readSummary, saveSummary, serverPnlKeys, fmtINR } from './summaryExcel';
 
@@ -69,15 +69,36 @@ export function readCostDetl(XLSX, wb) {
   const jsonData = XLSX.utils.sheet_to_json(ws);
 
   // Nominee Name (Excel में "नाम (रिश्ता) DOB" एक ही कॉलम में) — header के आगे-पीछे space हो तो भी मिल जाए
-  const nomineeOf = (row) => {
-    const k = Object.keys(row).find(h => /nomin|नॉमिनी|नामिनी/i.test(h));
-    const v = k ? row[k] : '';
+  // (Customer Management वाला नियम भी): Nominee के नाम / रिश्ता / DOB अलग-अलग कॉलम में हों
+  // तो जोड़कर "नाम (रिश्ता) DD-MM-YYYY"; एक ही कॉलम में पहले से पूरा लिखा हो तो वैसा ही.
+  const cols = Object.keys(jsonData[0] || {});
+  const isNomCol = c => /nomin|नॉमिनी|नामिनी/i.test(c);
+  const nomCols   = cols.filter(isNomCol);
+  const nomDobCol = nomCols.find(c => /dob|birth|date|जन्म/i.test(c));
+  const nomRelCol = nomCols.find(c => /relat|रिश्ता|रिलेशन/i.test(c))
+                 || cols.find(c => !isNomCol(c) && /^\s*relation/i.test(c) && nomCols.length);
+  const nomNameCols = nomCols.filter(c => c !== nomDobCol && c !== nomRelCol);
+  const fmtDMY = (v) => {
+    if (!v && v !== 0) return '';
+    const pad = n => String(n).padStart(2, '0');
     if (v instanceof Date && !isNaN(v)) {
       const d = new Date(v.getTime() + 12 * 3600 * 1000);
-      return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+      return `${pad(d.getUTCDate())}-${pad(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
     }
-    return String(v || '').trim();
+    if (typeof v === 'number' && v > 1000) {
+      const d = new Date((v - 25569) * 86400000);
+      return `${pad(d.getUTCDate())}-${pad(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
+    }
+    return String(v).trim();
   };
+  const nomineeOf = (row) => {
+    const nm = nomNameCols.map(c => (row[c] instanceof Date ? fmtDMY(row[c]) : String(row[c] ?? '').trim())).filter(Boolean).join(' ');
+    if (!nm) return '';
+    const rel = nomRelCol ? String(row[nomRelCol] || '').trim() : '';
+    const dob = nomDobCol ? fmtDMY(row[nomDobCol]) : '';
+    return `${nm}${rel && !nm.includes(rel) ? ` (${rel})` : ''}${dob && !nm.includes(dob) ? ` ${dob}` : ''}`.trim();
+  };
+  const UP = v => (v === undefined || v === null ? '' : String(v).trim().toUpperCase());   // (Customer Management का नियम) चेसिस/इंजन/नंबर बड़े अक्षरों में
 
   // ⚠️ cost_detl के नीचे Cost Name कॉलम में finance कंपनियों की सूची भी है (HDB, MUTHOOT, CASH…)
   //    — उनमें न तारीख़, न गाड़ी, न चेसिस. ये ग्राहक नहीं हैं.
@@ -101,12 +122,12 @@ export function readCostDetl(XLSX, wb) {
     address: row['Add'] || '',
     dist: row['Dist'] || '',
     pinCode: row['Pin Code'] || '',
-    engineNo: row['Ingine No'] || '',
-    chassisNo: row['Chassis No'] || '',
+    engineNo: UP(row['Ingine No']),
+    chassisNo: UP(row['Chassis No']),
     keyNo: row['Key No'] || '',
     financerName: row['Fin/ Cash'] || row['Fin/Cash'] || row['Financer'] || row['Finance'] || '',
     batteryNo: row['Bty No'] || row['Battery No'] || '',
-    regNo: row['Veh Reg No'] || '',
+    regNo: UP(row['Veh Reg No']),
     price: parseFloat(row['Price']) || 0,
     insurance: parseFloat(row['Insurance']) || 0,
     rto: parseFloat(row['RTO']) || 0,
@@ -122,7 +143,7 @@ export function readCostDetl(XLSX, wb) {
 export const costDetlToCustomer = v => ({
   customerName: v.customerName, fatherName: v.fatherName, phone: v.mobileNo,
   aadhar: v.aadharNo || '', pan: v.panNo || '', address: v.address, district: v.dist,
-  pinCode: v.pinCode || '', dob: v.dob || '', nomineeName: v.nomineeName || '',
+  pinCode: v.pinCode || '', state: 'M.P.', dob: v.dob || '', nomineeName: v.nomineeName || '',
   vehicleModel: v.vehicleModel, variant: v.variant, vehicleColor: v.color,
   engineNo: v.engineNo, chassisNo: v.chassisNo, registrationNo: v.regNo,
   keyNo: v.keyNo, batteryNo: v.batteryNo, invoiceDate: v.date,
@@ -140,6 +161,8 @@ export function storeCostDetlLocally(rows, priceMap) {
       localStorage.setItem('sharedRatePrices', JSON.stringify({ ...old, ...priceMap }));
     }
   } catch { /* storage भरा हो तो भी server वाला काम चले */ }
+  // (Data Mgmt का नियम) खुले हुए दूसरे पेज — Customer Management आदि — तुरंत ताज़ा हों
+  try { window.dispatchEvent(new Event('dataSync')); } catch { /* ignore */ }
 }
 
 // ══════════════ 2. OLD BIKE ══════════════════════════════════════════════════
@@ -148,30 +171,41 @@ export function readOldBikes(XLSX, wb) {
   const sn = wb.SheetNames.find(n => /old.?bike/i.test(n));
   if (!sn) return { ok: false, error: 'OLD BIKE sheet नहीं मिली' };
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval: '', header: 1 });
+  // (Customer Management का नियम) कॉलम नाम से पहचानो — कॉलम खिसक जाएँ तो भी सही; न मिलें तो
+  // (Vehicle Sales का नियम) तय जगह: B नाम, C पिता … S बेचने की तारीख़
+  const H = (rows[0] || []).map(h => String(h || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  const nth = (name, n, fb) => { let k = -1; for (let i = 0; i < H.length; i++) if (H[i] === name && ++k === n) return i; return fb; };
+  const ix = {
+    name: nth('CUSTNAME', 0, 1), father: nth('FATHER', 0, 2), add: nth('ADD', 0, 3), mob: nth('MOBNO', 0, 4),
+    owner: nth('OWNER', 0, 5), ownerF: nth('FATHER', 1, 6), veh: nth('VEH', 0, 7), mdl: nth('MDL', 0, 8), reg: nth('REGNO', 0, 9),
+    ps: nth('PSPRICE', 0, 10), date: nth('DATE', 0, 11), buyer: nth('CUSTNAME', 1, 12), buyerF: nth('FATHER', 2, 13),
+    buyerA: nth('ADD', 1, 14), buyerM: nth('MOBNO', 1, 15), aadhar: nth('AADHARNO', 0, 16), sl: nth('SLPRICE', 0, 17), slDate: nth('SLDATE', 0, 18),
+  };
   const s = v => (v instanceof Date ? parseExcelDate(v) : String(v ?? '').trim());
   const n = v => { const x = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return isNaN(x) ? 0 : x; };
   const bikes = [];
   const t0 = Date.now();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i] || [];
-    const custName = s(r[1]);
+    const g = k => r[ix[k]];
+    const custName = s(g('name'));
     if (!custName) continue;
-    const buyer = s(r[12]);
-    const sl = n(r[17]);
-    const date = parseExcelDate(r[11]), slDate = parseExcelDate(r[18]);
+    const buyer = s(g('buyer'));
+    const sl = n(g('sl'));
+    const date = parseExcelDate(g('date')), slDate = parseExcelDate(g('slDate'));
     bikes.push({
       id: t0 + i,
       // Customer Management वाले नाम
-      exchangeCustName: custName, exchangeFathName: s(r[2]), exchangeCustAddress: s(r[3]), exchangeCustMob: s(r[4]),
-      exchangeCustAadhar: '', exchangeDate: date, regOwnerName: s(r[5]), regFatherName: s(r[6]), regOwnerMob: '',
-      veh: s(r[7]), mdl: s(r[8]), regNo: s(r[9]), engineNo: '', chassisNo: '', color: '', year: '',
-      psPrice: n(r[10]), exchangeNotes: '',
+      exchangeCustName: custName, exchangeFathName: s(g('father')), exchangeCustAddress: s(g('add')), exchangeCustMob: s(g('mob')),
+      exchangeCustAadhar: '', exchangeDate: date, regOwnerName: s(g('owner')), regFatherName: s(g('ownerF')), regOwnerMob: '',
+      veh: s(g('veh')), mdl: s(g('mdl')), regNo: s(g('reg')), engineNo: '', chassisNo: '', color: '', year: '',
+      psPrice: n(g('ps')), exchangeNotes: '',
       status: (buyer || sl) ? 'Sold' : 'Available',
-      buyerName: buyer, buyerFather: s(r[13]), buyerAddress: s(r[14]), buyerMob: s(r[15]), buyerAadhar: s(r[16]),
+      buyerName: buyer, buyerFather: s(g('buyerF')), buyerAddress: s(g('buyerA')), buyerMob: s(g('buyerM')), buyerAadhar: s(g('aadhar')),
       slPrice: sl, sellDate: slDate, sellNotes: '',
       // Vehicle Sales वाले नाम
-      custName, custFather: s(r[2]), custAdd: s(r[3]), custMob: s(r[4]), owner: s(r[5]), ownerFather: s(r[6]),
-      purchaseDate: date, buyerAdd: s(r[14]), slDate,
+      custName, custFather: s(g('father')), custAdd: s(g('add')), custMob: s(g('mob')), owner: s(g('owner')), ownerFather: s(g('ownerF')),
+      purchaseDate: date, buyerAdd: s(g('buyerA')), slDate,
       createdAt: new Date().toISOString(), addedAt: new Date().toISOString(),
     });
   }
@@ -265,9 +299,24 @@ async function saveNewParts(parts, onProgress) {
 export const IMPORTERS = [
   {
     key: 'price', title: '💰 Price List (Rate List)', page: '/price-list',
-    detect: (XLSX, wb) => {
-      try { const p = parsePriceWorkbook(XLSX, wb); return { ok: p.rows?.length > 0, ...p, line: `"${p.sheetName}" — ${p.modelCount || p.rows.length} मॉडल` }; }
+    detect: async (XLSX, wb) => {
+      let p;
+      try { p = parsePriceWorkbook(XLSX, wb); }
       catch (e) { return { ok: false, error: e.message.split('\n')[0] }; }
+      // (Price List पेज का नियम) अभी की list से तुलना — किसका दाम बढ़ा / घटा / नया / हटा
+      let cmp = null;
+      try {
+        const r = await fetch(api('/api/price-list'));
+        const cur = r.ok ? await r.json() : null;
+        cmp = comparePriceLists(cur?.rows || [], p.rows);
+      } catch { /* पहली बार — तुलना नहीं */ }
+      const warn = [];
+      if (p.warnings?.length) warn.push(...p.warnings.slice(0, 3));
+      if (cmp?.removed?.length) warn.push(`नई list में नहीं: ${cmp.removed.join(', ')}`);
+      const changed = cmp ? Object.keys(cmp.changes).filter(k => !cmp.changes[k].isNew) : [];
+      return { ok: p.rows?.length > 0, ...p, warn,
+        line: `"${p.sheetName}" — ${p.modelCount || p.rows.filter(r => r.type === 'model').length} मॉडल` + (p.title ? ` · ${p.title}` : '')
+          + (cmp ? ` · ⬆️ ${cmp.up} बढ़े · ⬇️ ${cmp.down} घटे · 🆕 ${cmp.added} नए` + (changed.length + cmp.added === 0 ? ' (कोई बदलाव नहीं)' : '') : '') };
     },
     save: async (p, { fileName, user }) => {
       await apiPost('/api/price-list', {
@@ -290,14 +339,19 @@ export const IMPORTERS = [
     },
     save: async (c) => {
       storeCostDetlLocally(c.rows, c.priceMap);
+      const list = c.rows.map(costDetlToCustomer);
+      let out;
       try {
-        const out = await postJSON('/api/customers/sync', { customers: c.rows.map(costDetlToCustomer) });
-        window.dispatchEvent(new Event('storage'));
-        return `${out.count ?? c.rows.length} ग्राहक server पर सेव` + (out.warning ? ` (⚠️ ${out.warning})` : '');
+        out = await postJSON('/api/customers/sync', { customers: list });
       } catch (e) {
-        if (e.status === 409) throw new Error(e.message + ' — Vehicle Sales पेज से import करके देखें');
-        throw e;
+        // सुरक्षा: नई सूची बहुत छोटी हो तो server मना करता है. आप जान-बूझकर कर रहे हों तो
+        // (Customer Management वाले import की तरह) force से — server पहले backup रखता है.
+        if (e.status === 409 && window.confirm(`⚠️ ${e.message}\n\nफिर भी Excel वाली सूची से बदलें? (server पहले backup रखता है)`)) {
+          out = await postJSON('/api/customers/sync', { customers: list, force: true });
+        } else throw e;
       }
+      window.dispatchEvent(new Event('storage'));
+      return `${out.count ?? c.rows.length} ग्राहक server पर सेव` + (out.warning ? ` (⚠️ ${out.warning})` : '');
     },
   },
   {
