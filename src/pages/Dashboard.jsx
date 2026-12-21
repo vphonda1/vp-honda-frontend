@@ -35,28 +35,10 @@ import PnlExcelImport from '../components/PnlExcelImport';
 // Excel बदले तो यहीं update करें. App के अंदर से भी edit हो सकता है — वह
 // localStorage में override के रूप में सेव होता है.
 // ════════════════════════════════════════════════════════════════════════════
-const BASE_SUMMARY_PL = [
-  {m:"Sep",y:2024,veh:2,  access:11765,  rto:4958,   ins:2717, gift:0, accesory:0, rent:-8500,   other:0,       parts:0,      service:0,     pft:10940   },
-  {m:"Oct",y:2024,veh:41, access:147794, rto:98345,  ins:68194, gift:-43559, accesory:-63118,rent:-90700,  other:-107675, parts:0,      service:0,     pft:9281    },
-  {m:"Nov",y:2024,veh:9,  access:33270,  rto:24314,  ins:15704, gift:0, accesory:-26281, rent:-75180,  other:-2150,   parts:0,      service:0,     pft:-30323  },
-  {m:"Dec",y:2024,veh:6,  access:23270,  rto:4334,   ins:9371, gift:-1400, accesory:-3153,  rent:-41500,  other:-79152,  parts:-20389, service:0,     pft:-108620 },
-  {m:"Jan",y:2025,veh:10, access:39978,  rto:12657,  ins:16838, gift:-5029, accesory:-813, rent:-114150, other:-82375,  parts:-21569, service:4144,  pft:-150319 },
-  {m:"Feb",y:2025,veh:6,  access:14576,  rto:16578,  ins:10730, gift:-19490, accesory:-20321, rent:-39173,  other:-90188,  parts:-31912, service:18799, pft:-140402 },
-  {m:"Mar",y:2025,veh:14, access:61318,  rto:22328,  ins:23011, gift:-21728, accesory:-9081, rent:-80200,  other:-22250,  parts:-3496,  service:31078, pft:979     },
-  {m:"Apr",y:2025,veh:13, access:35029,  rto:33580,  ins:15963, gift:-1520, accesory:-11822, rent:-57550,  other:-7050,   parts:-46028, service:26403, pft:-12995  },
-  {m:"May",y:2025,veh:6,  access:9619,   rto:16242,  ins:7349, gift:-1000, accesory:-7031,  rent:-47100,  other:-6030,   parts:-52912, service:39742, pft:-41121  },
-  {m:"Jun",y:2025,veh:8,  access:1394,   rto:500,    ins:13819, gift:-1000, accesory:24489, rent:-48400,  other:0,       parts:-3500,  service:19070, pft:-42606  },
-  {m:"Jul",y:2025,veh:7,  access:27137,  rto:14811,  ins:8763, gift:-1000, accesory:3604,  rent:-51250,  other:-10960,  parts:-40522, service:23716, pft:-32909  },
-  {m:"Aug",y:2025,veh:6,  access:26838,  rto:15382,  ins:9396, gift:-1000, accesory:-137094,  rent:-48600,  other:-6300,   parts:-3604,  service:31875, pft:-113106 },
-  {m:"Sep",y:2025,veh:8,  access:24686,  rto:23973,  ins:16125, gift:-40400, accesory:-26206, rent:-137450, other:-24442,  parts:-24063, service:35565, pft:-152212 },
-  {m:"Oct",y:2025,veh:50, access:126330, rto:112864, ins:94103, gift:0, accesory:-55362, rent:-79600,  other:-5344,   parts:-13037, service:30133, pft:210087  },
-  {m:"Nov",y:2025,veh:7,  access:14162,  rto:19968,  ins:7038, gift:0, accesory:0,  rent:-42219,  other:-58153,  parts:-54714, service:58251, pft:-55667  },
-  {m:"Dec",y:2025,veh:6,  access:33869,  rto:17274,  ins:8884, gift:0, accesory:0, rent:-78300,  other:-1890,   parts:-31076, service:37080, pft:-14159  },
-  {m:"Jan",y:2026,veh:14, access:81672,  rto:41064,  ins:24053, gift:0, accesory:-26206, rent:-56532,  other:-9500,   parts:-28893, service:25733, pft:51392   },
-  {m:"Feb",y:2026,veh:11, access:52607,  rto:32888,  ins:17586, gift:0, accesory:0, rent:-41580,  other:-42250,  parts:-60459, service:48965, pft:51639   },
-  {m:"Mar",y:2026,veh:12, access:57337,  rto:35323,  ins:4332, gift:0, accesory:0, rent:-66095,  other:-3800,   parts:-23437, service:18171, pft:30023   },
-  {m:"Apr",y:2026,veh:3,  access:4813,   rto:0,      ins:2571, gift:0, accesory:0, rent:-15800,  other:-0,   parts:-3838, service:0, pft:-12254   },
-];
+// ⚠️ पहले यहाँ पुराना hardcode P&L (BASE_SUMMARY_PL) था — उसमें कई महीनों के आँकड़े Excel से
+// अलग थे (May–Oct 2025 का Access कम, Jun/Jul 2025 का Accessory उल्टे चिह्न से = ख़र्च की जगह
+// कमाई). server पर डेटा न हो तो वही ग़लत डेटा दिखता था. अब सिर्फ़ Excel (server) वाला डेटा.
+
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const LS_PL_OVERRIDES = 'vph_expense_overrides';   // पुरानी key — edits सुरक्षित रहेंगी
@@ -96,13 +78,14 @@ const fmtINR = n => {
   return `${sg}₹${Math.round(abs).toLocaleString('en-IN')}`;
 };
 
-// server से रोws आई हों तो वही, वरना ऊपर वाला hardcode डेटा (कुछ टूटे नहीं)
-const buildSummaryPL = (ov, serverRows) => (serverRows?.length ? serverRows : BASE_SUMMARY_PL).map(row => {
+// server (Excel Summary) से आई rows. lbl = "Sep-24" — graph में हर साल का महीना अलग दिखे
+// (पहले सिर्फ़ "Sep" लिखा आता था, तो Sep 2024 / 2025 / 2026 तीनों एक जैसे दिखते थे)
+const buildSummaryPL = (ov, serverRows) => (serverRows?.length ? serverRows : []).map(row => {
   const o = ov[row.y + '-' + row.m] || {};
   const num = (k, d) => (o[k] !== undefined ? -Math.abs(Number(o[k])) : d);
   const gift = num('gift', row.gift), accesory = num('accesory', row.accesory);
   const rent = num('rent', row.rent), other = num('other', row.other), parts = num('parts', row.parts);
-  return { ...row, gift, accesory, rent, other, parts,
+  return { ...row, gift, accesory, rent, other, parts, lbl: `${row.m}-${String(row.y).slice(2)}`,
     pft: row.access + row.rto + row.ins + row.service + (row.ew || 0) + gift + accesory + rent + other + parts };
 });
 
@@ -269,7 +252,7 @@ export default function Dashboard({ user }) {
     setServiceData(sdMap);
 
     // ⭐ महीने-वार P&L — अब server से. पहले यह पूरा डेटा code में hardcode था
-    // (BASE_SUMMARY_PL) और नया महीना जोड़ने के लिए code बदलना पड़ता था.
+    // और नया महीना जोड़ने के लिए code बदलना पड़ता था.
     try {
       const r = await fetch(api('/api/pnl'));
       if (r.ok) {
@@ -352,6 +335,9 @@ export default function Dashboard({ user }) {
   const totalExp = plData.reduce((s, r) => s + Math.abs(r.rent) + Math.abs(r.other) + Math.abs(r.parts) + Math.abs(r.gift) + Math.abs(r.accesory), 0);
 
   const saveOverride = (row, field, value) => {
+    // ⚠️ पहले box में सिर्फ़ tap करके बाहर आने पर भी override सेव हो जाता था — फिर अगली बार
+    // Excel import के नए आँकड़े भी इसी phone पर पुराने दिखते थे. अब सिर्फ़ असली बदलाव पर.
+    if (value === '' || Math.abs(Number(value)) === Math.abs(Number(row[field]) || 0)) return;
     const next = { ...overrides, [row.y + '-' + row.m]: { ...(overrides[row.y + '-' + row.m] || {}), [field]: value } };
     setOverrides(next); setLS(LS_PL_OVERRIDES, next);
 
@@ -368,6 +354,16 @@ export default function Dashboard({ user }) {
       setPnlRows(rs => rs.map(r => (r.y === row.y && r.m === row.m ? upd : r)));
     }
   };
+
+  // Excel दोबारा import हुई → इस phone पर हाथ से बदले ख़र्च हटाओ (Excel ही असली)
+  const clearOverrides = () => { setOverrides({}); setLS(LS_PL_OVERRIDES, {}); };
+  const overrideCount = Object.values(overrides || {}).reduce((t, o) => t + Object.keys(o || {}).length, 0);
+
+  // कुल (Excel की "Grand Total" पंक्ति से मिलाने के लिए)
+  const plTotals = plData.reduce((t, r) => {
+    ['veh', 'access', 'rto', 'ins', 'service', 'gift', 'accesory', 'rent', 'other', 'parts', 'pft'].forEach(k => { t[k] = (t[k] || 0) + (Number(r[k]) || 0); });
+    return t;
+  }, {});
 
   // ── Vehicle models ───────────────────────────────────────────────────────
   const vehModels = useMemo(() => {
@@ -831,7 +827,7 @@ export default function Dashboard({ user }) {
                 <p style={{ margin:0, fontSize:12.5, fontWeight:800, color: pnlRows ? '#86efac' : '#fcd34d' }}>
                   {pnlRows
                     ? `${pnlRows.length} महीने Excel से आए हैं`
-                    : 'अभी पुराना (code में लिखा) डेटा दिख रहा है'}
+                    : 'अभी कोई P&L नहीं — Excel import करें'}
                 </p>
                 <p style={{ margin:'3px 0 0', fontSize:10.5, color:'#64748b' }}>
                   {pnlRows
@@ -839,6 +835,12 @@ export default function Dashboard({ user }) {
                     : 'Veh_Details.xlsm की Summary sheet import कीजिए — फिर हर नया महीना यहीं से जुड़ जाएगा।'}
                 </p>
               </div>
+              {overrideCount > 0 && (
+                <button onClick={() => { if (window.confirm(`इस phone पर ${overrideCount} ख़र्च हाथ से बदले हुए हैं — इसलिए ये Excel से अलग दिख सकते हैं.\n\nइन्हें हटाकर Excel वाले आँकड़े दिखाएँ?`)) clearOverrides(); }}
+                  style={{ background:'rgba(245,158,11,.15)', border:'1px solid rgba(245,158,11,.4)', borderRadius:11, padding:'9px 12px', color:'#fcd34d', fontSize:11.5, fontWeight:800, cursor:'pointer' }}>
+                  ⚠️ {overrideCount} हाथ के बदलाव — हटाएँ
+                </button>
+              )}
               <button onClick={() => setShowImport(true)} style={{
                 background:'linear-gradient(135deg,#059669,#047857)', border:'none', borderRadius:11,
                 padding:'10px 16px', color:'#fff', fontSize:12.5, fontWeight:800, cursor:'pointer',
@@ -860,7 +862,7 @@ export default function Dashboard({ user }) {
               <ResponsiveContainer width="100%" height={320}>
                 <BarChart data={plData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="m" tick={{ fill:C.muted, fontSize:10 }}/>
+                  <XAxis dataKey="lbl" tick={{ fill:C.muted, fontSize:10 }}/>
                   <YAxis tick={{ fill:C.muted, fontSize:10 }} tickFormatter={fmtINR}/>
                   <Tooltip content={<Tip/>}/>
                   <ReferenceLine y={0} stroke="#64748b"/>
@@ -872,15 +874,15 @@ export default function Dashboard({ user }) {
             </Panel>
 
             <Panel>
-              <SH title="💰 आमदनी के स्रोत"/>
+              <SH title="💰 आमदनी के स्रोत" sub="Access = गाड़ी बिक्री का मुनाफ़ा (Excel का Access कॉलम) — Accessory ख़रीद नहीं"/>
               <ResponsiveContainer width="100%" height={250}>
                 <BarChart data={plData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="m" tick={{ fill:C.muted, fontSize:10 }}/>
+                  <XAxis dataKey="lbl" tick={{ fill:C.muted, fontSize:10 }}/>
                   <YAxis tick={{ fill:C.muted, fontSize:10 }} tickFormatter={fmtINR}/>
                   <Tooltip content={<Tip/>}/>
                   <Legend wrapperStyle={{ fontSize:11 }}/>
-                  <Bar dataKey="access"  name="Access (Accs)" stackId="r" fill={C.blue}/>
+                  <Bar dataKey="access"  name="Access (गाड़ी मुनाफ़ा)" stackId="r" fill={C.blue}/>
                   <Bar dataKey="rto"     name="RTO"         stackId="r" fill={C.purple}/>
                   <Bar dataKey="ins"     name="Insurance"   stackId="r" fill={C.amber}/>
                   <Bar dataKey="service" name="Service"     stackId="r" fill={C.green}/>
@@ -889,12 +891,30 @@ export default function Dashboard({ user }) {
             </Panel>
 
             <Panel>
-              <SH title="✏️ ख़र्च ठीक करें" sub="कोई भी box बदलें — तुरंत सेव हो जाता है (इसी device पर)"/>
+              <SH title="💸 ख़र्च" sub="Accessory ख़रीद = Excel का Accesory (Buy) कॉलम — यह ख़र्च है"/>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={plData.map(r => ({ lbl: r.lbl, gift: -r.gift, accesory: -r.accesory, rent: -r.rent, other: -r.other, parts: -r.parts }))}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                  <XAxis dataKey="lbl" tick={{ fill:C.muted, fontSize:10 }}/>
+                  <YAxis tick={{ fill:C.muted, fontSize:10 }} tickFormatter={fmtINR}/>
+                  <Tooltip content={<Tip/>}/>
+                  <Legend wrapperStyle={{ fontSize:11 }}/>
+                  <Bar dataKey="rent"     name="किराया + वेतन"   stackId="e" fill={C.rose}/>
+                  <Bar dataKey="parts"    name="Parts ख़रीद"      stackId="e" fill={C.amber}/>
+                  <Bar dataKey="other"    name="अन्य ख़र्च"       stackId="e" fill={C.purple}/>
+                  <Bar dataKey="accesory" name="Accessory ख़रीद" stackId="e" fill={C.cyan}/>
+                  <Bar dataKey="gift"     name="Gift"            stackId="e" fill="#84cc16"/>
+                </BarChart>
+              </ResponsiveContainer>
+            </Panel>
+
+            <Panel>
+              <SH title="✏️ ख़र्च ठीक करें" sub="कोई भी box बदलें — तुरंत सेव हो जाता है. सबसे नीचे कुल — Excel Summary की Grand Total पंक्ति से मिलाएँ"/>
               <div style={{ overflowX:'auto' }}>
                 <table style={{ width:'100%', borderCollapse:'collapse', fontSize:11.5, minWidth:720 }}>
                   <thead>
                     <tr style={{ color:C.muted, textAlign:'right' }}>
-                      {['महीना','गाड़ी','Access','RTO','Ins','Service','Gift','Accessory','किराया','अन्य','Parts','नफ़ा/नुक़सान'].map((h, i) => (
+                      {['महीना','गाड़ी','Access (मुनाफ़ा)','RTO','Ins','Service','Gift','Accessory ख़रीद','किराया','अन्य','Parts','नफ़ा/नुक़सान'].map((h, i) => (
                         <th key={h} style={{ padding:'8px 7px', textAlign:i === 0 ? 'left' : 'right', borderBottom:`1px solid ${C.border}`, fontWeight:700, whiteSpace:'nowrap' }}>{h}</th>
                       ))}
                     </tr>
@@ -911,6 +931,7 @@ export default function Dashboard({ user }) {
                         {['gift','accesory','rent','other','parts'].map(f => (
                           <td key={f} style={{ padding:'4px 5px', textAlign:'right' }}>
                             <input
+                              key={`${r.y}-${r.m}-${f}-${r[f]}`}
                               type="number"
                               defaultValue={Math.abs(r[f])}
                               onBlur={e => saveOverride(r, f, e.target.value)}
@@ -923,6 +944,17 @@ export default function Dashboard({ user }) {
                       </tr>
                     ))}
                   </tbody>
+                  {plData.length > 1 && (
+                    <tfoot>
+                      <tr style={{ borderTop:`2px solid ${C.border}`, fontWeight:900 }}>
+                        <td style={{ padding:'8px 7px' }}>कुल</td>
+                        <td style={{ padding:'8px 7px', textAlign:'right' }}>{plTotals.veh}</td>
+                        {['access','rto','ins','service'].map(k => <td key={k} style={{ padding:'8px 7px', textAlign:'right', color:C.green }}>{fmtINR(plTotals[k])}</td>)}
+                        {['gift','accesory','rent','other','parts'].map(k => <td key={k} style={{ padding:'8px 7px', textAlign:'right', color:'#fca5a5' }}>{fmtINR(plTotals[k])}</td>)}
+                        <td style={{ padding:'8px 7px', textAlign:'right', color:plTotals.pft > 0 ? C.green : C.rose }}>{fmtINR(plTotals.pft)}</td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </Panel>
@@ -1226,7 +1258,7 @@ export default function Dashboard({ user }) {
         {showImport && (
           <PnlExcelImport
             onClose={() => setShowImport(false)}
-            onDone={() => loadAll(true)}
+            onDone={() => { clearOverrides(); loadAll(true); }}
           />
         )}
 

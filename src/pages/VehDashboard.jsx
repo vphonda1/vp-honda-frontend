@@ -453,8 +453,11 @@ const syncToMongoDB = async (data) => {
           return String(v || '').trim();
         };
 
+        // ⚠️ cost_detl के नीचे Cost Name कॉलम में finance कंपनियों की सूची भी है (HDB, MUTHOOT, CASH…)
+        //    — उनमें न तारीख़, न गाड़ी, न चेसिस. पहले ये 8 नाम भी "ग्राहक" बनकर जुड़ जाते थे.
+        const isCustomerRow = (row) => row['Cost Name'] && (row['Date'] || row['Veh '] || row['Chassis No'] || row['Mob No']);
         const transformedData = jsonData
-          .filter(row => row['Cost Name'])
+          .filter(isCustomerRow)
           .map((row, idx) => ({
             id: idx,
             customerName: row['Cost Name'] || '',
@@ -495,9 +498,12 @@ const syncToMongoDB = async (data) => {
         const synced = await syncToMongoDB(transformedData);
         
         const nomCount = transformedData.filter(d => d.nomineeName).length;
+        // 📅 तारीख़ जाँच — ख़ाली या शोरूम खुलने (Sep 2024) से पहले की तारीख़ = Excel में टाइपिंग की ग़लती
+        const badDates = transformedData.filter(d => !d.date || d.date < '2024-09-01' || d.date > new Date(Date.now() + 86400000).toISOString().slice(0, 10));
         alert('✅ डेटा सफलतापूर्वक लोड हो गया!' + (synced ? '\n💾 Server पर भी सेव हो गया।' : '\n⚠️ Server पर सेव नहीं हुआ — सिर्फ़ इस phone में है।')
           + `\n👥 Nominee मिले: ${nomCount} / ${transformedData.length}`
-          + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : ''));
+          + (nomCount === 0 ? '\n⚠️ Excel में "Nominee Name" कॉलम (cost_detl शीट में) नहीं मिला या खाली है' : '')
+          + (badDates.length ? `\n\n📅 इनकी तारीख़ जाँचें (ख़ाली / Sep 2024 से पहले / आगे की):\n${badDates.slice(0, 8).map(d => `• ${d.customerName} — ${d.date || 'ख़ाली'} (${d.sNo || ''})`).join('\n')}` : ''));
 
         // 🚚 इसी फ़ाइल में "Challan_(2)" / "STOCK" sheet हो तो गाड़ी स्टॉक भी (बिक्री पहले सेव हुई,
         //    इसलिए बिकी गाड़ियाँ उसी समय स्टॉक से हट जाती हैं)

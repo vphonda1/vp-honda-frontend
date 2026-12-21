@@ -31,10 +31,12 @@ const getLS = (k, fb=[]) => { try { return JSON.parse(localStorage.getItem(k)) |
 const fmtINR = (n) => '₹' + Math.round(n||0).toLocaleString('en-IN');
 const fmtShort = (n) => {
   n = Math.round(n||0);
-  if (n >= 10000000) return '₹' + (n/10000000).toFixed(2) + 'Cr';
-  if (n >= 100000)   return '₹' + (n/100000).toFixed(2) + 'L';
-  if (n >= 1000)     return '₹' + (n/1000).toFixed(1) + 'K';
-  return '₹' + n;
+  // घाटा (ऋणात्मक) भी छोटा लिखा जाए — पहले "₹-1218192" जैसा आता था
+  const sg = n < 0 ? '-' : '', a = Math.abs(n);
+  if (a >= 10000000) return sg + '₹' + (a/10000000).toFixed(2) + 'Cr';
+  if (a >= 100000)   return sg + '₹' + (a/100000).toFixed(2) + 'L';
+  if (a >= 1000)     return sg + '₹' + (a/1000).toFixed(1) + 'K';
+  return sg + '₹' + a;
 };
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const COLORS = ['#3b82f6','#a855f7','#ec4899','#f59e0b','#10b981','#06b6d4','#ef4444','#84cc16'];
@@ -67,7 +69,7 @@ export default function ReportsAnalytics({ user }) {
   const [activeReport, setActiveReport] = useState('overview');
   const [yearFilter, setYearFilter] = useState(new Date().getFullYear());
   const [monthFilter, setMonthFilter] = useState('all');
-  const [raw, setRaw] = useState({ customers: [], invoices: [], parts: [], staff: [], salaries: [], partHistory: [], serviceData: {}, salaryEntities: [], attendance: [] });
+  const [raw, setRaw] = useState({ customers: [], invoices: [], parts: [], staff: [], salaries: [], partHistory: [], serviceData: {}, salaryEntities: [], attendance: [], pnl: [] });
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
   useEffect(() => { loadAll(); }, []);
@@ -78,17 +80,18 @@ export default function ReportsAnalytics({ user }) {
       try { const r = await fetch(api(url)); if (r.ok) return await r.json(); } catch {}
       return fb;
     };
-    const [customers, invoices, parts, staff, salaries, partHistory, serviceDataArr, salaryEntities, attendance] = await Promise.all([
+    const [customers, invoices, parts, staff, salaries, partHistory, serviceDataArr, salaryEntities, attendance, pnl] = await Promise.all([
       f('/api/customers'), f('/api/invoices'), f('/api/parts'), f('/api/staff'),
       f('/api/salaries'), f('/api/parts/history/all'), f('/api/service-data'),
       f('/api/salary-entities'),                               // ⭐ new
       f('/api/attendance'),                                    // ⭐ new
+      f('/api/pnl'),                                           // ⭐ Excel Summary वाला असली P&L
     ]);
     const lsInv = [...getLS('invoices',[]), ...getLS('generatedInvoices',[])];
     const allInv = invoices.length > 0 ? invoices : lsInv;
     const sdMap = { ...getLS('customerServiceData', {}) };
     serviceDataArr.forEach(r => { sdMap[r.regNo || r._id] = r; });
-    setRaw({ customers, invoices: allInv, parts, staff, salaries, partHistory, serviceData: sdMap, salaryEntities, attendance });
+    setRaw({ customers, invoices: allInv, parts, staff, salaries, partHistory, serviceData: sdMap, salaryEntities, attendance, pnl: Array.isArray(pnl) ? pnl : [] });
     setLastRefresh(new Date());
     setLoading(false);
   };
@@ -198,10 +201,21 @@ export default function ReportsAnalytics({ user }) {
       ? attRecs.filter(a => a.hoursWorked > 0).reduce((s,a) => s + a.hoursWorked, 0) / Math.max(1, attRecs.filter(a => a.hoursWorked > 0).length)
       : 0;
 
-    // Profit/Loss
-    const grossRevenue = totalSales;
-    const grossExpense = totalPartsValue + totalPayroll; // simplified
-    const netProfit = grossRevenue - grossExpense;
+    // Profit/Loss — ⭐ Excel की Summary sheet (Dashboard → Profit & Loss वाला ही डेटा).
+    // पहले यहाँ "invoices का जोड़ − parts − वेतन" निकाला जाता था और उसे Net Profit कहा जाता था,
+    // इसलिए यह Excel और Dashboard दोनों से अलग आता था. Excel का डेटा न हो तभी पुराना तरीका.
+    const MON = { Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12 };
+    const pnlRows = (raw.pnl || []).filter(r => Number(r.y) === yearFilter && (monthFilter === 'all' || MON[r.m] === parseInt(monthFilter)));
+    const fromExcel = pnlRows.length > 0;
+    const sumK = (ks) => pnlRows.reduce((t, r) => t + ks.reduce((a, k) => a + (Number(r[k]) || 0), 0), 0);
+    const grossRevenue = fromExcel ? sumK(['access', 'rto', 'ins', 'service', 'ew']) : totalSales;
+    const grossExpense = fromExcel ? Math.abs(sumK(['gift', 'accesory', 'rent', 'other', 'parts'])) : totalPartsValue + totalPayroll;
+    const netProfit = fromExcel ? sumK(['pft']) : grossRevenue - grossExpense;
+    const pnlParts = fromExcel ? {
+      access: sumK(['access']), rto: sumK(['rto']), ins: sumK(['ins']), service: sumK(['service']),
+      gift: sumK(['gift']), accesory: sumK(['accesory']), rent: sumK(['rent']), other: sumK(['other']), parts: sumK(['parts']),
+      months: pnlRows.length, veh: sumK(['veh']),
+    } : null;
 
     // Vehicle model distribution
     const vehicleMap = {};
@@ -218,7 +232,7 @@ export default function ReportsAnalytics({ user }) {
       parts: { topParts, totalConsumed: totalPartsConsumed, totalValue: totalPartsValue, outOfStock: outOfStock.length, lowStock: lowStock.length, stockValue, stockList: raw.parts.length },
       salary: { paid: salaryPaid, advance: advancePaid, bonus: bonusPaid, total: totalPayroll, staffCount: activeStaff, rentCount: activeRent, totalStaffDue, totalRentDue },
       attendance: { totalCheckIns, lateCount, validGPS, avgHours, total: attRecs.length },
-      pnl: { revenue: grossRevenue, expense: grossExpense, profit: netProfit, margin: grossRevenue > 0 ? (netProfit / grossRevenue) * 100 : 0 },
+      pnl: { revenue: grossRevenue, expense: grossExpense, profit: netProfit, margin: grossRevenue > 0 ? (netProfit / grossRevenue) * 100 : 0, fromExcel, parts: pnlParts },
       vehicleDistribution,
     };
   }, [filtered, raw, yearFilter]);
@@ -537,12 +551,12 @@ export default function ReportsAnalytics({ user }) {
                 <div style={{ background:'#22c55e15', border:'1px solid #22c55e40', padding:'18px', borderRadius:'14px' }}>
                   <p style={{ color:'#86efac', fontSize:'11px', fontWeight:700 }}>💰 REVENUE</p>
                   <p style={{ color:'#fff', fontSize:'28px', fontWeight:900, margin:'4px 0' }}>{fmtShort(calc.pnl.revenue)}</p>
-                  <p style={{ color:'#86efac', fontSize:'11px' }}>From {calc.sales.totalCount} invoices</p>
+                  <p style={{ color:'#86efac', fontSize:'11px' }}>{calc.pnl.fromExcel ? `Excel Summary · ${calc.pnl.parts.months} महीने · ${calc.pnl.parts.veh} गाड़ियाँ` : `From ${calc.sales.totalCount} invoices`}</p>
                 </div>
                 <div style={{ background:'#ef444415', border:'1px solid #ef444440', padding:'18px', borderRadius:'14px' }}>
                   <p style={{ color:'#fca5a5', fontSize:'11px', fontWeight:700 }}>📉 EXPENSES</p>
                   <p style={{ color:'#fff', fontSize:'28px', fontWeight:900, margin:'4px 0' }}>{fmtShort(calc.pnl.expense)}</p>
-                  <p style={{ color:'#fca5a5', fontSize:'11px' }}>Parts + Payroll</p>
+                  <p style={{ color:'#fca5a5', fontSize:'11px' }}>{calc.pnl.fromExcel ? 'किराया/वेतन + Parts + अन्य + Accessory ख़रीद + Gift' : 'Parts + Payroll'}</p>
                 </div>
                 <div style={{ background: calc.pnl.profit > 0 ? '#22c55e22' : '#ef444422', border:`1px solid ${calc.pnl.profit > 0 ? '#22c55e66' : '#ef444466'}`, padding:'18px', borderRadius:'14px' }}>
                   <p style={{ color: calc.pnl.profit > 0 ? '#86efac' : '#fca5a5', fontSize:'11px', fontWeight:700 }}>
@@ -552,9 +566,23 @@ export default function ReportsAnalytics({ user }) {
                   <p style={{ color: calc.pnl.profit > 0 ? '#86efac' : '#fca5a5', fontSize:'11px' }}>{calc.pnl.margin.toFixed(1)}% margin</p>
                 </div>
               </div>
-              <div style={{ marginTop:'18px', background:'#0f172a', padding:'14px', borderRadius:'12px' }}>
-                <p style={{ color:'#94a3b8', fontSize:'11px', marginBottom:'6px' }}>💡 Note: यह simplified P&L है। Parts + Salary expenses में से calculate होता है। Rent, utilities, taxes अभी include नहीं।</p>
-              </div>
+              {calc.pnl.fromExcel ? (
+                <div style={{ marginTop:'18px', display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))', gap:'8px' }}>
+                  {[['Access (गाड़ी मुनाफ़ा)', calc.pnl.parts.access, '#86efac'], ['RTO margin', calc.pnl.parts.rto, '#86efac'], ['Insurance margin', calc.pnl.parts.ins, '#86efac'], ['Service', calc.pnl.parts.service, '#86efac'],
+                    ['किराया + वेतन', calc.pnl.parts.rent, '#fca5a5'], ['Parts ख़रीद', calc.pnl.parts.parts, '#fca5a5'], ['अन्य ख़र्च', calc.pnl.parts.other, '#fca5a5'], ['Accessory ख़रीद', calc.pnl.parts.accesory, '#fca5a5'], ['Gift', calc.pnl.parts.gift, '#fca5a5']]
+                    .map(([l, v, c]) => (
+                      <div key={l} style={{ background:'#0f172a', padding:'10px 12px', borderRadius:'10px' }}>
+                        <p style={{ color:'#94a3b8', fontSize:'10.5px', margin:0 }}>{l}</p>
+                        <p style={{ color:c, fontSize:'15px', fontWeight:800, margin:'2px 0 0' }}>{fmtShort(v)}</p>
+                      </div>
+                    ))}
+                  <p style={{ gridColumn:'1 / -1', color:'#64748b', fontSize:'11px', margin:'4px 0 0' }}>💡 यह Veh_Details Excel की Summary sheet से है — Dashboard → Profit & Loss वाला ही. "Access" = गाड़ी बिक्री का मुनाफ़ा (कमाई), "Accessory ख़रीद" = ख़र्च.</p>
+                </div>
+              ) : (
+                <div style={{ marginTop:'18px', background:'#0f172a', padding:'14px', borderRadius:'12px' }}>
+                  <p style={{ color:'#94a3b8', fontSize:'11px', marginBottom:'6px' }}>💡 इस साल का Excel P&L नहीं मिला — यह अनुमान (invoices − parts − वेतन) है. सही आँकड़ों के लिए Dashboard → Profit & Loss में Excel import करें.</p>
+                </div>
+              )}
             </Panel>
           </div>
         )}
