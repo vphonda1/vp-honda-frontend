@@ -66,6 +66,8 @@ const ReportsAnalytics           = lazy(() => import('./pages/ReportsAnalytics')
 const DataManagement             = lazy(() => import('./pages/DataManagement'));
 const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
 const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
+// ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
+const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 
 // ── session पढ़ना (LoginPage वाले ही नियम) ──────────────────────────────────
 // पहले ही पढ़ लेते हैं ताकि app खुलते ही एक झलक login पन्ने की न दिखे.
@@ -269,6 +271,9 @@ export default function App() {
               <Route path="/admin"           element={<AdminOnly user={user}><AdminPanel user={user} /></AdminOnly>} />
               <Route path="/admin-panel"     element={<Navigate to="/admin" replace />} />
               <Route path="/diagnostic"      element={<AdminOnly user={user}><DiagnosticPage /></AdminOnly>} />
+
+              {/* ❓ मदद और गाइड — सबके लिए */}
+              <Route path="/help" element={<HelpSupportPage user={user} />} />
 
               {/* ग़लत पता → dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
