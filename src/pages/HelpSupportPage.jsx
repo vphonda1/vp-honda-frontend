@@ -1,20 +1,18 @@
 // ════════════════════════════════════════════════════════════════════════════
 // src/pages/HelpSupportPage.jsx — 🆕 ❓ मदद पन्ना (/help)
 // ════════════════════════════════════════════════════════════════════════════
-// • ऊपर: सवाल लिखें → गाइड/FAQ से सबसे सही 1–3 जवाब (कोई API call नहीं)
+// • सबसे ऊपर: "कुछ भी मदद" सहायक खुला (inline) — गाइड, ग्राहक, रिपोर्ट सब यहीं
 // • "📘 पूरी गाइड" टैब — हर काम की कदम-दर-कदम गाइड
 // • "❓ सवाल-जवाब" टैब
 // • /help?guide=jobcard → सीधे वही गाइड खुलती है
 // • नीचे 📞 कॉल / 💬 WhatsApp
-//
-// चरण 2 में इसी पन्ने के सबसे ऊपर "कुछ भी मदद" सहायक (inline) जुड़ेगा.
 // यह पन्ना App.jsx में lazy है — helpKnowledge.js सिर्फ़ इसी chunk में आती है.
 // ════════════════════════════════════════════════════════════════════════════
-import { useMemo, useState } from 'react';
+import { useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  GUIDES, GUIDE_BY_KEY, FAQS, EXAMPLES, HELP_PHONE, HELP_NAME, searchHelp,
-} from '../utils/helpKnowledge';
+import { GUIDES, GUIDE_BY_KEY, FAQS, HELP_PHONE, HELP_NAME } from '../utils/helpKnowledge';
+
+const HelpAssistant = lazy(() => import('../components/HelpAssistant'));
 
 const C = {
   red: '#DC0000', navy: '#1e1b4b', ink: '#0f172a', sub: '#64748b', line: '#e2e8f0',
@@ -33,25 +31,11 @@ export default function HelpSupportPage({ user }) {
   const isAdmin = user?.role === 'admin';
 
   const [tab, setTab] = useState('guides');          // guides | faq
-  const [q, setQ] = useState('');
-  const [asked, setAsked] = useState('');             // जो सवाल पूछा गया (जवाब इसी का)
   const openKey = params.get('guide') || '';
 
   // staff को मालिक वाले पन्नों की गाइड नहीं
   const guides = useMemo(() => GUIDES.filter(g => isAdmin || !g.admin), [isAdmin]);
   const allowedKeys = useMemo(() => new Set(guides.map(g => g.key)), [guides]);
-
-  const answers = useMemo(() => {
-    if (!asked) return [];
-    return searchHelp(asked, '/help').filter(a => !a.guide || allowedKeys.has(a.guide) || a.kind === 'faq');
-  }, [asked, allowedKeys]);
-
-  const ask = (text) => {
-    const t = String(text ?? q).trim();
-    if (!t) return;
-    setQ(t);
-    setAsked(t);
-  };
 
   const openGuide = (key) => {
     const next = new URLSearchParams(params);
@@ -79,41 +63,12 @@ export default function HelpSupportPage({ user }) {
           </div>
         </div>
 
-        {/* सवाल */}
-        <form onSubmit={(e) => { e.preventDefault(); ask(); }}
-          style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="जैसे: जॉब कार्ड कैसे बनाएँ"
-            aria-label="अपना सवाल लिखें"
-            style={{
-              flex: 1, minWidth: 0, border: 'none', borderRadius: 10, padding: '10px 12px',
-              fontSize: 14, color: C.ink, outline: 'none',
-            }}
-          />
-          <button type="submit" style={btn('#facc15', C.ink)}>पूछें</button>
-        </form>
       </div>
 
-      {/* ── जवाब ────────────────────────────────────────────────────────── */}
-      {asked && (
-        <section style={{ marginBottom: 16 }}>
-          {answers.length === 0 ? (
-            <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 12, padding: 12 }}>
-              <div style={{ fontWeight: 800, marginBottom: 8 }}>🤔 समझ नहीं आया — ऐसे पूछकर देखें:</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {EXAMPLES.filter(x => x.includes('कैसे')).concat(['रसीद कैसे बनाएँ', 'हाज़िरी कैसे लगाएँ'])
-                  .map(x => (
-                    <button key={x} onClick={() => ask(x)} style={{ ...btn('#fff', C.ink), border: `1px solid ${C.line}` }}>{x}</button>
-                  ))}
-              </div>
-            </div>
-          ) : answers.map((a, i) => (
-            <AnswerCard key={i} a={a} onGuide={openGuide} onGo={(l) => navigate(l)} />
-          ))}
-        </section>
-      )}
+      {/* ── ✨ सहायक (inline) ─────────────────────────────────────────────── */}
+      <Suspense fallback={<div style={{ height: 460, borderRadius: 16, background: C.soft, marginBottom: 14 }} />}>
+        <HelpAssistant inline user={user} />
+      </Suspense>
 
       {/* ── एक गाइड खुली हो ───────────────────────────────────────────────── */}
       {guide ? (
@@ -169,37 +124,6 @@ export default function HelpSupportPage({ user }) {
       )}
 
       <ContactBar />
-    </div>
-  );
-}
-
-// ── एक जवाब का कार्ड ─────────────────────────────────────────────────────────
-function AnswerCard({ a, onGuide, onGo }) {
-  return (
-    <div style={{
-      background: '#fff', border: `1px solid ${C.line}`, borderLeft: `4px solid ${C.red}`,
-      borderRadius: 12, padding: 12, marginBottom: 8, boxShadow: '0 2px 8px rgba(15,23,42,.05)',
-    }}>
-      {a.guideTitle && a.kind !== 'guide' && (
-        <div style={{ fontSize: 11, color: C.sub, fontWeight: 700, marginBottom: 3 }}>{a.icon} {a.guideTitle}</div>
-      )}
-      <div style={{ fontWeight: 900, fontSize: 14.5 }}>{a.kind === 'guide' ? `${a.icon} ${a.title}` : a.title}</div>
-      <div style={{ fontSize: 13.5, color: '#334155', marginTop: 5, lineHeight: 1.55 }}>{a.text}</div>
-
-      {a.kind === 'guide' && a.steps?.length > 0 && (
-        <ol style={{ margin: '8px 0 0', paddingLeft: 20, fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
-          {a.steps.map((s, i) => <li key={i}>{s}</li>)}
-        </ol>
-      )}
-
-      {a.kind === 'step' && a.next && (
-        <div style={{ fontSize: 12.5, color: C.blue, fontWeight: 700, marginTop: 6 }}>→ इसके बाद: {a.next}</div>
-      )}
-
-      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
-        {a.guide && <button onClick={() => onGuide(a.guide)} style={btn(C.blue)}>📘 पूरी गाइड</button>}
-        {a.link && <button onClick={() => onGo(a.link)} style={btn(C.green)}>👉 उस पन्ने पर जाएँ</button>}
-      </div>
     </div>
   );
 }

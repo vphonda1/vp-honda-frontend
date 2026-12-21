@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { AlertCircle, Eye, EyeOff, Shield, Users, LogIn, Lock, Key } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+// 🆕 "कुछ भी मदद" सहायक की पहचान — login के समय चुपचाप token ले लेते हैं
+import { requestAssistSession, clearAssistSession } from '../utils/assistantSession';
 
 // ════════════════════════════════════════════════════════════════════════════
 // LOGOUT UTILITY — App.jsx में import करके use करें:
@@ -11,6 +13,7 @@ export const doLogout = () => {
   localStorage.removeItem('vpSession');
   localStorage.removeItem('vpAdminSession');
   localStorage.removeItem('vpStaffSession');
+  clearAssistSession();
 };
 
 // ── Role-wise permissions ───────────────────────────────────────────────────
@@ -144,6 +147,8 @@ export default function LoginPage({ onLogin }) {
       setLoading(false);
       return;
     }
+    // सहायक का token — इंतज़ार नहीं करते; न मिले तो सहायक बाद में पूछ लेगा
+    requestAssistSession({ mode: 'admin', password: adminPw }).catch(() => {});
     setTimeout(() => {
       persistLogin({
         id: 'admin-1', email: ADMIN_EMAIL, name: 'Admin User',
@@ -200,6 +205,8 @@ export default function LoginPage({ onLogin }) {
     const correctPin = staff.pin || '1234';
     if (staffPin !== correctPin) { setError('❌ गलत PIN! दोबारा कोशिश करें।'); return; }
     setLoading(true);
+    // सहायक का token — इंतज़ार नहीं करते; न मिले तो सहायक बाद में PIN पूछ लेगा
+    requestAssistSession({ mode: 'staff', staffId: staff.id, pin: staffPin }).catch(() => {});
     setTimeout(() => {
       persistLogin({
         id:       `staff-${staff.id}`,
