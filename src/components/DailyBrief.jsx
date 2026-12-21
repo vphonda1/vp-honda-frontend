@@ -1,11 +1,12 @@
 // ════════════════════════════════════════════════════════════════════════════
 // src/components/DailyBrief.jsx — 🆕 📋 ऐप खुलते ही पॉप-अप (मालिक और स्टाफ़ के लिए अलग)
 // ════════════════════════════════════════════════════════════════════════════
-// स्टाफ़ — तीन कदम:
+// स्टाफ़ — चार कदम:
 //   1️⃣ 🕘 हाज़िरी   — GPS से check-in (Staff पन्ने वाला ही नियम: शोरूम के दायरे में)
-//   2️⃣ 📋 आज का काम — मालिक ने जो काम दिया (रिमाइंडर में "किसे करना है"), हर काम पर
+//   2️⃣ 📘 SOP      — 🆕 अपने पद की ओपनिंग चेकलिस्ट (टिक → आज की SOP रिपोर्ट में) + मुख्य नियम
+//   3️⃣ 📋 आज का काम — मालिक ने जो काम दिया (रिमाइंडर में "किसे करना है"), हर काम पर
 //                      ✅ हो गया / ⏳ चल रहा / ⚠️ दिक़्क़त + छोटा नोट → मालिक तक
-//   3️⃣ 📝 फ़ीडबैक  — दिन की रिपोर्ट / मालिक के लिए कोई बात
+//   4️⃣ 📝 रिपोर्ट  — 🆕 SOP दैनिक रिपोर्ट (पेज /sop) + मालिक के लिए फ़ीडबैक
 // मालिक — आज का हाल, कौन आया/नहीं आया, स्टाफ़ का फ़ीडबैक, स्टाफ़ के बाक़ी काम,
 //         ➕ स्टाफ़ को काम दें, गाड़ी स्टॉक
 //
@@ -17,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
+import { ROLES, ROLE_SOP, CHECKS, isMonday, lastSaturday } from '../utils/sopData';   // 🆕 SOP
 
 export const BRIEF_KEY = 'vpBrief';
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309' };
@@ -105,7 +107,7 @@ export default function DailyBrief({ user, onClose }) {
 // ════════════════════════════════════════════════════════════════════════════
 function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }) {
   const [step, setStep] = useState(1);
-  const steps = [[1, '🕘 हाज़िरी'], [2, '📋 आज का काम'], [3, '📝 फ़ीडबैक']];
+  const steps = [[1, '🕘 हाज़िरी'], [2, '📘 SOP'], [3, '📋 काम'], [4, '📝 रिपोर्ट']];
   return (
     <>
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
@@ -118,8 +120,9 @@ function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }
         ))}
       </div>
       {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); setTimeout(() => setStep(2), 900); }} next={() => setStep(2)} />}
-      {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(3)} />)}
-      {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
+      {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <SopStep brief={brief} close={close} next={() => setStep(3)} />)}
+      {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} />)}
+      {step === 4 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
     </>
   );
 }
@@ -261,6 +264,70 @@ function TaskCard({ t, onSent }) {
 }
 
 // ── 3️⃣ फ़ीडबैक ───────────────────────────────────────────────────────────────
+// ── 2️⃣ 📘 SOP — ओपनिंग चेकलिस्ट + मुख्य नियम ───────────────────────────────
+function SopStep({ brief, close, next }) {
+  const navigate = useNavigate();
+  const role = brief?.sopRole || brief?.sop?.formKey || '';
+  const today = brief?.today || localDay();
+  const [rep, setRep] = useState(null);
+  const [checks, setChecks] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    if (!role) return;
+    tFetch(`/api/sop/report?date=${today}&formKey=${role}`).then(({ report }) => { setRep(report); setChecks(report?.data?.checks || {}); }).catch(() => {});
+  }, [role, today]);
+  if (!brief) return <Loading />;
+  const go = (to) => { close(); navigate(to); };
+  if (!role) {
+    return (
+      <>
+        <div style={{ fontWeight: 900, fontSize: 15 }}>📘 VP Honda SOP</div>
+        <Empty>आपका SOP पद अभी तय नहीं — मालिक तय करेंगे। तब तक SOP पढ़ें।</Empty>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => go('/sop?tab=sop')} style={{ ...btn(C.blue), flex: 1 }}>📖 SOP पढ़ें</button>
+          <button onClick={next} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>आगे →</button>
+        </div>
+      </>
+    );
+  }
+  const open = CHECKS[role]?.open || [];
+  const main = ROLE_SOP[role]?.[0];
+  const saveChecks = async () => {
+    setBusy(true); setMsg('');
+    try {
+      // बाक़ी रिपोर्ट (आँकड़े) जस की तस — सिर्फ़ चेकलिस्ट जुड़ती है
+      const data = { items: rep?.data?.items || {}, checks: { ...(rep?.data?.checks || {}), ...checks }, extra: rep?.data?.extra || {} };
+      const { report } = await tFetch('/api/sop/report', { method: 'POST', body: JSON.stringify({ date: today, formKey: role, data, submit: false }) });
+      setRep(report); setMsg('✅ ओपनिंग चेकलिस्ट सेव');
+      setTimeout(next, 700);
+    } catch (e) { setMsg('⚠️ ' + e.message); }
+    setBusy(false);
+  };
+  const t = today;
+  const meetDay = isMonday(t), auditDay = t === lastSaturday(Number(t.slice(0, 4)), Number(t.slice(5, 7)));
+  return (
+    <>
+      <div style={{ fontWeight: 900, fontSize: 15 }}>{ROLES[role]?.icon} आपका पद: {ROLES[role]?.full}</div>
+      {main && <div style={{ fontSize: 12.5, color: C.sub, margin: '2px 0 8px' }}>{main.p}</div>}
+      {meetDay && <div style={{ background: '#dbeafe', color: '#1e40af', borderRadius: 10, padding: '7px 10px', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>🔵 आज सोमवार — साप्ताहिक समीक्षा बैठक (20–30 मिनट)</div>}
+      {auditDay && <div style={{ background: '#ffedd5', color: '#9a3412', borderRadius: 10, padding: '7px 10px', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>🟠 आज महीने का अंतिम शनिवार — फिजिकल स्टॉक मिलान</div>}
+      <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 4 }}>🌅 ओपनिंग चेकलिस्ट</div>
+      {open.map(c => (
+        <label key={c.k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', fontSize: 13.5, borderTop: `1px dashed ${C.line}`, cursor: 'pointer' }}>
+          <input type="checkbox" checked={!!checks[c.k]} disabled={!!rep?.review} onChange={e => setChecks(x => ({ ...x, [c.k]: e.target.checked }))} style={{ width: 18, height: 18, flexShrink: 0, marginTop: 1 }} />
+          <span style={{ color: checks[c.k] ? C.green : C.ink }}>{c.l}</span>
+        </label>
+      ))}
+      {msg && <div style={{ fontSize: 12.5, fontWeight: 700, color: /⚠️/.test(msg) ? '#b91c1c' : C.green, marginTop: 6 }}>{msg}</div>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button onClick={saveChecks} disabled={busy || !!rep?.review} style={{ ...btn(C.green), flex: 1.4 }}>{busy ? '⏳' : '✅ सेव करें, आगे →'}</button>
+        <button onClick={() => go('/sop?tab=sop')} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>📖 मेरा SOP</button>
+      </div>
+    </>
+  );
+}
+
 function FeedbackStep({ brief, close }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -274,8 +341,18 @@ function FeedbackStep({ brief, close }) {
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
+  const navigate = useNavigate();
+  const sop = brief?.sop;
   return (
     <>
+      {/* 🆕 SOP दैनिक रिपोर्ट */}
+      <div style={{ background: sop?.status === 'submitted' ? '#f0fdf4' : '#eff6ff', border: `1px solid ${sop?.status === 'submitted' ? '#bbf7d0' : '#bfdbfe'}`, borderRadius: 12, padding: 10, marginBottom: 12 }}>
+        <div style={{ fontWeight: 900, fontSize: 14 }}>📊 SOP दैनिक रिपोर्ट {sop?.status === 'submitted' ? '— ✅ जमा' : sop ? '— 💾 अधूरी' : '— अभी नहीं भरी'}</div>
+        <div style={{ fontSize: 12, color: C.sub, margin: '2px 0 8px' }}>आज के आंकड़े + टिप्पणी + क्लोजिंग चेकलिस्ट — दिन के अंत में भरकर मालिक को जमा करें।</div>
+        <button onClick={() => { close(); navigate('/sop?tab=report'); }} style={{ ...btn(sop?.status === 'submitted' ? C.green : C.blue), width: '100%' }}>
+          📋 {sop?.status === 'submitted' ? 'रिपोर्ट देखें / बदलें' : 'दैनिक रिपोर्ट भरें'}
+        </button>
+      </div>
       <div style={{ fontWeight: 900, fontSize: 15 }}>📝 मालिक के लिए फ़ीडबैक</div>
       <div style={{ fontSize: 12, color: C.sub, margin: '2px 0 8px' }}>आज क्या हुआ, कोई दिक़्क़त, कोई सुझाव — सीधे मालिक को जाएगा।</div>
       {(brief?.reportSent || done) && <div style={{ background: '#f0fdf4', color: C.green, borderRadius: 10, padding: '7px 10px', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>✅ आज की रिपोर्ट भेज दी है{done ? '' : ' — चाहें तो और लिखें'}।</div>}
@@ -330,6 +407,17 @@ function OwnerBrief({ brief, needPin, user, reload, close }) {
           {!attendance.present.length && !attendance.absent.length && <span style={{ fontSize: 12.5, color: C.sub }}>स्टाफ़ सूची ख़ाली है।</span>}
         </div>
       </Section>
+
+      {/* 🆕 SOP — आज की दैनिक रिपोर्ट, बैठक / स्टॉक मिलान का दिन */}
+      {brief.sop && (
+        <Section title={`📘 SOP रिपोर्ट — ${brief.sop.submitted} / ${brief.sop.total} जमा`} action={['टीम का दिन', () => go('/sop?tab=team')]}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {isMonday(brief.today) && <button onClick={() => go('/sop?tab=meeting')} style={{ ...pill('#dbeafe', '#1e40af'), border: 'none', cursor: 'pointer' }}>🔵 आज साप्ताहिक बैठक</button>}
+            {brief.today === lastSaturday(Number(brief.today.slice(0, 4)), Number(brief.today.slice(5, 7))) && <button onClick={() => go('/sop?tab=audit')} style={{ ...pill('#ffedd5', '#9a3412'), border: 'none', cursor: 'pointer' }}>🟠 आज स्टॉक मिलान</button>}
+            <button onClick={() => go('/sop?tab=owner')} style={{ ...pill(C.soft, C.ink), border: `1px solid ${C.line}`, cursor: 'pointer' }}>👑 आज की मालिक मॉनिटरिंग</button>
+          </div>
+        </Section>
+      )}
 
       {/* स्टाफ़ का फ़ीडबैक */}
       <Section title={`📝 स्टाफ़ का फ़ीडबैक (${reports.length + taskUpdates.length})`}>
