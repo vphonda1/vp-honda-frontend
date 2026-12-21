@@ -64,6 +64,7 @@ const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));
 const ReportsAnalytics           = lazy(() => import('./pages/ReportsAnalytics'));
 const DataManagement             = lazy(() => import('./pages/DataManagement'));
+const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
 const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
@@ -316,6 +317,7 @@ export default function App() {
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsAnalytics user={user} /></AdminOnly>} />
               <Route path="/data-management" element={<AdminOnly user={user}><DataManagement /></AdminOnly>} />
+              <Route path="/data-import"     element={<AdminOnly user={user}><DataImportCenter user={user} /></AdminOnly>} />
               <Route path="/admin"           element={<AdminOnly user={user}><AdminPanel user={user} /></AdminOnly>} />
               <Route path="/admin-panel"     element={<Navigate to="/admin" replace />} />
               <Route path="/diagnostic"      element={<AdminOnly user={user}><DiagnosticPage /></AdminOnly>} />
