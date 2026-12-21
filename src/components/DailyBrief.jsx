@@ -1,0 +1,466 @@
+// ════════════════════════════════════════════════════════════════════════════
+// src/components/DailyBrief.jsx — 🆕 📋 ऐप खुलते ही पॉप-अप (मालिक और स्टाफ़ के लिए अलग)
+// ════════════════════════════════════════════════════════════════════════════
+// स्टाफ़ — तीन कदम:
+//   1️⃣ 🕘 हाज़िरी   — GPS से check-in (Staff पन्ने वाला ही नियम: शोरूम के दायरे में)
+//   2️⃣ 📋 आज का काम — मालिक ने जो काम दिया (रिमाइंडर में "किसे करना है"), हर काम पर
+//                      ✅ हो गया / ⏳ चल रहा / ⚠️ दिक़्क़त + छोटा नोट → मालिक तक
+//   3️⃣ 📝 फ़ीडबैक  — दिन की रिपोर्ट / मालिक के लिए कोई बात
+// मालिक — आज का हाल, कौन आया/नहीं आया, स्टाफ़ का फ़ीडबैक, स्टाफ़ के बाक़ी काम,
+//         ➕ स्टाफ़ को काम दें, गाड़ी स्टॉक
+//
+// App.jsx का छोटा BriefGate तय करता है कब खुले (दिन में पहली बार; स्टाफ़ के लिए जब तक
+// हाज़िरी न लगे). मेनू का "📋 आज का काम" (?brief=1) से कभी भी खुलता है.
+// यह पूरी file lazy है — खुलने पर ही download होती है.
+// ════════════════════════════════════════════════════════════════════════════
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../utils/apiConfig';
+import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
+
+export const BRIEF_KEY = 'vpBrief';
+const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309' };
+const btn = (bg, fg = '#fff', bd) => ({
+  background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px',
+  fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'nowrap',
+});
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtDay = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }); };
+const hhmm = (t) => String(t || '').slice(0, 5);
+
+/** इस फ़ोन पर आज पॉप-अप देखा / हाज़िरी लगी — याद रखो */
+function markSeen(user, att) {
+  try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ uid: String(user?.staffId || user?.id || ''), date: localDay(), att: !!att })); } catch {}
+}
+
+async function tFetch(path, opts = {}) {
+  const s = getAssistSession();
+  if (!s) { const e = new Error('unlock'); e.status = 401; throw e; }
+  const res = await fetch(api(path), {
+    ...opts,
+    headers: { Authorization: `Bearer ${s.token}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+  }).catch(() => { throw new Error('Server से connection नहीं हुआ — थोड़ी देर बाद फिर खोलें।'); });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { if (res.status === 401) clearAssistSession(); const e = new Error(data.error || `गड़बड़ी (${res.status})`); e.status = res.status; throw e; }
+  return data;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+export default function DailyBrief({ user, onClose }) {
+  const isOwner = user?.role === 'admin';
+  const [brief, setBrief] = useState(null);
+  const [needPin, setNeedPin] = useState(false);
+  const [err, setErr] = useState('');
+  const [attDone, setAttDone] = useState(false);
+
+  const load = useCallback(async () => {
+    setErr('');
+    try { const b = await tFetch('/api/assistant/brief'); setBrief(b); setNeedPin(false); if (b.attendance?.in) setAttDone(true); }
+    catch (e) { if (e.status === 401) setNeedPin(true); else setErr(e.message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const close = () => { markSeen(user, isOwner || attDone); onClose?.(); };
+
+  // Esc से बंद, पीछे scroll रुके
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev; };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={isOwner ? 'आज का हाल' : 'आज की शुरुआत'}
+      style={{ position: 'fixed', inset: 0, zIndex: 190, background: 'rgba(15,23,42,.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div style={{
+        background: '#fff', width: '100%', maxWidth: 560, maxHeight: '92vh', borderRadius: '18px 18px 0 0',
+        display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 -12px 40px rgba(0,0,0,.35)',
+      }}>
+        {/* सिर */}
+        <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <img src="/logo.png" alt="" width={34} height={34} style={{ width: 34, height: 34, borderRadius: '50%', background: '#fff', objectFit: 'contain' }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 900, fontSize: 16 }}>नमस्ते {isOwner ? '🙏' : (user?.name || '').split(' ')[0]}!</div>
+            <div style={{ fontSize: 12, opacity: .85 }}>{new Date().toLocaleDateString('hi-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+          </div>
+          <button onClick={close} aria-label="बंद करें" style={{ ...btn('rgba(255,255,255,.15)', '#fff', 'rgba(255,255,255,.35)'), padding: '6px 10px' }}>✕</button>
+        </div>
+
+        <div style={{ overflowY: 'auto', padding: 14, flex: 1, overscrollBehavior: 'contain' }}>
+          {err && <div style={{ background: '#fef2f2', color: '#b91c1c', borderRadius: 10, padding: '8px 10px', fontSize: 13, fontWeight: 700, marginBottom: 10 }}>⚠️ {err}</div>}
+          {isOwner
+            ? <OwnerBrief brief={brief} needPin={needPin} user={user} reload={load} close={close} />
+            : <StaffBrief brief={brief} needPin={needPin} user={user} reload={load} close={close} attDone={attDone} setAttDone={setAttDone} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 👷 स्टाफ़ — 1 हाज़िरी → 2 आज का काम → 3 फ़ीडबैक
+// ════════════════════════════════════════════════════════════════════════════
+function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }) {
+  const [step, setStep] = useState(1);
+  const steps = [[1, '🕘 हाज़िरी'], [2, '📋 आज का काम'], [3, '📝 फ़ीडबैक']];
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        {steps.map(([n, l]) => (
+          <button key={n} onClick={() => setStep(n)} style={{
+            flex: 1, border: 'none', borderRadius: 10, padding: '7px 4px', fontSize: 12, fontWeight: 800, cursor: 'pointer',
+            background: step === n ? C.red : (n === 1 && attDone) || (n < step) ? '#dcfce7' : C.soft,
+            color: step === n ? '#fff' : C.ink,
+          }}>{(n === 1 && attDone && step !== 1) ? '✅ हाज़िरी' : `${n}. ${l}`}</button>
+        ))}
+      </div>
+      {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); setTimeout(() => setStep(2), 900); }} next={() => setStep(2)} />}
+      {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(3)} />)}
+      {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
+    </>
+  );
+}
+
+// ── 1️⃣ हाज़िरी ─────────────────────────────────────────────────────────────────
+function AttendanceStep({ user, brief, done, onDone, next }) {
+  const [att, setAtt] = useState(brief?.attendance || null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [bad, setBad] = useState(false);
+
+  // token न हो तब भी आज की हाज़िरी दिखे (Staff पन्ने वाला ही खुला रास्ता)
+  useEffect(() => {
+    if (brief?.attendance) { setAtt(brief.attendance); return; }
+    if (!user?.staffId) return;
+    fetch(api(`/api/attendance/today/${encodeURIComponent(user.staffId)}`)).then(r => (r.ok ? r.json() : null))
+      .then(a => { if (a && a.checkInTime) { setAtt({ in: a.checkInTime, out: a.checkOutTime, late: !!a.isLate }); if (!done) onDone(); } })
+      .catch(() => {});
+  }, [brief, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const checkIn = () => {
+    if (!navigator.geolocation) { setBad(true); setMsg('❌ इस फ़ोन में location नहीं चलती।'); return; }
+    setBusy(true); setMsg('📍 आपकी location ले रहे हैं…'); setBad(false);
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        const res = await fetch(api('/api/attendance/check-in'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId: user.staffId, staffName: user.name, lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // पहले से लगी हो तो वह भी "हो गया" ही है
+          if (/पहले से/.test(d.error || '')) { setMsg('✅ आज की हाज़िरी पहले से लगी है।'); onDone(); }
+          else { setBad(true); setMsg(d.error || 'हाज़िरी नहीं लगी।'); }
+        } else {
+          setAtt({ in: d.attendance?.checkInTime, late: !!d.isLate });
+          setMsg(d.message || '✅ हाज़िरी लग गई'); onDone();
+        }
+      } catch { setBad(true); setMsg('❌ Server से connection नहीं हुआ — internet जाँचें।'); }
+      setBusy(false);
+    }, (e) => {
+      setBusy(false); setBad(true);
+      setMsg({ 1: '❌ Location की अनुमति नहीं मिली — browser settings में allow करें।', 2: '❌ Location नहीं मिली — GPS चालू करें।', 3: '❌ Location में देर — फिर कोशिश करें।' }[e.code] || '❌ Location नहीं मिली।');
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  };
+
+  const isDone = done || !!att?.in;
+  return (
+    <div style={{ textAlign: 'center', padding: '8px 4px' }}>
+      <div style={{ fontSize: 44 }}>{isDone ? '✅' : '🕘'}</div>
+      {isDone ? (
+        <>
+          <div style={{ fontWeight: 900, fontSize: 17, marginTop: 4 }}>आज की हाज़िरी लग गई</div>
+          {att?.in && <div style={{ fontSize: 14, color: C.sub, marginTop: 4 }}>आए: {hhmm(att.in)}{att.late ? ' · ⚠️ देर से' : ''}{att.out ? ` · गए: ${hhmm(att.out)}` : ''}</div>}
+        </>
+      ) : (
+        <>
+          <div style={{ fontWeight: 900, fontSize: 17, marginTop: 4 }}>पहले हाज़िरी लगाएँ</div>
+          <div style={{ fontSize: 13, color: C.sub, marginTop: 4 }}>शोरूम पर रहते हुए दबाएँ — फ़ोन की location से हाज़िरी लगती है।</div>
+          <button onClick={checkIn} disabled={busy} style={{ ...btn(C.green), fontSize: 16, padding: '14px 22px', marginTop: 14, width: '100%' }}>
+            {busy ? '⏳ लगा रहे हैं…' : '📍 हाज़िरी लगाएँ'}
+          </button>
+        </>
+      )}
+      {msg && <div style={{ fontSize: 13, fontWeight: 700, marginTop: 10, color: bad ? '#b91c1c' : C.green }}>{msg}</div>}
+      <div style={{ marginTop: 16 }}>
+        <button onClick={next} style={isDone ? { ...btn(C.blue), width: '100%' } : { ...btn('#fff', C.sub, C.line), fontSize: 12 }}>
+          {isDone ? 'आगे — आज का काम →' : 'बाद में — पहले काम देखें'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── 2️⃣ आज का काम ──────────────────────────────────────────────────────────────
+function TasksStep({ brief, reload, next }) {
+  if (!brief) return <Loading />;
+  const tasks = brief.tasks || [];
+  return (
+    <>
+      <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 2 }}>📋 आज का काम ({tasks.length})</div>
+      <div style={{ fontSize: 12, color: C.sub, marginBottom: 10 }}>हर काम पर बताएँ कि क्या हुआ — मालिक को उसी समय दिख जाता है।</div>
+      {tasks.length === 0 && <Empty>🎉 आज आपके लिए कोई काम दर्ज नहीं है।</Empty>}
+      {tasks.map(t => <TaskCard key={t.id} t={t} onSent={reload} />)}
+      {brief.upcoming > 0 && <div style={{ fontSize: 12, color: C.sub, margin: '4px 0 8px' }}>📅 अगले 3 दिन में {brief.upcoming} और काम हैं।</div>}
+      <button onClick={next} style={{ ...btn(C.blue), width: '100%', marginTop: 6 }}>आगे — फ़ीडबैक →</button>
+    </>
+  );
+}
+
+function TaskCard({ t, onSent }) {
+  const [pick, setPick] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState('');
+  const send = async () => {
+    setBusy(true);
+    try {
+      await tFetch('/api/assistant/feedback', { method: 'POST', body: JSON.stringify({ taskId: t.id, status: pick, note }) });
+      setSent(pick === 'done' ? '✅ पूरा दर्ज हुआ' : pick === 'problem' ? '⚠️ दिक़्क़त मालिक को बताई' : '⏳ अपडेट भेजा');
+      setPick(''); setNote('');
+      if (pick === 'done') setTimeout(onSent, 1200);
+    } catch (e) { setSent('❌ ' + e.message); }
+    setBusy(false);
+  };
+  const choices = [['done', '✅ हो गया', C.green], ['doing', '⏳ चल रहा', C.blue], ['problem', '⚠️ दिक़्क़त', C.amber]];
+  return (
+    <div style={{ border: `1px solid ${t.overdue ? '#fecaca' : C.line}`, borderLeft: `4px solid ${t.overdue ? C.red : t.mine ? C.blue : C.line}`, borderRadius: 12, padding: '9px 11px', marginBottom: 8, background: '#fff' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 900, fontSize: 14 }}>{t.title}</div>
+          {t.notes && <div style={{ fontSize: 12.5, color: '#334155', marginTop: 2 }}>{t.notes}</div>}
+          <div style={{ fontSize: 11.5, color: C.sub, marginTop: 2 }}>
+            {[t.customerName, t.vehicle, t.due ? (t.overdue ? `⏰ ${fmtDay(t.due)} से बाक़ी` : 'आज') : '', t.mine ? (t.from ? `दिया: ${t.from}` : '') : 'सबके लिए'].filter(Boolean).join(' · ')}
+          </div>
+          {t.lastUpdate && <div style={{ fontSize: 11.5, color: C.blue, marginTop: 2 }}>पिछला: {t.lastUpdate.text}</div>}
+        </div>
+        {t.phone && <a href={`tel:+91${t.phone}`} style={{ ...btn('#eff6ff', C.blue, '#bfdbfe'), padding: '5px 9px', textDecoration: 'none' }}>📞</a>}
+      </div>
+      {sent ? <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, color: sent.startsWith('❌') ? '#b91c1c' : C.green }}>{sent}</div> : (
+        <>
+          <div style={{ display: 'flex', gap: 5, marginTop: 8 }}>
+            {choices.map(([k, l, col]) => (
+              <button key={k} onClick={() => setPick(p => (p === k ? '' : k))}
+                style={{ ...btn(pick === k ? col : '#fff', pick === k ? '#fff' : col, col), flex: 1, padding: '6px 4px', fontSize: 12 }}>{l}</button>
+            ))}
+          </div>
+          {pick && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={pick === 'problem' ? 'क्या दिक़्क़त है?' : 'छोटा नोट (ज़रूरी नहीं)'}
+                aria-label="नोट" style={{ flex: 1, minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 9, padding: '0 10px', height: 36, fontSize: 13.5 }} />
+              <button onClick={send} disabled={busy || (pick === 'problem' && !note.trim())} style={{ ...btn(C.ink), height: 36 }}>{busy ? '⏳' : 'भेजें'}</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── 3️⃣ फ़ीडबैक ───────────────────────────────────────────────────────────────
+function FeedbackStep({ brief, close }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState('');
+  const quick = ['सारे काम हो गए', 'ग्राहक ने बाद में बुलाया', 'पार्ट नहीं है', 'आज कोई दिक़्क़त नहीं', 'छुट्टी चाहिए'];
+  const send = async () => {
+    if (!text.trim()) return;
+    setBusy(true); setErr('');
+    try { await tFetch('/api/assistant/feedback', { method: 'POST', body: JSON.stringify({ note: text }) }); setDone(true); setText(''); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div style={{ fontWeight: 900, fontSize: 15 }}>📝 मालिक के लिए फ़ीडबैक</div>
+      <div style={{ fontSize: 12, color: C.sub, margin: '2px 0 8px' }}>आज क्या हुआ, कोई दिक़्क़त, कोई सुझाव — सीधे मालिक को जाएगा।</div>
+      {(brief?.reportSent || done) && <div style={{ background: '#f0fdf4', color: C.green, borderRadius: 10, padding: '7px 10px', fontSize: 13, fontWeight: 800, marginBottom: 8 }}>✅ आज की रिपोर्ट भेज दी है{done ? '' : ' — चाहें तो और लिखें'}।</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+        {quick.map(q => <button key={q} onClick={() => setText(t => (t ? `${t}। ${q}` : q))} style={{ ...btn('#fff', C.ink, C.line), padding: '5px 9px', fontSize: 12, fontWeight: 700 }}>{q}</button>)}
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="यहाँ लिखें…" aria-label="फ़ीडबैक"
+        style={{ width: '100%', boxSizing: 'border-box', border: `1px solid ${C.line}`, borderRadius: 10, padding: 10, fontSize: 14, resize: 'vertical' }} />
+      {err && <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 4 }}>⚠️ {err}</div>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button onClick={send} disabled={busy || !text.trim()} style={{ ...btn(C.green), flex: 1 }}>{busy ? '⏳ भेज रहे हैं…' : '📤 मालिक को भेजें'}</button>
+        <button onClick={close} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>बंद करें</button>
+      </div>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 👑 मालिक
+// ════════════════════════════════════════════════════════════════════════════
+function OwnerBrief({ brief, needPin, user, reload, close }) {
+  const navigate = useNavigate();
+  const go = (link) => { close(); navigate(link); };
+  if (needPin) return <PinCard user={user} onDone={reload} />;
+  if (!brief) return <Loading />;
+  const { tiles = [], attendance = { present: [], absent: [] }, reports = [], taskUpdates = [], staffTasks = [], stock } = brief;
+  return (
+    <>
+      {/* आज का हाल */}
+      <Section title="📊 आज का हाल">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 6 }}>
+          {tiles.map((t, i) => (
+            <button key={i} onClick={() => t.link && go(t.link)} style={{ textAlign: 'left', background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: '7px 9px', cursor: t.link ? 'pointer' : 'default' }}>
+              <div style={{ fontSize: 11, color: C.sub, fontWeight: 700 }}>{t.label}</div>
+              <div style={{ fontSize: 16, fontWeight: 900, color: C.ink }}>{t.value}</div>
+            </button>
+          ))}
+          {stock && (
+            <button onClick={() => go('/vehicle-stock')} style={{ textAlign: 'left', background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: '7px 9px', cursor: 'pointer' }}>
+              <div style={{ fontSize: 11, color: C.sub, fontWeight: 700 }}>🚚 गाड़ी स्टॉक</div>
+              <div style={{ fontSize: 16, fontWeight: 900 }}>{stock.inStock}{stock.aged ? <span style={{ fontSize: 11, color: C.amber }}> · {stock.aged} पुरानी</span> : ''}</div>
+            </button>
+          )}
+        </div>
+      </Section>
+
+      {/* हाज़िरी */}
+      <Section title={`🕘 हाज़िरी — ${attendance.present.length} आए, ${attendance.absent.length} नहीं`} action={['पूरा देखें', () => go('/staff-management')]}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {attendance.present.map((p, i) => <span key={i} style={pill('#f0fdf4', '#166534')}>✅ {p.name} · {hhmm(p.in)}{p.late ? ' ⚠️' : ''}</span>)}
+          {attendance.absent.map((p, i) => <span key={`a${i}`} style={pill('#fef2f2', '#b91c1c')}>❌ {p.name}</span>)}
+          {!attendance.present.length && !attendance.absent.length && <span style={{ fontSize: 12.5, color: C.sub }}>स्टाफ़ सूची ख़ाली है।</span>}
+        </div>
+      </Section>
+
+      {/* स्टाफ़ का फ़ीडबैक */}
+      <Section title={`📝 स्टाफ़ का फ़ीडबैक (${reports.length + taskUpdates.length})`}>
+        {reports.length + taskUpdates.length === 0 && <div style={{ fontSize: 12.5, color: C.sub }}>आज अभी कोई फ़ीडबैक नहीं आया।</div>}
+        {reports.map(r => <ReportItem key={r.id} r={r} reload={reload} />)}
+        {taskUpdates.map((u, i) => (
+          <div key={i} style={{ fontSize: 12.5, padding: '5px 0', borderTop: `1px dashed ${C.line}` }}>
+            <b>{u.by}</b> · {u.title} — <span style={{ color: /⚠️/.test(u.text) ? C.amber : /✅/.test(u.text) ? C.green : C.blue }}>{u.text}</span>
+          </div>
+        ))}
+      </Section>
+
+      {/* स्टाफ़ के बाक़ी काम */}
+      <Section title="📋 स्टाफ़ के आज के काम" action={['रिमाइंडर', () => go('/reminders')]}>
+        {staffTasks.length === 0 && <div style={{ fontSize: 12.5, color: C.sub }}>किसी स्टाफ़ का आज का काम बाक़ी नहीं।</div>}
+        {staffTasks.map((p, i) => (
+          <div key={i} style={{ padding: '5px 0', borderTop: i ? `1px dashed ${C.line}` : 'none' }}>
+            <div style={{ fontWeight: 800, fontSize: 13 }}>👤 {p.name} — {p.count} बाक़ी{p.overdue ? <span style={{ color: C.red }}> ({p.overdue} पुराने)</span> : ''}</div>
+            {p.items.map((t, j) => <div key={j} style={{ fontSize: 12, color: t.overdue ? C.red : C.sub }}>• {t.title}{t.overdue ? ` (${fmtDay(t.due)} से)` : ''}</div>)}
+          </div>
+        ))}
+      </Section>
+
+      {/* ➕ काम दें */}
+      <AssignTask staff={brief.staff || []} user={user} reload={reload} />
+
+      <button onClick={close} style={{ ...btn(C.ink), width: '100%', marginTop: 4 }}>ठीक है — ऐप खोलें</button>
+    </>
+  );
+}
+
+function ReportItem({ r, reload }) {
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    setBusy(true);
+    try { await fetch(api(`/api/reminders/${r.id}/complete`), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ by: 'मालिक' }) }); reload(); }
+    catch {}
+    setBusy(false);
+  };
+  return (
+    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '7px 9px', marginBottom: 6 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, fontSize: 13 }}><b>{r.by}</b> <span style={{ color: C.sub, fontSize: 11.5 }}>· {fmtDay(r.at)}</span><div style={{ marginTop: 2 }}>{r.text}</div></div>
+        <button onClick={read} disabled={busy} style={{ ...btn('#fff', C.green, '#bbf7d0'), padding: '4px 8px', fontSize: 11.5 }}>{busy ? '⏳' : '✓ पढ़ लिया'}</button>
+      </div>
+    </div>
+  );
+}
+
+function AssignTask({ staff, user, reload }) {
+  const [to, setTo] = useState('');
+  const [title, setTitle] = useState('');
+  const [due, setDue] = useState(localDay());
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const save = async () => {
+    const st = staff.find(s => s.id === to);
+    if (!title.trim() || !st) return;
+    setBusy(true); setMsg('');
+    try {
+      const res = await fetch(api('/api/reminders'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title.trim(), notes: '', dueDate: due, priority: 'normal', type: 'manual', assignedTo: st.id, assignedToName: st.name, createdBy: user?.name || 'मालिक' }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'सेव नहीं हुआ');
+      setMsg(`✅ ${st.name} को काम दे दिया — उसके पॉप-अप और रिमाइंडर में दिखेगा।`); setTitle('');
+      reload();
+    } catch (e) { setMsg('❌ ' + e.message); }
+    setBusy(false);
+  };
+  return (
+    <Section title="➕ स्टाफ़ को काम दें">
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="किसे" style={{ ...fld, flex: '1 1 130px' }}>
+          <option value="">किसे?</option>
+          {staff.map(s => <option key={s.id} value={s.id}>{s.name}{s.position ? ` (${s.position})` : ''}</option>)}
+        </select>
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="कब तक" style={{ ...fld, flex: '0 1 150px' }} />
+      </div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="क्या काम है? जैसे: शर्मा जी को सर्विस के लिए कॉल" aria-label="काम"
+          style={{ ...fld, flex: 1, minWidth: 0 }} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
+        <button onClick={save} disabled={busy || !to || !title.trim()} style={btn(C.green)}>{busy ? '⏳' : 'दें'}</button>
+      </div>
+      {msg && <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 6, color: msg.startsWith('❌') ? '#b91c1c' : C.green }}>{msg}</div>}
+    </Section>
+  );
+}
+
+// ── छोटे हिस्से ─────────────────────────────────────────────────────────────────
+const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '0 10px', height: 38, fontSize: 13.5, background: '#fff' };
+const pill = (bg, fg) => ({ background: bg, color: fg, borderRadius: 999, padding: '3px 9px', fontSize: 12, fontWeight: 700 });
+
+function Section({ title, action, children }) {
+  return (
+    <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: '9px 11px', marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 7 }}>
+        <div style={{ flex: 1, fontWeight: 900, fontSize: 14 }}>{title}</div>
+        {action && <button onClick={action[1]} style={{ background: 'none', border: 'none', color: C.blue, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{action[0]} →</button>}
+      </div>
+      {children}
+    </div>
+  );
+}
+const Loading = () => <div style={{ textAlign: 'center', color: C.sub, padding: 24 }}>⏳ खुल रहा है…</div>;
+const Empty = ({ children }) => <div style={{ textAlign: 'center', color: C.sub, padding: 16, background: C.soft, borderRadius: 12, marginBottom: 8 }}>{children}</div>;
+
+/** token न हो (दूसरा फ़ोन / पुराना login) — एक बार PIN / password */
+function PinCard({ user, onDone }) {
+  const isAdmin = user?.role === 'admin';
+  const [val, setVal] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!val) return;
+    setBusy(true); setErr('');
+    try { await requestAssistSession(isAdmin ? { mode: 'admin', password: val } : { mode: 'staff', staffId: user?.staffId, pin: val }); setVal(''); await onDone(); }
+    catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={submit} style={{ background: C.soft, borderRadius: 12, padding: 12 }}>
+      <div style={{ fontWeight: 900, fontSize: 14 }}>🔐 एक बार पहचान</div>
+      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login PIN डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <input type="password" inputMode={isAdmin ? 'text' : 'numeric'} value={val} onChange={(e) => setVal(e.target.value)} placeholder={isAdmin ? 'Password' : 'PIN'}
+          aria-label={isAdmin ? 'Password' : 'PIN'} autoComplete="current-password" style={{ ...fld, flex: 1, minWidth: 0 }} />
+        <button type="submit" disabled={busy} style={btn(C.blue)}>{busy ? '⏳' : 'खोलें'}</button>
+      </div>
+      {err && <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 5 }}>{err}</div>}
+    </form>
+  );
+}
