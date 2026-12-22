@@ -1,37 +1,44 @@
 // ════════════════════════════════════════════════════════════════════════════
-// salaryLedger.js — सैलरी खाते का पूरा हिसाब (एक ही जगह) 🆕
+// salaryLedger.js — सैलरी का पूरा हिसाब, एक ही जगह (v2 — हाज़िरी से जुड़ा) 🆕
 //
-// वेतन-महीना = काम शुरू करने की तारीख़ से अगले महीने उसी तारीख़ से एक दिन पहले तक
-//   (जैसे 20 सितंबर से शुरू → 20 सित – 19 अक्टू, 20 अक्टू – 19 नव …)
+// महीना = कैलेंडर महीना (1 से 30/31) — Staff पेज, हाज़िरी, सैलरी पर्ची और
+// Form 16 / Form 130 सब इसी से. काम शुरू/छोड़ने वाले महीने में उतने ही दिन का वेतन.
 //
-// हर वेतन-महीने का:
-//   वेतन      = उस महीने की शुरुआत में लागू वेतन (salaryHistory) — बाद में वेतन
-//               बढ़ाने से पुराने महीने नहीं बदलते
-//   कटौती     = बिना-वेतन छुट्टी × (वेतन ÷ 26)
-//   बना       = वेतन − कटौती (काम छोड़ने वाले महीने में सिर्फ़ उतने दिन का)
-// भुगतान: वेतन / एडवांस = दिया;  जुर्माना/कटौती = बनने से घटता;  बोनस = बना भी, दिया भी
+// Staff पेज वाले नियम (मालिक के तय किए) — अब यहाँ भी वही:
+//   • रविवार = पैसे वाली छुट्टी (कटौती नहीं)
+//   • रविवार के अलावा जिस दिन हाज़िरी नहीं = उस दिन का वेतन कटेगा
+//     एक दिन का वेतन = महीने का वेतन ÷ (महीने के दिन − रविवार)
+//   • आधा दिन (Half Day) = आधी हाज़िरी
+//   • देर से आना (दुकान की सेटिंग "lateAfter", जैसे 09:30) = हर बार जुर्माना (latePenalty, जैसे ₹50)
+//   • ये कटौतियाँ सिर्फ़ "attendanceRulesStartDate" वाले महीने से — पहले के महीने पूरा वेतन
+//   • मालिक किसी महीने की छुट्टी/देरी गिनती बदल या माफ़ कर सकते हैं (leaves['YYYY-MM'])
+// भुगतान के प्रकार (Staff पेज और यह पेज — दोनों /api/salaries में):
+//   वेतन, एडवांस            = दिया
+//   इंसेंटिव, बोनस          = बना में जुड़ता है (उस महीने का — forMonth/forYear)
+//   insurance, कटौती/जुर्माना = बना में से घटता है
+//   TDS                    = वेतन से काटा टैक्स — दिया में गिना (सरकार को गया), Form 16 में अलग
 //
-//   अभी देना है = पूरे हुए महीनों का बना − जुर्माना − (वेतन + एडवांस में दिया)
-//   (चालू महीना पूरा होने पर उसका वेतन भी जुड़ेगा — अलग दिखता है)
-//   ऋण (−) = ज़्यादा दे दिया (एडवांस बाहर)
+//   अभी देना है = पूरे हुए महीनों का बना − (वेतन + एडवांस + TDS में दिया)
+//   (चालू महीना अलग: "महीने के अंत पर" कितना जुड़ेगा)
 // ════════════════════════════════════════════════════════════════════════════
-export const PER_DAY_DIV = 26;
-
 const DAY = 86400000;
 const toN = s => Math.round(Date.parse(`${s}T00:00:00Z`) / DAY);
 const fromN = n => new Date(n * DAY).toISOString().slice(0, 10);
 export const addDays = (s, n) => fromN(toN(s) + n);
-export const daysBetween = (a, b) => toN(b) - toN(a);          // b − a
+export const daysBetween = (a, b) => toN(b) - toN(a);
 export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const dim = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();   // m 0-11
-/** उसी तारीख़ पर k महीने आगे (31 जनवरी + 1 = 28/29 फ़रवरी) */
-export function addMonths(s, k) {
+const pad = n => String(n).padStart(2, '0');
+const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const monthKey = (y, m) => `${y}-${pad(m)}`;                  // m 1-12
+export const monthStart = mk => `${mk}-01`;
+export const monthEnd = mk => { const [y, m] = mk.split('-').map(Number); return `${mk}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`; };
+export const nextMonth = mk => { const [y, m] = mk.split('-').map(Number); return m === 12 ? monthKey(y + 1, 1) : monthKey(y, m + 1); };
+export function addMonths(s, k) {          // पुराने code के लिए (तारीख़ + k महीने)
   const [y, m, d] = s.split('-').map(Number);
   const t = new Date(Date.UTC(y, m - 1 + k, 1));
-  const day = Math.min(d, dim(t.getUTCFullYear(), t.getUTCMonth()));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(Math.min(d, dim))}`;
 }
-const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const dayOf = v => {
   if (!v) return '';
   const s = String(v);
@@ -39,115 +46,191 @@ const dayOf = v => {
   const d = new Date(v);
   return isNaN(d) ? '' : new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 };
+const isSunday = s => new Date(`${s}T12:00:00Z`).getUTCDay() === 0;
+function countWork(a, b) { let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) if (!isSunday(d)) n++; return n; }
+function countSun(a, b) { let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) if (isSunday(d)) n++; return n; }
 
 export const MON = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
+export const MON_FULL = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
 export const fmtD = s => (s ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]}${s.slice(0, 4) !== istToday().slice(0, 4) ? ` ${s.slice(2, 4)}` : ''}` : '—');
 export const fmtFull = s => (s ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : '—');
-export const rs = n => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+export const fmtMonth = mk => `${MON_FULL[Number(mk.slice(5, 7)) - 1]} ${mk.slice(0, 4)}`;
+export const rs = n => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN')}`;
 
-/** वेतन का इतिहास (पुराने खातों में ख़ाली — तब हर महीना monthlyAmount) */
+// ── वेतन का इतिहास ──────────────────────────────────────────────────────────
+// हर बदलाव "किस महीने से" लागू (from की तारीख़ का महीना). ख़ाली = हर महीना monthlyAmount.
 export function historyOf(e) {
   const h = (e.salaryHistory || []).filter(x => isDay(x.from)).map(x => ({ amount: Number(x.amount) || 0, from: x.from, note: x.note || '' }));
-  if (!h.length) return [{ amount: Number(e.monthlyAmount) || 0, from: e.startDate, note: 'शुरुआती वेतन' }];
+  if (!h.length) return [{ amount: Number(e.monthlyAmount) || 0, from: e.startDate || istToday(), note: 'शुरुआती वेतन' }];
   return h.sort((a, b) => a.from.localeCompare(b.from));
 }
-export function rateOn(hist, day) {
-  let r = hist[0]?.amount || 0;
-  for (const h of hist) if (h.from <= day) r = h.amount;
-  return r;
+export const rateForMonth = (hist, mk) => { let r = hist[0]?.amount || 0; for (const h of hist) if (h.from.slice(0, 7) <= mk) r = h.amount; return r; };
+export const rateOn = (hist, day) => rateForMonth(hist, String(day).slice(0, 7));
+
+const norm = s => String(s || '').trim().toLowerCase();
+export const paymentsOf = (e, payments) => payments.filter(p => !p.cancelled && (norm(p.staffName) === norm(e.name) || (e.staffRef && String(p.staffId) === String(e.staffRef))));
+export const attendanceOf = (e, att) => (att || []).filter(a => norm(a.staffName) === norm(e.name) || (e.staffRef && String(a.staffId) === String(e.staffRef)));
+
+/** मालिक का बदलाव: leaves['YYYY-MM'] = { absent?, late? } (पुराना संस्करण: संख्या या 'YYYY-MM-DD' कुंजी) */
+function overrideOf(leaves, mk) {
+  const L = leaves || {};
+  let v = L[mk];
+  if (v === undefined) { const k = Object.keys(L).find(x => x.length === 10 && x.slice(0, 7) === mk); if (k) v = L[k]; }
+  if (v === undefined || v === null) return {};
+  if (typeof v === 'number') return { absent: v };
+  return { absent: v.absent ?? undefined, late: v.late ?? undefined };
 }
 
-const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-export const paymentsOf = (e, payments) => payments.filter(p => !p.cancelled && sameName(p.staffName, e.name));
-
-const isSunday = s => new Date(`${s}T12:00:00Z`).getUTCDay() === 0;
-function workDays(a, b) { let n = 0; for (let d = a; d <= b; d = addDays(d, 1)) if (!isSunday(d)) n++; return n; }
-
-/** हाज़िरी (Attendance) — नाम या staffRef से */
-export const attendanceOf = (e, att) => (att || []).filter(a => a.checkInTime && (sameName(a.staffName, e.name) || (e.staffRef && String(a.staffId) === String(e.staffRef))));
-
-// ════════════════════════════════════════════════════════════════════════════
-export function ledger(e, allPayments, attendance, today = istToday()) {
+/**
+ * @param e          SalaryEntity
+ * @param payments   सारे /api/salaries
+ * @param attendance सारे /api/attendance
+ * @param shop       /api/attendance/shop/settings — { attendanceRulesStartDate, latePenalty, lateAfter }
+ */
+export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
   const hist = historyOf(e);
-  const pays = paymentsOf(e, allPayments).map(p => ({ ...p, day: dayOf(p.paymentDate) || dayOf(p.createdAt) }))
-    .sort((a, b) => a.day.localeCompare(b.day));
-  const att = e.type === 'staff' ? attendanceOf(e, attendance) : [];
-  const leaves = e.leaves || {};
+  const isStaff = e.type !== 'rent';
+  const pays = paymentsOf(e, payments).map(p => ({ ...p, day: dayOf(p.paymentDate) || dayOf(p.createdAt) })).sort((a, b) => a.day.localeCompare(b.day));
+  const att = isStaff ? attendanceOf(e, attendance) : [];
+  const attByDay = {};
+  for (const a of att) {
+    const d = String(a.date || '').slice(0, 10);
+    if (!isDay(d)) continue;
+    const v = a.status === 'Half Day' ? 0.5 : (a.status === 'Absent' || a.status === 'Leave') && !a.checkInTime ? 0 : 1;
+    const late = !!a.isLate || (a.checkInTime && String(a.checkInTime).slice(0, 5) > String(shop.lateAfter || '09:30').slice(0, 5));
+    if (!attByDay[d] || v > attByDay[d].v) attByDay[d] = { v, late, in: a.checkInTime || '', out: a.checkOutTime || '', status: a.status };
+  }
+  const rulesFrom = isDay(shop.attendanceRulesStartDate) ? shop.attendanceRulesStartDate.slice(0, 7) : null;
+  const latePenalty = Number(shop.latePenalty ?? 50) || 0;
   const start = isDay(e.startDate) ? e.startDate : today;
   const stopAt = e.endDate && isDay(e.endDate) && e.endDate < today ? e.endDate : today;
 
-  const cycles = [];
-  for (let k = 0; k < 600; k++) {
-    const cs = addMonths(start, k);
-    if (cs > stopAt) break;
-    const ce = addDays(addMonths(start, k + 1), -1);
-    const effEnd = e.endDate && e.endDate < ce ? e.endDate : ce;
-    const running = !e.endDate || e.endDate >= today ? (cs <= today && today <= ce) : false;
-    const rate = rateOn(hist, cs);
-    const full = daysBetween(cs, ce) + 1;
-    const worked = daysBetween(cs, effEnd) + 1;
-    const gross = Math.round(rate * Math.min(1, worked / full));
-    const leave = e.type === 'staff' ? Number(leaves[cs]) || 0 : 0;
-    const cut = Math.round(rate / PER_DAY_DIV * leave);
-    // app की हाज़िरी — सिर्फ़ जानकारी (छुट्टी आप भरते हैं)
-    const attTo = effEnd < today ? effEnd : today;
-    const present = att.filter(a => a.date >= cs && a.date <= attTo).length;
-    const wd = cs <= attTo ? workDays(cs, attTo) : 0;
-    cycles.push({ k, start: cs, end: ce, effEnd, running, rate, gross, leave, cut, earned: Math.max(0, gross - cut),
-      partial: effEnd < ce, present, workDays: wd, paySalary: 0, payAdvance: 0, bonus: 0, fine: 0, items: [] });
+  const months = [];
+  for (let mk = start.slice(0, 7), i = 0; mk <= stopAt.slice(0, 7) && i < 600; mk = nextMonth(mk), i++) {
+    const ms = monthStart(mk), me = monthEnd(mk);
+    const from = start > ms ? start : ms;
+    const to = e.endDate && e.endDate < me ? e.endDate : me;
+    const running = mk === today.slice(0, 7) && !(e.endDate && e.endDate < today);
+    const rate = rateForMonth(hist, mk);
+    const dim = daysBetween(ms, me) + 1;
+    const active = daysBetween(from, to) + 1;
+    const base = Math.round(rate * active / dim);
+    const workMonth = countWork(ms, me);                     // महीने के काम के दिन (रविवार छोड़कर)
+    const perDay = workMonth ? rate / workMonth : 0;
+    // हाज़िरी — आज तक (चालू महीना) / सक्रिय अवधि में
+    const attTo = to < today ? to : today;
+    const elapsed = from <= attTo ? countWork(from, attTo) : 0;
+    let present = 0, half = 0, late = 0;
+    const days = [];
+    if (isStaff && from <= attTo) {
+      for (let d = from; d <= attTo; d = addDays(d, 1)) {
+        const a = attByDay[d];
+        if (a) { present += a.v; if (a.v === 0.5) half++; if (a.late && a.v > 0) late++; }
+        days.push({ d, sun: isSunday(d), a: a || null });
+      }
+    }
+    const rulesOn = isStaff && !!rulesFrom && mk >= rulesFrom;
+    const ov = overrideOf(e.leaves, mk);
+    const autoAbsent = Math.max(0, elapsed - present);
+    const absent = ov.absent !== undefined ? Number(ov.absent) || 0 : rulesOn ? autoAbsent : 0;
+    const lateCount = ov.late !== undefined ? Number(ov.late) || 0 : rulesOn ? late : 0;
+    const absentCut = Math.round(absent * perDay);
+    const lateCut = lateCount * latePenalty;
+    months.push({
+      mk, start: from, end: to, monthEnd: me, running, rate, base, dim, active, partial: active < dim,
+      workMonth, perDay, elapsed, present, half, late, autoAbsent, absent, lateCount, absentCut, lateCut,
+      rulesOn, overridden: ov.absent !== undefined || ov.late !== undefined, days,
+      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, items: [], extras: [],
+    });
   }
-  if (!cycles.length) {
-    cycles.push({ k: 0, start, end: addDays(addMonths(start, 1), -1), effEnd: addDays(addMonths(start, 1), -1), running: true,
-      rate: rateOn(hist, start), gross: 0, leave: 0, cut: 0, earned: 0, partial: false, present: 0, workDays: 0,
-      paySalary: 0, payAdvance: 0, bonus: 0, fine: 0, items: [], notStarted: true });
+  if (!months.length) {
+    const mk = start.slice(0, 7);
+    months.push({ mk, start, end: monthEnd(mk), monthEnd: monthEnd(mk), running: true, notStarted: true, rate: rateForMonth(hist, mk), base: 0, dim: 30, active: 0,
+      workMonth: 0, perDay: 0, elapsed: 0, present: 0, half: 0, late: 0, autoAbsent: 0, absent: 0, lateCount: 0, absentCut: 0, lateCut: 0, rulesOn: false, days: [],
+      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, items: [], extras: [] });
   }
-  // भुगतान → उसकी तारीख़ वाले वेतन-महीने में
+  const byMk = Object.fromEntries(months.map(m => [m.mk, m]));
+  const clampMk = mk => byMk[mk] || (mk < months[0].mk ? months[0] : months[months.length - 1]);
   for (const p of pays) {
-    let c = cycles.find(x => p.day >= x.start && p.day <= x.end);
-    if (!c) c = p.day < cycles[0].start ? cycles[0] : cycles[cycles.length - 1];
     const amt = Number(p.amount) || 0;
-    if (p.type === 'advance') c.payAdvance += amt;
-    else if (p.type === 'deduction') c.fine += amt;
-    else if (p.type === 'bonus' || p.type === 'incentive') c.bonus += amt;
-    else c.paySalary += amt;
-    c.items.push(p);
+    const t = p.type || 'salary';
+    if (['incentive', 'bonus', 'insurance', 'deduction'].includes(t)) {
+      // जोड़/कटौती — उसी महीने की जिसके लिए दी (forMonth/forYear), वरना तारीख़ वाला महीना
+      const mk = p.forYear && p.forMonth ? monthKey(p.forYear, p.forMonth) : p.day.slice(0, 7);
+      const m = clampMk(mk);
+      if (t === 'incentive') m.incentive += amt; else if (t === 'bonus') m.bonus += amt;
+      else if (t === 'insurance') m.insurance += amt; else m.fine += amt;
+      m.extras.push(p);
+    } else {
+      const m = clampMk(p.day.slice(0, 7));
+      if (t === 'advance') m.payAdvance += amt; else if (t === 'tds') m.tds += amt; else m.paySalary += amt;
+      m.items.push(p);
+    }
   }
-  // चलता बाक़ी
   let cum = 0;
-  for (const c of cycles) {
-    cum += (c.notStarted ? 0 : c.earned) - c.fine - c.paySalary - c.payAdvance;
-    c.closing = cum;                  // इस महीने के अंत तक (इसी महीने का वेतन जोड़कर)
+  for (const m of months) {
+    m.earned = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut) + m.incentive + m.bonus - m.insurance - m.fine;
+    m.paid = m.paySalary + m.payAdvance + m.tds;
+    m.opening = cum;
+    cum += m.earned - m.paid;
+    m.closing = cum;
   }
-  const run = cycles.find(c => c.running) || null;
-  const done = cycles.filter(c => !c.running && !c.notStarted);
-  const sum = (arr, f) => arr.reduce((t, c) => t + c[f], 0);
-  const earnedDone = sum(done, 'earned');
-  const paid = sum(cycles, 'paySalary') + sum(cycles, 'payAdvance');
-  const fines = sum(cycles, 'fine');
-  const due = earnedDone - fines - paid;                       // अभी देना है (पूरे हुए महीने)
+  const run = months.find(m => m.running) || null;
+  const done = months.filter(m => !m.running && !m.notStarted);
+  const S = (arr, f) => arr.reduce((t, m) => t + m[f], 0);
+  const earnedDone = S(done, 'earned');
+  const paid = S(months, 'paid');
+  const due = earnedDone - paid;
   return {
-    e, hist, cycles, run, pays, rateNow: rateOn(hist, today),
+    e, hist, months, cycles: months, run, pays, rateNow: rateOn(hist, today), rulesFrom, latePenalty,
     totals: {
-      earnedDone, paid, fines, bonus: sum(cycles, 'bonus'), advance: sum(cycles, 'payAdvance'), salaryPaid: sum(cycles, 'paySalary'),
-      due, dueWithRun: due + (run ? run.earned : 0), runEarned: run ? run.earned : 0,
-      runAdvance: run ? run.payAdvance : 0, runPaid: run ? run.paySalary + run.payAdvance : 0,
+      earnedDone, paid, due, dueWithRun: due + (run && !run.notStarted ? run.earned : 0), runEarned: run && !run.notStarted ? run.earned : 0,
+      salaryPaid: S(months, 'paySalary'), advance: S(months, 'payAdvance'), tds: S(months, 'tds'),
+      incentive: S(months, 'incentive') + S(months, 'bonus'), cuts: S(done, 'absentCut') + S(done, 'lateCut') + S(months, 'insurance') + S(months, 'fine'),
       months: done.length, lastPay: pays.length ? pays[pays.length - 1].day : '',
     },
   };
+}
+
+// ── टैक्स (नई व्यवस्था) — Form 16 / Form 130 वाले विवरण के लिए ────────────────
+// स्लैब FY 2025-26 और Tax Year 2026-27 में एक जैसे; मानक कटौती ₹75,000;
+// कर-योग्य आय ₹12 लाख तक 87A छूट (अधिकतम ₹60,000) → टैक्स शून्य; थोड़ा ऊपर हो तो marginal relief.
+export const STD_DEDUCTION = 75000;
+const SLABS = [[400000, 0], [800000, .05], [1200000, .10], [1600000, .15], [2000000, .20], [2400000, .25], [Infinity, .30]];
+export function taxNewRegime(taxable) {
+  let tax = 0, prev = 0;
+  for (const [lim, r] of SLABS) { if (taxable > prev) tax += (Math.min(taxable, lim) - prev) * r; prev = lim; }
+  let rebate = taxable <= 1200000 ? Math.min(tax, 60000) : 0;
+  // marginal relief: ₹12 लाख से थोड़ा ऊपर — टैक्स, 12 लाख से ऊपर की आय से ज़्यादा नहीं
+  if (taxable > 1200000 && tax > taxable - 1200000) rebate = tax - (taxable - 1200000);
+  const after = tax - rebate;
+  const cess = Math.round(after * 0.04);
+  return { tax: Math.round(tax), rebate: Math.round(rebate), cess, total: Math.round(after) + cess };
+}
+/** वित्त-वर्ष (अप्रैल–मार्च) का सार */
+export function yearSummary(L, fyStart /* जैसे 2025 = अप्रैल 2025 – मार्च 2026 */) {
+  const keys = [];
+  for (let i = 0; i < 12; i++) { const m = ((3 + i) % 12) + 1; keys.push(monthKey(m >= 4 ? fyStart : fyStart + 1, m)); }
+  const rows = keys.map(mk => L.months.find(m => m.mk === mk) || null);
+  const S = f => rows.reduce((t, m) => t + (m ? m[f] : 0), 0);
+  const gross = S('earned');
+  const taxable = Math.max(0, gross - STD_DEDUCTION);
+  return { keys, rows, gross, base: S('base'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
+    paid: S('paySalary') + S('payAdvance'), tds: S('tds'), taxable, tax: taxNewRegime(taxable),
+    formName: fyStart >= 2026 ? 'Form 130' : 'Form 16', label: `${fyStart}-${String(fyStart + 1).slice(2)}` };
 }
 
 /** WhatsApp पर भेजने लायक़ हिसाब */
 export function khataText(L) {
   const { e, totals: t, run } = L;
   const lines = [
-    `*VP Honda — ${e.type === 'rent' ? 'किराया' : 'वेतन'} हिसाब*`,
-    `👤 ${e.name}`,
+    `*VP Honda — ${e.type === 'rent' ? 'किराया' : 'वेतन'} हिसाब*`, `👤 ${e.name}`,
     `💰 अभी का ${e.type === 'rent' ? 'किराया' : 'वेतन'}: ${rs(L.rateNow)}/महीना`,
     `📅 ${fmtFull(e.startDate)} से${e.endDate ? ` ${fmtFull(e.endDate)} तक` : ''} · ${t.months} पूरे महीने`,
-    `✅ पूरे महीनों का बना: ${rs(t.earnedDone)}${t.fines ? ` (जुर्माना/कटौती ${rs(t.fines)})` : ''}`,
-    `💵 दिया: ${rs(t.paid)} (वेतन ${rs(t.salaryPaid)} + एडवांस ${rs(t.advance)})`,
+    `✅ पूरे महीनों का बना: ${rs(t.earnedDone)}${t.cuts ? ` (कटौती ${rs(t.cuts)} घटाकर)` : ''}${t.incentive ? `, इंसेंटिव/बोनस ${rs(t.incentive)} जोड़कर` : ''}`,
+    `💵 दिया: ${rs(t.paid)} (वेतन ${rs(t.salaryPaid)} + एडवांस ${rs(t.advance)}${t.tds ? ` + TDS ${rs(t.tds)}` : ''})`,
     t.due >= 0 ? `👉 *अभी देना है: ${rs(t.due)}*` : `👉 *${rs(-t.due)} ज़्यादा दे दिया (एडवांस)*`,
   ];
-  if (run) lines.push(`⏳ चालू महीना (${fmtD(run.start)} – ${fmtD(run.end)}): ${rs(run.earned)} बनेगा${run.payAdvance ? `, एडवांस ${rs(run.payAdvance)} लिया` : ''}`);
+  if (run && !run.notStarted) lines.push(`⏳ ${fmtMonth(run.mk)} (चालू): हाज़िरी ${run.present}/${run.elapsed} दिन · अभी तक के हिसाब से ${rs(run.earned)} बनेगा${run.payAdvance ? ` · एडवांस ${rs(run.payAdvance)} लिया` : ''}`);
   return lines.join('\n');
 }
