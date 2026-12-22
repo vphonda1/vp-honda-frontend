@@ -13,7 +13,7 @@
 //     schedule नहीं होती थी.
 // ════════════════════════════════════════════════════════════════════════════
 
-const VERSION      = 'v2.8.0';
+const VERSION      = 'v2.9.0';   // 🆕 v2.9.0: ग़लत (HTML) file को JS बनाकर cache करना बंद
 const STATIC_CACHE = `vp-honda-static-${VERSION}`;
 const API_CACHE    = `vp-honda-api-${VERSION}`;
 const PRECACHE     = ['/index.html', '/manifest.json',
@@ -96,7 +96,10 @@ self.addEventListener('fetch', e => {
       caches.match(request).then(cached => {
         if (cached) return cached;
         return fetch(request).then(res => {
-          if (res.ok && res.type === 'basic') {
+          // 🆕 /assets/*.js की जगह HTML (index.html) आया = file है ही नहीं → cache मत करो
+          const ct = res.headers.get('content-type') || '';
+          const wrongType = /\.(m?js|css)$/.test(url.pathname) && ct.includes('text/html');
+          if (res.ok && res.type === 'basic' && !wrongType) {
             const copy = res.clone();
             caches.open(STATIC_CACHE).then(c => c.put(request, copy)).catch(() => {});
           }
