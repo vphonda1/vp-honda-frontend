@@ -140,14 +140,14 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
       mk, start: from, end: to, monthEnd: me, running, rate, base, dim, active, partial: active < dim,
       workMonth, perDay, elapsed, present, half, late, autoAbsent, absent, lateCount, absentCut, lateCut,
       rulesOn, overridden: ov.absent !== undefined || ov.late !== undefined, days,
-      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, items: [], extras: [],
+      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, depGiven: 0, depBack: 0, depAdjust: 0, items: [], extras: [],
     });
   }
   if (!months.length) {
     const mk = start.slice(0, 7);
     months.push({ mk, start, end: monthEnd(mk), monthEnd: monthEnd(mk), running: true, notStarted: true, rate: rateForMonth(hist, mk), base: 0, dim: 30, active: 0,
       workMonth: 0, perDay: 0, elapsed: 0, present: 0, half: 0, late: 0, autoAbsent: 0, absent: 0, lateCount: 0, absentCut: 0, lateCut: 0, rulesOn: false, days: [],
-      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, items: [], extras: [] });
+      incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, depGiven: 0, depBack: 0, depAdjust: 0, items: [], extras: [] });
   }
   const byMk = Object.fromEntries(months.map(m => [m.mk, m]));
   const clampMk = mk => byMk[mk] || (mk < months[0].mk ? months[0] : months[months.length - 1]);
@@ -163,14 +163,17 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
       m.extras.push(p);
     } else {
       const m = clampMk(p.day.slice(0, 7));
-      if (t === 'advance') m.payAdvance += amt; else if (t === 'tds') m.tds += amt; else m.paySalary += amt;
+      // 🔐 सिक्योरिटी जमा: देना/वापस मिलना किराये में नहीं गिनता; "जमा से काटा" = किराया चुकाया
+      if (t === 'advance') m.payAdvance += amt; else if (t === 'tds') m.tds += amt;
+      else if (t === 'deposit') m.depGiven += amt; else if (t === 'deposit_back') m.depBack += amt;
+      else if (t === 'deposit_adjust') m.depAdjust += amt; else m.paySalary += amt;
       m.items.push(p);
     }
   }
   let cum = 0;
   for (const m of months) {
     m.earned = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut) + m.incentive + m.bonus - m.insurance - m.fine;
-    m.paid = m.paySalary + m.payAdvance + m.tds;
+    m.paid = m.paySalary + m.payAdvance + m.tds + m.depAdjust;
     m.opening = cum;
     cum += m.earned - m.paid;
     m.closing = cum;
@@ -188,6 +191,11 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
       salaryPaid: S(months, 'paySalary'), advance: S(months, 'payAdvance'), tds: S(months, 'tds'),
       incentive: S(months, 'incentive') + S(months, 'bonus'), cuts: S(done, 'absentCut') + S(done, 'lateCut') + S(months, 'insurance') + S(months, 'fine'),
       months: done.length, lastPay: pays.length ? pays[pays.length - 1].day : '',
+      // 🔐 जमा (security deposit): दी − वापस मिली − किराये में काटी = अभी सामने वाले के पास
+      depositGiven: S(months, 'depGiven'), depositBack: S(months, 'depBack'), depositAdjusted: S(months, 'depAdjust'),
+      depositHeld: S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust'),
+      // अंतिम हिसाब: + = मुझे देना है, − = मुझे लेना है (जमा गिनकर)
+      net: due - (S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust')),
     },
   };
 }
@@ -231,6 +239,8 @@ export function khataText(L) {
     `💵 दिया: ${rs(t.paid)} (वेतन ${rs(t.salaryPaid)} + एडवांस ${rs(t.advance)}${t.tds ? ` + TDS ${rs(t.tds)}` : ''})`,
     t.due >= 0 ? `👉 *अभी देना है: ${rs(t.due)}*` : `👉 *${rs(-t.due)} ज़्यादा दे दिया (एडवांस)*`,
   ];
+  if (t.depositGiven) lines.push(`🔐 सिक्योरिटी जमा: ${rs(t.depositGiven)} दी${t.depositAdjusted ? ` · ${rs(t.depositAdjusted)} किराये में कटी` : ''}${t.depositBack ? ` · ${rs(t.depositBack)} वापस मिली` : ''} · अभी जमा: ${rs(t.depositHeld)}`,
+    t.net > 0 ? `🧮 *जमा गिनकर — देना है: ${rs(t.net)}*` : t.net < 0 ? `🧮 *जमा गिनकर — वापस लेना है: ${rs(-t.net)}*` : '🧮 *जमा गिनकर — हिसाब बराबर ✅*');
   if (run && !run.notStarted) lines.push(`⏳ ${fmtMonth(run.mk)} (चालू): हाज़िरी ${run.present}/${run.elapsed} दिन · अभी तक के हिसाब से ${rs(run.earned)} बनेगा${run.payAdvance ? ` · एडवांस ${rs(run.payAdvance)} लिया` : ''}`);
   return lines.join('\n');
 }
