@@ -49,16 +49,11 @@ export default function ReminderPushButton({
         return;
       }
 
-      // Step 2: Priority sort - overdue first (most days), then payment > service > insurance
-      const typePri = { payment: 3, service: 2, 'insurance-renewal': 1, insurance: 1 };
+      // Step 2: 🆕 आज → कल → हाल में निकले → आने वाले → बहुत पुराने (पहले सबसे पुराने 5 ही बार-बार जाते थे)
+      const rank = d => (d === 0 ? 0 : d === 1 ? 1 : d < 0 && d >= -7 ? 2 : d > 1 ? 3 : 4);
       const sorted = [...reminders].sort((a, b) => {
-        const aOver = (a.daysRemaining || 0) < 0;
-        const bOver = (b.daysRemaining || 0) < 0;
-        if (aOver !== bOver) return aOver ? -1 : 1;
-        const aDays = Math.abs(a.daysRemaining || 0);
-        const bDays = Math.abs(b.daysRemaining || 0);
-        if (aDays !== bDays) return bDays - aDays;
-        return (typePri[b.type] || 0) - (typePri[a.type] || 0);
+        const x = a.daysRemaining ?? 999, y = b.daysRemaining ?? 999;
+        return rank(x) - rank(y) || Math.abs(x) - Math.abs(y);
       });
 
       const top = sorted.slice(0, 5);
@@ -94,8 +89,8 @@ export default function ReminderPushButton({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: `${icon} ${r.customerName} — ${r.title || r.type}`,
-            body:  `${vehicle}${regNo} — ${days}d ${overdue ? 'overdue' : 'remaining'}\n📞 ${phone}`,
-            url:   '/reminders',
+            body:  `${vehicle}${regNo} — ${days === 0 ? 'आज है' : overdue ? `${days} दिन ऊपर` : `${days} दिन बाक़ी`}\n📞 ${phone}`,
+            url:   r.id ? `/reminders?rid=${encodeURIComponent(r.id)}` : '/reminders',
           }),
         });
 
