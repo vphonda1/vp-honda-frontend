@@ -4,7 +4,7 @@ const VAPID   = 'BKwecIw_aOdebFYVONRm-ZF3au68bNWU1uHPSXkwr1LvV7dIS-b-v614SMT6Ugj
 const BACKEND = import.meta.env.VITE_API_URL || 'https://vp-honda-backend.onrender.com';
 const DEVICE_ID_KEY = 'vp_device_id';
 
-function getDeviceId() {
+export function getDeviceId() {
   let id = localStorage.getItem(DEVICE_ID_KEY);
   if (!id) {
     id = 'dev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
@@ -36,6 +36,12 @@ export async function ensurePushSubscription(forcePrompt = false) {
 
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    // 🆕 पुरानी चाबी से जुड़ा फ़ोन server की कोई notification नहीं पाता — उसे नए सिरे से जोड़ो
+    const have = sub?.options?.applicationServerKey;
+    if (have) {
+      const a = new Uint8Array(have), b = toUint8(VAPID);
+      if (a.length !== b.length || a.some((x, i) => x !== b[i])) { await sub.unsubscribe().catch(() => {}); sub = null; }
+    }
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
