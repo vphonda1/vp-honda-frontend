@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
+import { getStableLocation } from '../utils/stableGps';   // 🆕
 import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
 import { ROLES, ROLE_SOP, CHECKS, isMonday, lastSaturday } from '../utils/sopData';   // 🆕 SOP
 
@@ -143,30 +144,28 @@ function AttendanceStep({ user, brief, done, onDone, next }) {
       .catch(() => {});
   }, [brief, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const checkIn = () => {
-    if (!navigator.geolocation) { setBad(true); setMsg('❌ इस फ़ोन में location नहीं चलती।'); return; }
-    setBusy(true); setMsg('📍 आपकी location ले रहे हैं…'); setBad(false);
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      try {
-        const res = await fetch(api('/api/attendance/check-in'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ staffId: user.staffId, staffName: user.name, lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          // पहले से लगी हो तो वह भी "हो गया" ही है
-          if (/पहले से/.test(d.error || '')) { setMsg('✅ आज की हाज़िरी पहले से लगी है।'); onDone(); }
-          else { setBad(true); setMsg(d.error || 'हाज़िरी नहीं लगी।'); }
-        } else {
-          setAtt({ in: d.attendance?.checkInTime, late: !!d.isLate });
-          setMsg(d.message || '✅ हाज़िरी लग गई'); onDone();
-        }
-      } catch { setBad(true); setMsg('❌ Server से connection नहीं हुआ — internet जाँचें।'); }
-      setBusy(false);
-    }, (e) => {
-      setBusy(false); setBad(true);
-      setMsg({ 1: '❌ Location की अनुमति नहीं मिली — browser settings में allow करें।', 2: '❌ Location नहीं मिली — GPS चालू करें।', 3: '❌ Location में देर — फिर कोशिश करें।' }[e.code] || '❌ Location नहीं मिली।');
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  // 🆕 स्थिर GPS — कुछ सेकंड की readings का औसत, ±accuracy server तक जाती है
+  const checkIn = async () => {
+    setBusy(true); setMsg('📡 GPS पकड़ रहे हैं…'); setBad(false);
+    let loc;
+    try { loc = await getStableLocation({ maxMs: 12000, goodAcc: 20, minSamples: 3, onProgress: setMsg }); }
+    catch (e) { setBusy(false); setBad(true); setMsg(e.message); return; }
+    try {
+      const res = await fetch(api('/api/attendance/check-in'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staffId: user.staffId, staffName: user.name, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // पहले से लगी हो तो वह भी "हो गया" ही है
+        if (/पहले से/.test(d.error || '')) { setMsg('✅ आज की हाज़िरी पहले से लगी है।'); onDone(); }
+        else { setBad(true); setMsg(d.error || 'हाज़िरी नहीं लगी।'); }
+      } else {
+        setAtt({ in: d.attendance?.checkInTime, late: !!d.isLate });
+        setMsg(`${d.message || '✅ हाज़िरी लग गई'} · दूरी ${d.distance ?? 0}m (±${loc.accuracy}m)`); onDone();
+      }
+    } catch { setBad(true); setMsg('❌ Server से connection नहीं हुआ — internet जाँचें।'); }
+    setBusy(false);
   };
 
   const isDone = done || !!att?.in;

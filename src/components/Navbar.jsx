@@ -88,6 +88,7 @@ export default function Navbar({ user, onLogout }) {
   // ── Manage group ──────────────────────────────────────────────────────────
   const manageItems = [
     { label:'Staff Mgmt',      path:'/staff-management',    show: isStaff, icon:'👥' },
+    { label:'हाज़िरी डैशबोर्ड', path:'/attendance-dashboard', show: isAdmin, icon:'📊' },   // 🆕
     { label:'सैलरी व किराया',  path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
     { label:'Invoice Mgmt',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
