@@ -148,6 +148,13 @@ export async function scheduleRemindersNow({ force = false } = {}) {
     // notification की अनुमति ही नहीं → server को जगाने का कोई फ़ायदा नहीं
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
+    // 🆕 यह फ़ोन server push से जुड़ा है → रिमाइंडर वहीं से आएँगे. पहले app खोलते ही
+    //    यहाँ से भी दोबारा बनते थे: एक ही काम की दो notification, और बेवजह data खर्च.
+    if (!force && 'serviceWorker' in navigator && 'PushManager' in window) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (await reg?.pushManager?.getSubscription()) return;
+    }
+
     if (!force) {
       const last = parseInt(localStorage.getItem(SCHEDULE_KEY) || '0', 10);
       if (last && Date.now() - last < SCHEDULE_THROTTLE_MS) return;
