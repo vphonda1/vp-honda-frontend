@@ -13,7 +13,7 @@
 //     schedule नहीं होती थी.
 // ════════════════════════════════════════════════════════════════════════════
 
-const VERSION      = 'v2.9.0';   // 🆕 v2.9.0: ग़लत (HTML) file को JS बनाकर cache करना बंद
+const VERSION      = 'v3.0.0';   // 🆕 v3.0.0: रिमाइंडर पक्के — हर push दिखे, पता बदले तो ख़ुद जुड़े
 const STATIC_CACHE = `vp-honda-static-${VERSION}`;
 const API_CACHE    = `vp-honda-api-${VERSION}`;
 const PRECACHE     = ['/index.html', '/manifest.json',
@@ -250,13 +250,32 @@ self.addEventListener('push', e => {
       try { d = { title: 'VP Honda', body: e.data.text() }; } catch {}
     }
     if (!d || !d.title) d = { title: '🔔 VP Honda', body: 'नया reminder — खोलने के लिए tap करें', url: '/reminders' };
-    try { await showNotif(d.title, d.body || '', d); }
+    // 🆕 server से आई = नई बात. पुरानी वाली tray में पड़ी हो तो भी दिखे (पहले चुपचाप दब जाती थी)
+    try { await showNotif(d.title, d.body || '', { ...d, tag: d.tag || `vp-${Date.now()}`, fresh: true }); }
     catch (err) {
       await self.registration.showNotification('🔔 VP Honda', {
         body: d.body || 'नया reminder', icon: '/icons/icon-192x192.png',
         data: { url: d.url || '/reminders' },
       });
     }
+  })());
+});
+
+// ── 🆕 browser ने इस फ़ोन का push-पता बदल दिया — ख़ुद दोबारा जोड़ो ──────────────
+// पहले ऐसा होने पर रिमाइंडर चुपचाप बंद हो जाते थे, जब तक app दोबारा न खुले.
+const PUSH_KEY = 'BKwecIw_aOdebFYVONRm-ZF3au68bNWU1uHPSXkwr1LvV7dIS-b-v614SMT6UgjHbcqigskmSAhFBWHxV9a__TM';
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    try {
+      const b = atob((PUSH_KEY + '='.repeat((4 - PUSH_KEY.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+      const sub = e.newSubscription || await self.registration.pushManager.subscribe({
+        userVisibleOnly: true, applicationServerKey: Uint8Array.from([...b].map(c => c.charCodeAt(0))),
+      });
+      await fetch('https://vp-honda-backend.onrender.com/api/push/save-push-subscription', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...sub.toJSON(), oldEndpoint: e.oldSubscription?.endpoint || '' }),
+      });
+    } catch (err) { console.log('[SW] push फिर नहीं जुड़ा:', err.message); }
   })());
 });
 
@@ -278,7 +297,7 @@ async function showNotif(title, body, data = {}) {
   // दिक्क़त पूरी तरह ख़त्म होती है.
   try {
     const tagToCheck = data.tag || null;
-    if (tagToCheck) {
+    if (tagToCheck && !data.fresh) {
       const existing = await self.registration.getNotifications({ tag: tagToCheck });
       if (existing && existing.length) return;
     }
@@ -295,7 +314,7 @@ async function showNotif(title, body, data = {}) {
     // ⚠️ FIX v2.3.0: पहले renotify:true था. उसी tag की notification दोबारा भेजने
     // पर Android पुरानी को हटाकर नई दिखाता था और फिर से आवाज़/vibration करता था.
     // App खोलने पर schedule दोबारा चलता था, इसलिए notifications गायब-आते दिखते थे.
-    renotify:           false,
+    renotify:           !!data.fresh,          // उसी काम की नई याद (3 दिन → कल) पर फिर आवाज़
     requireInteraction: data.requireInteraction || false,
     silent:             false,
     data:               { url: data.url || '/reminders', type: data.type, ...data },
