@@ -110,26 +110,11 @@ const StaffFormFields = ({ data, setData, showBank = true }) => (
         <div><label className="text-slate-400 text-xs mb-1 block">Relation</label>
           <Input value={data.emergencyRelation || ''} onChange={e => setData({ ...data, emergencyRelation: e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="Father/Wife/Brother..." /></div>
 
-        {/* ✅ Salary Structure */}
-        <div className="col-span-2 mt-2 mb-1"><p className="text-green-400 text-xs font-bold">💰 Salary Structure (Monthly ₹{(data.monthlySalary||0).toLocaleString('en-IN')} breakdown)</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">HRA % (Basic का)</label>
-          <Input type="number" value={data.hraPercent ?? 20} onChange={e => setData({ ...data, hraPercent: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="20"/>
-          <p className="text-slate-500 text-xs mt-0.5">= ₹{Math.round((data.monthlySalary||0)*(data.hraPercent??20)/100).toLocaleString('en-IN')}/mo</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">DA % (Basic का)</label>
-          <Input type="number" value={data.daPercent ?? 10} onChange={e => setData({ ...data, daPercent: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="10"/>
-          <p className="text-slate-500 text-xs mt-0.5">= ₹{Math.round((data.monthlySalary||0)*(data.daPercent??10)/100).toLocaleString('en-IN')}/mo</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">PF % (employer)</label>
-          <Input type="number" value={data.pfPercent ?? 12} onChange={e => setData({ ...data, pfPercent: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="12"/>
-          <p className="text-slate-500 text-xs mt-0.5">= ₹{Math.round((data.monthlySalary||0)*(data.pfPercent??12)/100).toLocaleString('en-IN')}/mo</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">ESI % (applicable)</label>
-          <Input type="number" value={data.esiPercent ?? 0.75} step="0.25" onChange={e => setData({ ...data, esiPercent: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="0.75"/>
-          <p className="text-slate-500 text-xs mt-0.5">= ₹{Math.round((data.monthlySalary||0)*(data.esiPercent??0.75)/100).toLocaleString('en-IN')}/mo</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">TDS % (if applicable)</label>
-          <Input type="number" value={data.tdsPercent ?? 0} step="0.5" onChange={e => setData({ ...data, tdsPercent: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="0"/>
-          <p className="text-slate-500 text-xs mt-0.5">= ₹{Math.round((data.monthlySalary||0)*(data.tdsPercent??0)/100).toLocaleString('en-IN')}/mo</p></div>
-        <div><label className="text-slate-400 text-xs mb-1 block">Other Allowance ₹/mo</label>
-          <Input type="number" value={data.otherAllowance ?? 0} onChange={e => setData({ ...data, otherAllowance: +e.target.value })} className="bg-slate-700 text-white border-slate-600" placeholder="0"/>
-          <p className="text-slate-500 text-xs mt-0.5">Fuel/Travel/Mobile allowance</p></div>
+        {/* 🆕 वेतन ढाँचा (Basic / DA / HRA / PF / ESI / PT) अब 💵 सैलरी खाते में — server पर, पर्ची और Form 16 उसी से */}
+        <div className="col-span-2 mt-2 mb-1 bg-green-900/20 border border-green-700 rounded-lg p-2">
+          <p className="text-green-400 text-xs font-bold">💰 Basic / DA / HRA / PF</p>
+          <p className="text-slate-400 text-xs">ये अब "💵 सैलरी व किराया" → कर्मचारी का खाता → ⚙️ ढाँचा में भरे जाते हैं। वहीं से पर्ची और Form 16 बनते हैं।</p>
+        </div>
 
         <div><label className="text-slate-400 text-xs mb-1 block">🔐 Login PIN (4 अंक)</label>
           <Input type="text" value={data.pin || '1234'} onChange={e => setData({ ...data, pin: e.target.value.replace(/\D/g,'').slice(0,6) })} className="bg-slate-700 text-white border-slate-600" placeholder="1234" maxLength="6" />
@@ -1564,7 +1549,8 @@ export default function StaffManagementPage() {
                 <Button onClick={() => setShowNotesForm(true)} className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm px-3 py-2"><Lightbulb size={16} className="mr-1" />नोट</Button>
               </>
             )}
-            <Button onClick={() => setShowPaySlipModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />Pay Slip</Button>
+            {/* 🆕 मालिक: पर्ची / Form 16 सैलरी खाते से (ढाँचा + हाज़िरी + भुगतान सही गिनता है) */}
+            <Button onClick={() => (isAdmin ? navigateTo('/salary-management') : setShowPaySlipModal(true))} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />{isAdmin ? 'सैलरी · पर्ची' : 'Pay Slip'}</Button>
           </div>
         </div>
 
@@ -1808,23 +1794,13 @@ export default function StaffManagementPage() {
                         </div>
                       )}
 
-                      {/* ✅ Salary Structure */}
-                      {staff.monthlySalary > 0 && (
-                        <div className="bg-green-900/20 border border-green-700 rounded-lg p-3 mb-3 text-xs">
-                          <p className="text-green-400 font-bold mb-2">💰 Salary Structure — ₹{(staff.monthlySalary||0).toLocaleString('en-IN')}/mo</p>
-                          <div className="grid grid-cols-3 gap-1">
-                            <div className="bg-slate-700 rounded p-1.5"><div className="text-slate-400">HRA</div><div className="text-white font-bold">₹{Math.round((staff.monthlySalary||0)*(staff.hraPercent||20)/100).toLocaleString('en-IN')}</div><div className="text-slate-500">{staff.hraPercent||20}%</div></div>
-                            <div className="bg-slate-700 rounded p-1.5"><div className="text-slate-400">DA</div><div className="text-white font-bold">₹{Math.round((staff.monthlySalary||0)*(staff.daPercent||10)/100).toLocaleString('en-IN')}</div><div className="text-slate-500">{staff.daPercent||10}%</div></div>
-                            <div className="bg-slate-700 rounded p-1.5"><div className="text-slate-400">Allowance</div><div className="text-white font-bold">₹{(staff.otherAllowance||0).toLocaleString('en-IN')}</div><div className="text-slate-500">fixed</div></div>
-                            <div className="bg-red-900/30 rounded p-1.5"><div className="text-slate-400">PF</div><div className="text-red-300 font-bold">-₹{Math.round((staff.monthlySalary||0)*(staff.pfPercent||12)/100).toLocaleString('en-IN')}</div><div className="text-slate-500">{staff.pfPercent||12}%</div></div>
-                            <div className="bg-red-900/30 rounded p-1.5"><div className="text-slate-400">ESI</div><div className="text-red-300 font-bold">-₹{Math.round((staff.monthlySalary||0)*(staff.esiPercent||0.75)/100).toLocaleString('en-IN')}</div><div className="text-slate-500">{staff.esiPercent||0.75}%</div></div>
-                            <div className="bg-red-900/30 rounded p-1.5"><div className="text-slate-400">TDS</div><div className="text-red-300 font-bold">-₹{Math.round((staff.monthlySalary||0)*(staff.tdsPercent||0)/100).toLocaleString('en-IN')}</div><div className="text-slate-500">{staff.tdsPercent||0}%</div></div>
-                          </div>
-                          <div className="mt-2 flex justify-between font-bold text-sm">
-                            <span className="text-slate-400">Net Take-Home:</span>
-                            <span className="text-green-400">₹{Math.max(0, (staff.monthlySalary||0) + (staff.otherAllowance||0) - Math.round((staff.monthlySalary||0)*((staff.pfPercent||12)+(staff.esiPercent||0.75)+(staff.tdsPercent||0))/100)).toLocaleString('en-IN')}</span>
-                          </div>
-                        </div>
+                      {/* 🆕 वेतन, ढाँचा, पर्ची, Form 16 — एक ही जगह: सैलरी खाता */}
+                      {isAdmin && (
+                        <button onClick={() => navigateTo(`/salary-management?staff=${encodeURIComponent(staff.name)}`)}
+                          className="w-full bg-green-900/30 border border-green-700 rounded-lg p-2.5 mb-3 text-left text-xs">
+                          <span className="text-green-400 font-bold text-sm">💵 वेतन ₹{(staff.monthlySalary||0).toLocaleString('en-IN')}/mo</span>
+                          <span className="text-slate-300"> · ढाँचा, पर्ची, Form 16 — सैलरी खाते में →</span>
+                        </button>
                       )}
 
                       {staffNotes.length > 0 && (

@@ -7,13 +7,14 @@
 //   • भुगतान (/api/salaries) — इस पेज से हो या Staff पेज से: वेतन, एडवांस, इंसेंटिव,
 //     बोनस, insurance, जुर्माना, TDS — सब एक ही जगह
 //   • 🧾 सैलरी पर्ची (हर महीने) और 📄 Form 16 / Form 130 (वित्त-वर्ष) — इसी हिसाब से
-// हिसाब का नियम: utils/salaryLedger.js  ·  पुराना पेज: /salary-management/old
+// हिसाब का नियम: utils/salaryLedger.js  ·  यही अकेला सैलरी पेज है (पुराना /salary-management/old अब यहीं आता है)
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import {
   ledger, khataText, historyOf, yearSummary, istToday, fmtD, fmtFull, fmtMonth, rs, nextMonth, STD_DEDUCTION,
+  PF_RATE, ESI_EMP, ESI_ER, ESI_LIMIT, pfCeiling, ptMP,
 } from '../utils/salaryLedger';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b', purple: '#7c3aed' };
@@ -61,7 +62,6 @@ async function jfetch(path, opts) {
 const lc = s => String(s || '').trim().toLowerCase();
 
 export default function SalaryKhataPage() {
-  const navigate = useNavigate();
   const [sp] = useSearchParams();
   const [ents, setEnts] = useState(null);
   const [pays, setPays] = useState([]);
@@ -161,9 +161,12 @@ export default function SalaryKhataPage() {
             {list.length === 0 && <div style={{ ...card, color: C.sub }}>यहाँ कोई नहीं।</div>}
             {list.map(L => <PersonCard key={L.e._id} L={L} onOpen={() => setOpen(L.e._id)} onAct={kind => setModal({ kind, e: L.e, L })} />)}
 
-            <div style={{ fontSize: 11.5, color: C.sub, marginTop: 10, lineHeight: 1.6 }}>
-              ℹ️ महीना = 1 से 30/31 तारीख़। "अभी देना है" में सिर्फ़ पूरे हुए महीने; चालू महीना अलग दिखता है। रविवार की छुट्टी पैसे वाली; बाक़ी छुट्टी = वेतन ÷ काम के दिन × दिन।
-              Staff पेज पर दिया भुगतान/इंसेंटिव भी यहीं जुड़ता है। <button onClick={() => navigate('/salary-management/old')} style={{ background: 'none', border: 'none', color: C.blue, cursor: 'pointer', fontSize: 11.5, padding: 0 }}>पुराना पेज →</button>
+            <div style={{ ...card, marginTop: 10, fontSize: 12.5, lineHeight: 1.7, color: C.ink }}>
+              <b>📘 कैसे चलाएँ — सिर्फ़ 3 काम</b>
+              <div>1️⃣ <b>एक बार:</b> कर्मचारी का "📒 खाता खोलें" → <b>⚙️ ढाँचा</b> में Basic / DA / HRA / PF भरें।</div>
+              <div>2️⃣ <b>पैसे देते समय:</b> "💵 भुगतान" — वेतन, एडवांस, इंसेंटिव सब यहीं।</div>
+              <div>3️⃣ <b>पर्ची / Form 16:</b> खाता → <b>🧾 पर्ची</b> (महीना चुनें) या <b>📄 Form 16</b> (साल चुनें) → PDF।</div>
+              <div style={{ color: C.sub, fontSize: 11.5, marginTop: 4 }}>हाज़िरी अपने-आप जुड़ती है (रविवार पैसे वाली छुट्टी) · Staff पेज पर दिया भुगतान भी यहीं दिखता है।</div>
             </div>
           </>
         )}
@@ -202,59 +205,77 @@ function PersonCard({ L, onOpen, onAct }) {
   const ended = e.hidden || e.endDate;
   const net = t.net;                                     // जमा (security) गिनकर — बिना जमा के यही due है
   const dueColor = net > 0 ? C.red : net < 0 ? C.amber : C.green;
+  const isStaff = e.type !== 'rent';
   return (
     <div style={{ ...card, borderLeft: `5px solid ${dueColor}` }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontWeight: 900, fontSize: 16 }}>{e.type === 'rent' ? '🏠' : '👤'} {e.name}{e.hidden ? ' · 🗑️ हटाया' : e.endDate ? ' · 🚪 छोड़ा' : ''}</div>
+      <button onClick={onOpen} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, width: '100%', background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: C.ink }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 900, fontSize: 16 }}>{isStaff ? '👤' : '🏠'} {e.name}{e.hidden ? ' · 🗑️ हटाया' : e.endDate ? ' · 🚪 छोड़ा' : ''}</div>
           <div style={{ fontSize: 12.5, color: C.sub }}>
-            {rs(L.rateNow)}/महीना{L.hist.length > 1 ? ` (${fmtMonth(L.hist[L.hist.length - 1].from.slice(0, 7))} से)` : ''} · {fmtFull(e.startDate)} से{e.endDate ? ` ${fmtFull(e.endDate)} तक` : ''}
-            {e.virtual && <span style={{ color: C.blue }}> · स्टाफ़ सूची से</span>}
+            {rs(L.rateNow)}/महीना{isStaff && e.structure ? ' · ढाँचा ✓' : ''}{isStaff && t.pf ? ' · PF' : ''}
           </div>
+          <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>बना {rs(t.earnedDone)} · दिया {rs(t.paid)}{t.depositHeld ? ` · जमा ${rs(t.depositHeld)}` : ''}</div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 11.5, color: C.sub, fontWeight: 800 }}>{net > 0 ? '👉 अभी देना है' : net < 0 ? (t.depositHeld > 0 ? '🤝 वापस लेना है' : '🤝 ज़्यादा दे दिया') : '✅ हिसाब बराबर'}</div>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <div style={{ fontSize: 11.5, color: C.sub, fontWeight: 800 }}>{net > 0 ? 'देना है' : net < 0 ? (t.depositHeld > 0 ? 'वापस लेना है' : 'ज़्यादा दिया') : 'बराबर ✅'}</div>
           <div style={{ fontSize: 22, fontWeight: 900, color: dueColor }}>{rs(Math.abs(net))}</div>
-          {t.depositHeld !== 0 && <div style={{ fontSize: 11, color: C.sub }}>जमा {rs(t.depositHeld)} गिनकर</div>}
         </div>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, fontSize: 12.5 }}>
-        <span style={chip}>✅ बना ({t.months} महीने): <b>{rs(t.earnedDone)}</b></span>
-        <span style={chip}>💵 दिया: <b>{rs(t.paid)}</b></span>
-        {t.advance > 0 && <span style={chip}>🤝 एडवांस: <b>{rs(t.advance)}</b></span>}
-        {t.incentive > 0 && <span style={chip}>{e.type === 'rent' ? '➕ बिल/बक़ाया' : '⭐ इंसेंटिव/बोनस'}: <b>{rs(t.incentive)}</b></span>}
-        {t.cuts > 0 && <span style={chip}>{e.type === 'rent' ? '➖ छूट' : '✂️ कटौती'}: <b>{rs(t.cuts)}</b></span>}
-        {t.depositGiven > 0 && <span style={chip}>🔐 जमा अभी: <b>{rs(t.depositHeld)}</b></span>}
-        {t.depositGiven > 0 && <span style={chip}>{t.due >= 0 ? '🏠 किराया बाक़ी' : '🏠 किराया ज़्यादा दिया'}: <b>{rs(Math.abs(t.due))}</b></span>}
-      </div>
-      {run && !run.notStarted && !ended && (
-        <div style={{ background: C.soft, borderRadius: 10, padding: '7px 9px', marginTop: 8, fontSize: 12.5, lineHeight: 1.6 }}>
-          ⏳ <b>{fmtMonth(run.mk)}</b> (चालू): <AttLine m={run} isStaff={e.type !== 'rent'} />
-          {run.payAdvance ? <> · एडवांस <b>{rs(run.payAdvance)}</b></> : ''}{run.paySalary ? <> · वेतन दिया <b>{rs(run.paySalary)}</b></> : ''}
-          <div>अभी तक के हिसाब से इस महीने <b>{rs(run.earned)}</b> बनेगा · महीने के अंत पर कुल देना: <b>{rs(t.dueWithRun)}</b></div>
-        </div>
+      </button>
+      {run && !run.notStarted && !ended && isStaff && (
+        <div style={{ fontSize: 12, color: C.sub, marginTop: 6 }}>⏳ {fmtMonth(run.mk)}: <AttLine m={run} isStaff /> · अभी तक {rs(run.earned)}</div>
       )}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
-        <button onClick={() => onAct('pay')} style={{ ...btn(C.green), flex: 1 }}>{e.type === 'rent' ? '💵 किराया / जमा' : '💵 पैसे / इंसेंटिव'}</button>
-        <button onClick={onOpen} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>📒 खाता · पर्ची</button>
-        {!ended && <button onClick={() => onAct('revise')} style={{ ...btn('#fff', C.blue, C.line), flex: 1 }}>📈 वेतन बदलें</button>}
+      <div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
+        <button onClick={() => onAct('pay')} style={{ ...btn(C.green), flex: 1 }}>{isStaff ? '💵 भुगतान' : '💵 किराया / जमा'}</button>
+        <button onClick={onOpen} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>📒 खाता खोलें</button>
       </div>
     </div>
   );
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 📒 पूरा खाता — महीने-दर-महीने, हाज़िरी, पर्ची, Form 16
+// 📒 खाता — ऊपर 4 बटन: 📊 हिसाब · 🧾 पर्ची · 📄 Form 16 · ⚙️ वेतन ढाँचा
 // ════════════════════════════════════════════════════════════════════════════
 function Khata({ L, st, today, onClose, onAct, reload }) {
-  const { e, totals: t, hist } = L;
+  const { e, totals: t } = L;
+  const isStaff = e.type !== 'rent';
+  const [tab, setTab] = useState(isStaff && !e.structure && !e.endDate ? 'setup' : 'hisab');
   const [msg, setMsg] = useState('');
+  const tabs = isStaff ? [['hisab', '📊 हिसाब'], ['slip', '🧾 पर्ची'], ['f16', '📄 Form 16'], ['setup', '⚙️ ढाँचा']] : [['hisab', '📊 हिसाब'], ['setup', '⚙️ किराया']];
+  return (
+    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.55)', overflowY: 'auto', padding: '14px 8px 90px' }} onClick={ev => ev.target === ev.currentTarget && onClose()}>
+      <div style={{ maxWidth: 860, margin: '0 auto', background: C.bg, borderRadius: 16, padding: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 900, fontSize: 17 }}>📒 {e.name}</div>
+            <div style={{ fontSize: 12, color: C.sub }}>{rs(L.rateNow)}/महीना{st?.position ? ` · ${st.position}` : ''}{e.endDate ? ` · ${fmtFull(e.endDate)} को छोड़ा` : ''}</div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 11, color: C.sub, fontWeight: 800 }}>{t.net > 0 ? 'देना है' : t.net < 0 ? 'लेना है' : 'बराबर'}</div>
+            <div style={{ fontSize: 19, fontWeight: 900, color: t.net > 0 ? C.red : t.net < 0 ? C.amber : C.green }}>{rs(Math.abs(t.net))}</div>
+          </div>
+          <button onClick={onClose} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 11px' }} aria-label="बंद करें">✕</button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 5, marginBottom: 10 }}>
+          {tabs.map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} style={{ ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink, tab === k ? C.red : C.line), padding: '9px 4px', fontSize: 12.5 }}>{l}</button>
+          ))}
+        </div>
+        {msg && <div style={{ ...card, color: '#b91c1c', fontWeight: 700 }}>{msg}</div>}
+        {tab === 'hisab' && <HisabTab L={L} st={st} today={today} onAct={onAct} reload={reload} setMsg={setMsg} />}
+        {tab === 'slip' && <SlipTab L={L} st={st} today={today} />}
+        {tab === 'f16' && <Form16Tab L={L} st={st} today={today} />}
+        {tab === 'setup' && <SetupTab L={L} today={today} onAct={onAct} reload={reload} setMsg={setMsg} />}
+      </div>
+    </div>
+  );
+}
+
+function HisabTab({ L, st, today, onAct, reload, setMsg }) {
+  const { e, totals: t } = L;
   const [openMk, setOpenMk] = useState(today.slice(0, 7));
+  const [more, setMore] = useState(false);
   const ended = e.hidden || e.endDate;
   const isStaff = e.type !== 'rent';
-  const fyNow = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
-  const fyFirst = Number(e.startDate.slice(5, 7)) >= 4 ? Number(e.startDate.slice(0, 4)) : Number(e.startDate.slice(0, 4)) - 1;
-  const [fy, setFy] = useState(fyNow);
   const cancelPay = async (p) => {
     if (!window.confirm(`यह entry हटाएँ?\n${labelOf(p.type, e)} ${rs(p.amount)} · ${fmtFull(p.day)}`)) return;
     try { await jfetch(`/api/salaries/${p._id}`, { method: 'DELETE' }); reload(); } catch (x) { setMsg('⚠️ ' + x.message); }
@@ -264,12 +285,6 @@ function Khata({ L, st, today, onClose, onAct, reload }) {
     if (navigator.share) navigator.share({ text: txt }).catch(() => {});
     else window.open(`https://wa.me/${e.phone ? '91' + String(e.phone).replace(/\D/g, '').slice(-10) : ''}?text=${encodeURIComponent(txt)}`, '_blank');
   };
-  const removeRev = async (from) => {
-    if (!window.confirm(`${fmtMonth(from.slice(0, 7))} वाला वेतन बदलाव हटाएँ?`)) return;
-    try { await jfetch(`/api/salary-entities/${e._id}/revise/remove`, { method: 'POST', body: JSON.stringify({ from }) }); reload(); } catch (x) { setMsg('⚠️ ' + x.message); }
-  };
-  const rows = [...L.months].reverse();
-  // 🔄 जमा में से बाक़ी किराया काटो (जितना हो सके)
   const settleDeposit = async () => {
     const amt = Math.round(Math.min(t.depositHeld, t.due));
     if (!window.confirm(`जमा ${rs(t.depositHeld)} में से बाक़ी किराया ${rs(amt)} काटें?\nइसके बाद जमा ${rs(t.depositHeld - amt)} बचेगी।`)) return;
@@ -280,91 +295,231 @@ function Khata({ L, st, today, onClose, onAct, reload }) {
       reload();
     } catch (x) { setMsg('⚠️ ' + x.message); }
   };
+  const tiles = isStaff
+    ? [['✅ कुल बना', rs(t.earnedDone), C.ink], ['💵 दिया', rs(t.paid), C.green], ...(t.advance ? [['🤝 इसमें एडवांस', rs(t.advance), C.amber]] : []),
+       ...(t.pf || t.esi || t.pt ? [['🏛️ PF/ESI/PT कटा', rs(t.pf + t.esi + t.pt), C.purple]] : [])]
+    : [['✅ कुल किराया', rs(t.earnedDone), C.ink], ['🏠 दिया', rs(t.paid), C.green], ...(t.depositGiven ? [['🔐 जमा अभी', rs(t.depositHeld), C.purple], [t.due >= 0 ? '🏠 किराया बाक़ी' : '🏠 किराया ज़्यादा', rs(Math.abs(t.due)), t.due > 0 ? C.red : C.amber]] : [])];
+  const rows = [...L.months].reverse();
   return (
-    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.55)', overflowY: 'auto', padding: '14px 8px 90px' }} onClick={ev => ev.target === ev.currentTarget && onClose()}>
-      <div style={{ maxWidth: 860, margin: '0 auto', background: C.bg, borderRadius: 16, padding: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div>
-            <div style={{ fontWeight: 900, fontSize: 17 }}>📒 {e.name} का खाता</div>
-            {st && <div style={{ fontSize: 12, color: C.sub }}>{st.position || ''}{st.phone ? ` · 📞 ${st.phone}` : ''}</div>}
-          </div>
-          <button onClick={onClose} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 11px' }} aria-label="बंद करें">✕</button>
-        </div>
-
-        <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: 8 }}>
-          {(isStaff ? [['✅ पूरे महीनों का बना', rs(t.earnedDone), C.ink], ['💵 वेतन दिया', rs(t.salaryPaid), C.green], ['🤝 एडवांस दिया', rs(t.advance), C.amber],
-            ['⭐ इंसेंटिव/बोनस', rs(t.incentive), C.blue], ['✂️ कटौती', rs(t.cuts), C.sub], ...(t.tds ? [['🏛️ TDS', rs(t.tds), C.purple]] : []),
-            [t.due >= 0 ? '👉 अभी देना है' : '🤝 ज़्यादा दे दिया', rs(Math.abs(t.due)), t.due > 0 ? C.red : t.due < 0 ? C.amber : C.green]]
-          : [['✅ पूरे महीनों का किराया', rs(t.earnedDone), C.ink], ['🏠 किराया दिया', rs(t.salaryPaid + t.advance), C.green],
-            ...(t.incentive ? [['➕ बिल/बक़ाया', rs(t.incentive), C.blue]] : []), ...(t.cuts ? [['➖ छूट', rs(t.cuts), C.sub]] : []),
-            ...(t.depositGiven ? [['🔐 जमा दी', rs(t.depositGiven), C.purple], ['🔄 जमा से कटा', rs(t.depositAdjusted), C.sub], ...(t.depositBack ? [['↩️ जमा वापस मिली', rs(t.depositBack), C.sub]] : []), ['🔐 जमा अभी बाक़ी', rs(t.depositHeld), C.purple]] : []),
-            [t.due >= 0 ? '🏠 किराया बाक़ी' : '🏠 किराया ज़्यादा दिया', rs(Math.abs(t.due)), t.due > 0 ? C.red : C.amber],
-            [t.net > 0 ? '👉 अंतिम: देना है' : t.net < 0 ? '👉 अंतिम: वापस लेना है' : '✅ अंतिम: बराबर', rs(Math.abs(t.net)), t.net > 0 ? C.red : t.net < 0 ? C.amber : C.green]]).map(([l, v, c]) => (
-            <div key={l}><div style={{ fontSize: 11.5, color: C.sub, fontWeight: 700 }}>{l}</div><div style={{ fontSize: 18, fontWeight: 900, color: c }}>{v}</div></div>
-          ))}
-        </div>
-
+    <>
+      <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+        {tiles.map(([l, v, c]) => <div key={l}><div style={{ fontSize: 11.5, color: C.sub, fontWeight: 700 }}>{l}</div><div style={{ fontSize: 18, fontWeight: 900, color: c }}>{v}</div></div>)}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        <button onClick={() => onAct('pay')} style={{ ...btn(C.green), flex: 1 }}>{isStaff ? '💵 भुगतान / इंसेंटिव' : '💵 किराया / जमा'}</button>
+        <button onClick={share} style={{ ...btn('#25D366'), flex: 1 }}>📤 हिसाब भेजें</button>
+        {t.depositHeld > 0 && t.due > 0 && <button onClick={settleDeposit} style={btn(C.purple)}>🔄 जमा से बराबर करें</button>}
+        <button onClick={() => setMore(!more)} style={btn('#fff', C.ink, C.line)} aria-expanded={more}>⋯ और</button>
+      </div>
+      {more && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          <button onClick={() => onAct('pay')} style={btn(C.green)}>{isStaff ? '💵 पैसे / इंसेंटिव' : '💵 किराया / जमा'}</button>
-          {!ended && <button onClick={() => onAct('revise')} style={btn(C.blue)}>📈 वेतन बदलें</button>}
-          <button onClick={share} style={btn('#25D366')}>📤 हिसाब भेजें</button>
-          {t.depositHeld > 0 && t.due > 0 && <button onClick={settleDeposit} style={btn(C.purple)}>🔄 जमा से किराया बराबर करें</button>}
-          {!e.virtual && <button onClick={() => onAct('edit')} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>}
+          {!e.virtual && <button onClick={() => onAct('edit')} style={btn('#fff', C.ink, C.line)}>✏️ नाम/तारीख़ सुधारें</button>}
           {!ended && <button onClick={() => onAct('left')} style={btn('#fff', C.amber, C.line)}>🚪 {isStaff ? 'काम छोड़ा' : 'किराया बंद'}</button>}
           {ended && !e.virtual && <button onClick={() => onAct('rejoin')} style={btn('#fff', C.green, C.line)}>↩️ वापस चालू</button>}
           {!e.hidden && <button onClick={() => onAct('hide')} style={btn('#fff', C.red, C.line)}>🗑️ हटाएँ</button>}
         </div>
-        {msg && <div style={{ ...card, color: '#b91c1c', fontWeight: 700 }}>{msg}</div>}
-
-        {/* 📄 Form 16 / Form 130 */}
-        {isStaff && (
-          <div style={{ ...card, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <b style={{ fontSize: 14 }}>📄 वार्षिक वेतन विवरण</b>
-            <select value={fy} onChange={ev => setFy(Number(ev.target.value))} style={{ ...fld, width: 'auto', padding: '6px 8px', fontSize: 13 }} aria-label="वित्त-वर्ष">
-              {Array.from({ length: Math.max(1, fyNow - fyFirst + 1) }, (_, i) => fyNow - i).map(y => <option key={y} value={y}>वित्त-वर्ष {y}-{String(y + 1).slice(2)} ({y >= 2026 ? 'Form 130' : 'Form 16'})</option>)}
-            </select>
-            <button onClick={() => printForm16(L, st, fy)} style={btn(C.purple)}>🖨️ {fy >= 2026 ? 'Form 130' : 'Form 16'} बनाएँ</button>
+      )}
+      <div style={{ fontWeight: 900, fontSize: 14, margin: '4px 2px 6px' }}>🗓️ महीने-दर-महीने (दबाकर पूरा देखें)</div>
+      {rows.map(m => {
+        const isOpen = openMk === m.mk;
+        return (
+          <div key={m.mk} style={{ ...card, padding: 0, overflow: 'hidden', borderColor: m.running ? '#fcd34d' : C.line }}>
+            <button onClick={() => setOpenMk(isOpen ? '' : m.mk)} style={{ width: '100%', textAlign: 'left', background: m.running ? '#fffbeb' : '#fff', border: 'none', padding: '10px 12px', cursor: 'pointer', color: C.ink }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
+                <b style={{ fontSize: 14 }}>{fmtMonth(m.mk)}{m.running ? ' ⏳' : ''}{m.partial ? ` (${fmtD(m.start)}–${fmtD(m.end)})` : ''}</b>
+                <span style={{ fontWeight: 900, color: m.closing > 0 ? C.red : m.closing < 0 ? C.amber : C.green, fontSize: 14 }}>बाक़ी {m.closing >= 0 ? rs(m.closing) : `${rs(-m.closing)} ज़्यादा`}</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: C.sub, marginTop: 2 }}>
+                बना <b style={{ color: C.ink }}>{m.notStarted ? '—' : rs(m.earned)}</b> · दिया <b style={{ color: C.ink }}>{rs(m.paid)}</b>
+                {isStaff && !m.notStarted ? <> · आए {m.present}/{m.elapsed}{m.absent ? `, छुट्टी ${m.absent}` : ''}{m.lateCount ? `, देरी ${m.lateCount}` : ''}</> : ''}
+              </div>
+            </button>
+            {isOpen && <MonthDetail m={m} L={L} isStaff={isStaff} onAct={onAct} cancelPay={cancelPay} st={st} />}
           </div>
-        )}
+        );
+      })}
+      <div style={{ fontSize: 11.5, color: C.sub }}>"बाक़ी" = उस महीने के अंत तक कुल बना − कुल दिया। वेतन अक्सर अगले महीने दिया जाता है, इसलिए आम तौर पर एक महीने का वेतन बाक़ी दिखता है।</div>
+    </>
+  );
+}
 
-        {/* 📈 वेतन का इतिहास */}
-        <div style={card}>
-          <div style={{ fontWeight: 900, fontSize: 14, marginBottom: 4 }}>📈 {isStaff ? 'वेतन' : 'किराये'} का इतिहास</div>
-          {hist.map((h, i) => (
-            <div key={h.from} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, padding: '5px 0', borderTop: i ? `1px dashed ${C.line}` : 'none', fontSize: 13.5 }}>
-              <span>{i === 0 ? fmtFull(h.from) : fmtMonth(h.from.slice(0, 7))} से <b>{rs(h.amount)}</b>/महीना{h.note ? <span style={{ color: C.sub }}> — {h.note}</span> : ''}
-                {i > 0 && <span style={{ color: h.amount >= hist[i - 1].amount ? C.green : C.red }}> ({h.amount >= hist[i - 1].amount ? '+' : ''}{rs(h.amount - hist[i - 1].amount)})</span>}</span>
-              {i > 0 && <button onClick={() => removeRev(h.from)} style={{ background: 'none', border: 'none', color: C.red, cursor: 'pointer', fontSize: 12 }}>हटाएँ</button>}
-            </div>
-          ))}
-          <div style={{ fontSize: 11.5, color: C.sub, marginTop: 4 }}>बदला हुआ वेतन सिर्फ़ उसी महीने से आगे गिना जाता है — पुराने महीने नहीं बदलते।</div>
+// 🧾 पर्ची — महीना चुनो, झलक देखो, PDF बनाओ
+function SlipTab({ L, st, today }) {
+  const done = L.months.filter(m => !m.notStarted);
+  const lastDone = [...done].reverse().find(m => !m.running) || done[done.length - 1];
+  const [mk, setMk] = useState(lastDone?.mk || today.slice(0, 7));
+  const m = done.find(x => x.mk === mk);
+  if (!done.length) return <div style={{ ...card, color: C.sub }}>अभी कोई महीना नहीं।</div>;
+  const row = (l, v, c) => <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{l}</span><b style={{ color: c || C.ink }}>{v}</b></div>;
+  return (
+    <div style={card}>
+      <label style={{ fontSize: 13, fontWeight: 800 }}>किस महीने की पर्ची
+        <select value={mk} onChange={ev => setMk(ev.target.value)} style={{ ...fld, marginTop: 4, fontWeight: 800 }}>
+          {[...done].reverse().map(x => <option key={x.mk} value={x.mk}>{fmtMonth(x.mk)}{x.running ? ' (चालू — अभी तक)' : ''}</option>)}
+        </select>
+      </label>
+      {m && (
+        <div style={{ marginTop: 10 }}>
+          {!L.e.structure && <div style={{ fontSize: 12.5, color: C.amber, fontWeight: 700, marginBottom: 6 }}>💡 पर्ची में Basic / HRA / DA / PF अलग दिखाने के लिए पहले "⚙️ ढाँचा" भरें। अभी पूरा वेतन "Basic" में दिखेगा।</div>}
+          {row('कुल कमाई (Gross)', rs(m.gross))}
+          {m.absentCut + m.lateCut > 0 && row(`छुट्टी ${m.absent} / देरी ${m.lateCount} कटौती`, `− ${rs(m.absentCut + m.lateCut)}`, C.red)}
+          {m.pf > 0 && row('PF (12%)', `− ${rs(m.pf)}`, C.red)}
+          {m.esi > 0 && row('ESI (0.75%)', `− ${rs(m.esi)}`, C.red)}
+          {m.pt > 0 && row('व्यवसाय कर (PT)', `− ${rs(m.pt)}`, C.red)}
+          {m.insurance + m.fine > 0 && row('Insurance / जुर्माना', `− ${rs(m.insurance + m.fine)}`, C.red)}
+          <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 4 }}>{row('👉 हाथ में (Net)', rs(m.earned), C.green)}</div>
+          {row('इस महीने दिया', rs(m.paid))}
+          <button onClick={() => printSlip(L, m, st)} style={{ ...btn(C.navy), width: '100%', marginTop: 10, fontSize: 15 }}>🖨️ {fmtMonth(m.mk)} की पर्ची बनाएँ (PDF)</button>
+          <div style={{ fontSize: 11.5, color: C.sub, marginTop: 6 }}>नई खिड़की खुलेगी → "🖨️ प्रिंट / PDF" → "Save as PDF" चुनें। फिर WhatsApp पर भेज सकते हैं।</div>
         </div>
+      )}
+    </div>
+  );
+}
 
-        {/* 🗓️ महीने-दर-महीने */}
-        <div style={{ fontWeight: 900, fontSize: 14, margin: '4px 2px 6px' }}>🗓️ महीने-दर-महीने (दबाकर पूरा देखें)</div>
-        {rows.map(m => {
-          const isOpen = openMk === m.mk;
-          return (
-            <div key={m.mk} style={{ ...card, padding: 0, overflow: 'hidden', borderColor: m.running ? '#fcd34d' : C.line }}>
-              <button onClick={() => setOpenMk(isOpen ? '' : m.mk)} style={{ width: '100%', textAlign: 'left', background: m.running ? '#fffbeb' : '#fff', border: 'none', padding: '10px 12px', cursor: 'pointer', color: C.ink }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
-                  <b style={{ fontSize: 14 }}>{fmtMonth(m.mk)}{m.running ? ' ⏳' : ''}{m.partial ? ` (${fmtD(m.start)}–${fmtD(m.end)})` : ''}</b>
-                  <span style={{ fontWeight: 900, color: m.closing > 0 ? C.red : m.closing < 0 ? C.amber : C.green, fontSize: 14 }}>
-                    बाक़ी {m.closing >= 0 ? rs(m.closing) : `${rs(-m.closing)} ज़्यादा`}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12.5, color: C.sub, marginTop: 2 }}>
-                  बना <b style={{ color: C.ink }}>{m.notStarted ? '—' : rs(m.earned)}</b> · दिया <b style={{ color: C.ink }}>{rs(m.paid)}</b>
-                  {isStaff && !m.notStarted ? <> · आए {m.present}/{m.elapsed}{m.absent ? `, छुट्टी ${m.absent}` : ''}{m.lateCount ? `, देरी ${m.lateCount}` : ''}</> : ''}
-                </div>
-              </button>
-              {isOpen && <MonthDetail m={m} L={L} isStaff={isStaff} onAct={onAct} cancelPay={cancelPay} st={st} />}
-            </div>
-          );
-        })}
-        <div style={{ fontSize: 11.5, color: C.sub }}>"बाक़ी" = उस महीने के अंत तक का कुल बना − कुल दिया। वेतन अक्सर अगले महीने दिया जाता है, इसलिए आम तौर पर एक महीने का वेतन बाक़ी दिखेगा।</div>
+// 📄 Form 16 / Form 130 — वित्त-वर्ष चुनो, झलक, PDF
+function Form16Tab({ L, st, today }) {
+  const e = L.e;
+  const fyNow = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
+  const fyFirst = Number(e.startDate.slice(5, 7)) >= 4 ? Number(e.startDate.slice(0, 4)) : Number(e.startDate.slice(0, 4)) - 1;
+  const [fy, setFy] = useState(fyNow);
+  const Y = yearSummary(L, fy);
+  const row = (l, v, c) => <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{l}</span><b style={{ color: c || C.ink }}>{v}</b></div>;
+  return (
+    <div style={card}>
+      <label style={{ fontSize: 13, fontWeight: 800 }}>वित्त-वर्ष
+        <select value={fy} onChange={ev => setFy(Number(ev.target.value))} style={{ ...fld, marginTop: 4, fontWeight: 800 }}>
+          {Array.from({ length: Math.max(1, fyNow - fyFirst + 1) }, (_, i) => fyNow - i).map(y => <option key={y} value={y}>{y}-{String(y + 1).slice(2)} (अप्रैल {y} – मार्च {y + 1}) · {y >= 2026 ? 'Form 130' : 'Form 16'}</option>)}
+        </select>
+      </label>
+      <div style={{ marginTop: 10 }}>
+        {row('Basic', rs(Y.basic))}{Y.da > 0 && row('DA', rs(Y.da))}{Y.hra > 0 && row('HRA', rs(Y.hra))}{Y.other > 0 && row('अन्य भत्ते', rs(Y.other))}
+        {Y.incentive > 0 && row('इंसेंटिव / बोनस', rs(Y.incentive))}
+        {Y.lop > 0 && row('छुट्टी / देरी कटौती', `− ${rs(Y.lop)}`, C.red)}
+        <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 3 }}>{row('कुल वेतन (Gross)', rs(Y.gross))}</div>
+        {row('मानक कटौती', `− ${rs(Math.min(STD_DEDUCTION, Y.gross))}`)}
+        {row('कर-योग्य आय', rs(Y.taxable))}
+        {row('देय टैक्स (नई व्यवस्था)', rs(Y.tax.total), Y.tax.total ? C.red : C.green)}
+        {Y.pf + Y.pt > 0 && row('PF / PT कटा (जानकारी)', rs(Y.pf + Y.pt))}
+        {row('TDS काटा', rs(Y.tds))}
+      </div>
+      <button onClick={() => printForm16(L, st, fy)} style={{ ...btn(C.purple), width: '100%', marginTop: 10, fontSize: 15 }}>🖨️ {Y.formName} बनाएँ (PDF)</button>
+      <div style={{ fontSize: 11.5, color: C.sub, marginTop: 6, lineHeight: 1.5 }}>
+        {Y.tax.total === 0 ? '✅ इस साल कोई टैक्स नहीं बनता — ₹12 लाख तक की आय पर नई व्यवस्था में टैक्स शून्य। ' : ''}
+        असली {Y.formName} (TRACES वाला Part A) तभी ज़रूरी है जब TDS काटा गया हो। यह वेतन का वार्षिक विवरण (Part B जैसा) है।
       </div>
     </div>
+  );
+}
+
+// ⚙️ वेतन ढाँचा — Basic / DA / HRA / भत्ता + PF / ESI / PT, PAN / UAN; वेतन बदलना और इतिहास
+function SetupTab({ L, today, onAct, reload, setMsg }) {
+  const { e, hist } = L;
+  const isStaff = e.type !== 'rent';
+  const rate = L.rateNow;
+  const s0 = e.structure || {};
+  const scale = (() => { const sum = ['basic', 'da', 'hra', 'other'].reduce((t, k) => t + (Number(s0[k]) || 0), 0); return sum > 0 ? rate / sum : 0; })();
+  const pre = k => (scale ? String(Math.round((Number(s0[k]) || 0) * scale)) : '');
+  const [basic, setBasic] = useState(pre('basic') || String(Math.round(rate * 0.5)));
+  const [da, setDa] = useState(pre('da') || '0');
+  const [hra, setHra] = useState(pre('hra') || String(Math.round(rate * 0.2)));
+  const [pf, setPf] = useState(!!s0.pf);
+  const [esi, setEsi] = useState(!!s0.esi);
+  const [pt, setPt] = useState(s0.pt === 'off' ? 'off' : 'auto');
+  const [pan, setPan] = useState(s0.pan || '');
+  const [uan, setUan] = useState(s0.uan || '');
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState('');
+  const b = Number(basic) || 0, d = Number(da) || 0, h = Number(hra) || 0;
+  const other = rate - b - d - h;
+  const mk = today.slice(0, 7);
+  const pfWage = Math.min(rate * Math.max((b + d) / (rate || 1), 0.5), pfCeiling(mk));
+  const pfAmt = pf ? Math.round(pfWage * PF_RATE) : 0;
+  const esiOk = rate <= ESI_LIMIT;
+  const esiAmt = esi && esiOk ? Math.ceil(rate * ESI_EMP) : 0;
+  const ptAmt = pt === 'auto' ? ptMP(rate * 12, mk) : 0;
+  const removeRev = async (from) => {
+    if (!window.confirm(`${fmtMonth(from.slice(0, 7))} वाला वेतन बदलाव हटाएँ?`)) return;
+    try { await jfetch(`/api/salary-entities/${e._id}/revise/remove`, { method: 'POST', body: JSON.stringify({ from }) }); reload(); } catch (x) { setMsg('⚠️ ' + x.message); }
+  };
+  const save = async () => {
+    if (other < 0) { setMsg('⚠️ Basic + DA + HRA कुल वेतन से ज़्यादा है।'); return; }
+    setBusy(true); setMsg(''); setOk('');
+    try {
+      const x = await ensureEntity(e);
+      await jfetch(`/api/salary-entities/${x._id}/structure`, { method: 'POST', body: JSON.stringify({ basic: b, da: d, hra: h, other, pf, esi: esi && esiOk, pt, pan, uan }) });
+      setOk('✅ ढाँचा सेव हो गया — पर्ची और Form 16 अब इसी से बनेंगे।');
+      reload();
+    } catch (x) { setMsg('⚠️ ' + x.message); }
+    setBusy(false);
+  };
+  const inp = (label, val, set, hint) => (
+    <label style={{ fontSize: 13, fontWeight: 800 }}>{label}
+      <input type="number" inputMode="numeric" value={val} onChange={ev => set(ev.target.value)} style={{ ...fld, marginTop: 3, fontWeight: 800 }} />
+      {hint && <span style={{ fontSize: 11, color: C.sub, fontWeight: 500 }}>{hint}</span>}
+    </label>
+  );
+  const pct = v => (rate ? `${Math.round(v / rate * 100)}%` : '');
+  return (
+    <>
+      {isStaff && (
+        <div style={card}>
+          <div style={{ fontWeight: 900, fontSize: 14 }}>💰 {rs(rate)}/महीना का ढाँचा</div>
+          <div style={{ fontSize: 12, color: C.sub, marginBottom: 8 }}>कुल वेतन को हिस्सों में बाँटें — "अन्य भत्ता" अपने-आप बचा हुआ बनेगा।</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            {inp('Basic ₹', basic, setBasic, pct(b))}
+            {inp('DA (महँगाई भत्ता) ₹', da, setDa, pct(d))}
+            {inp('HRA (मकान भत्ता) ₹', hra, setHra, pct(h))}
+            <div style={{ fontSize: 13, fontWeight: 800 }}>अन्य भत्ता ₹
+              <div style={{ ...fld, marginTop: 3, fontWeight: 900, background: C.soft, color: other < 0 ? C.red : C.ink }}>{other.toLocaleString('en-IN')}</div>
+              <span style={{ fontSize: 11, color: C.sub, fontWeight: 500 }}>{pct(Math.max(0, other))} · बचा हुआ</span>
+            </div>
+          </div>
+          {b + d < rate * 0.5 && <div style={{ fontSize: 12, color: C.amber, marginTop: 6, fontWeight: 700 }}>⚠️ नए श्रम क़ानून में Basic + DA कुल वेतन का कम से कम आधा होना चाहिए — PF उसी हिसाब से गिना जाएगा।</div>}
+
+          <div style={{ fontWeight: 900, fontSize: 14, marginTop: 12 }}>🏛️ सरकारी कटौती</div>
+          {[
+            ['PF काटें (12%)', pf, setPf, `कर्मचारी ₹${pfAmt} + आपका (employer) ₹${pfAmt} · सीमा ₹${pfCeiling(mk).toLocaleString('en-IN')} तक`, true],
+            ['ESI काटें (0.75%)', esi && esiOk, setEsi, esiOk ? `कर्मचारी ₹${esiAmt} + आपका ₹${Math.ceil(rate * ESI_ER)} (3.25%)` : '₹21,000 से ज़्यादा वेतन पर ESI लागू नहीं', esiOk],
+          ].map(([l, v, set, hint, enabled]) => (
+            <label key={l} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 8, opacity: enabled ? 1 : .5 }}>
+              <input type="checkbox" checked={v} disabled={!enabled} onChange={ev => set(ev.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+              <span><b style={{ fontSize: 13.5 }}>{l}</b><div style={{ fontSize: 11.5, color: C.sub }}>{hint}</div></span>
+            </label>
+          ))}
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 8 }}>
+            <input type="checkbox" checked={pt === 'auto'} onChange={ev => setPt(ev.target.checked ? 'auto' : 'off')} style={{ width: 20, height: 20, marginTop: 1 }} />
+            <span><b style={{ fontSize: 13.5 }}>व्यवसाय कर (MP Professional Tax)</b><div style={{ fontSize: 11.5, color: C.sub }}>सालाना वेतन {rs(rate * 12)} → {ptAmt ? `₹${ptAmt}/महीना` : '₹2.25 लाख तक कुछ नहीं'}</div></span>
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+            <label style={{ fontSize: 13, fontWeight: 800 }}>PAN<input value={pan} onChange={ev => setPan(ev.target.value.toUpperCase())} maxLength={10} placeholder="ABCDE1234F" style={{ ...fld, marginTop: 3 }} /></label>
+            <label style={{ fontSize: 13, fontWeight: 800 }}>UAN (PF नंबर)<input value={uan} onChange={ev => setUan(ev.target.value.replace(/\D/g, ''))} maxLength={12} inputMode="numeric" style={{ ...fld, marginTop: 3 }} /></label>
+          </div>
+          <div style={{ background: C.soft, borderRadius: 10, padding: '8px 10px', marginTop: 10, fontSize: 13.5, lineHeight: 1.7 }}>
+            पूरी हाज़िरी पर हर महीने: कमाई <b>{rs(rate)}</b> − PF {rs(pfAmt)} − ESI {rs(esiAmt)} − PT {rs(ptAmt)} = <b style={{ color: C.green }}>हाथ में {rs(rate - pfAmt - esiAmt - ptAmt)}</b>
+            {(pfAmt || esiAmt) ? <div style={{ fontSize: 12, color: C.sub }}>आपका कुल ख़र्च (CTC): {rs(rate + pfAmt + (esi && esiOk ? Math.ceil(rate * ESI_ER) : 0))}/महीना · PF/ESI की रक़म सरकार को जमा करनी होती है</div> : null}
+          </div>
+          <button disabled={busy} onClick={save} style={{ ...btn(C.green), width: '100%', marginTop: 10, fontSize: 15 }}>{busy ? '⏳' : '✅ ढाँचा सेव करें'}</button>
+          {ok && <div style={{ color: C.green, fontWeight: 800, fontSize: 13, marginTop: 6 }}>{ok}</div>}
+          <div style={{ fontSize: 11, color: C.sub, marginTop: 6 }}>ढाँचा अनुपात में लगता है: वेतन बढ़ने पर Basic/HRA/DA भी उसी अनुपात में बढ़ेंगे। PF/ESI/PT सेव करने पर पुराने महीनों में भी गिने जाएँगे — जिन महीनों में नहीं काटा, वहाँ ढाँचा बाद में भरें।</div>
+        </div>
+      )}
+
+      <div style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <b style={{ fontSize: 14 }}>📈 {isStaff ? 'वेतन' : 'किराये'} का इतिहास</b>
+          {!(e.hidden || e.endDate) && <button onClick={() => onAct('revise')} style={btn(C.blue)}>📈 {isStaff ? 'वेतन' : 'किराया'} बदलें</button>}
+        </div>
+        {hist.map((h, i) => (
+          <div key={h.from} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, padding: '6px 0', borderTop: `1px dashed ${C.line}`, fontSize: 13.5, marginTop: i ? 0 : 6 }}>
+            <span>{i === 0 ? fmtFull(h.from) : fmtMonth(h.from.slice(0, 7))} से <b>{rs(h.amount)}</b>/महीना{h.note ? <span style={{ color: C.sub }}> — {h.note}</span> : ''}
+              {i > 0 && <span style={{ color: h.amount >= hist[i - 1].amount ? C.green : C.red }}> ({h.amount >= hist[i - 1].amount ? '+' : ''}{rs(h.amount - hist[i - 1].amount)})</span>}</span>
+            {i > 0 && <button onClick={() => removeRev(h.from)} style={{ background: 'none', border: 'none', color: C.red, cursor: 'pointer', fontSize: 12 }}>हटाएँ</button>}
+          </div>
+        ))}
+        <div style={{ fontSize: 11.5, color: C.sub, marginTop: 4 }}>बदला हुआ वेतन सिर्फ़ उसी महीने से आगे गिना जाता है — पुराने महीने नहीं बदलते।</div>
+      </div>
+    </>
   );
 }
 
@@ -382,6 +537,9 @@ function MonthDetail({ m, L, isStaff, onAct, cancelPay, st }) {
           {m.bonus > 0 && row(isStaff ? 'बोनस' : 'बिल / बक़ाया जोड़ा', `+ ${rs(m.bonus)}`, C.green)}
           {m.insurance > 0 && row('Insurance', `− ${rs(m.insurance)}`, C.red)}
           {m.fine > 0 && row(isStaff ? 'जुर्माना/नुकसान' : 'छूट', `− ${rs(m.fine)}`, C.red)}
+          {m.pf > 0 && row('PF (12%)', `− ${rs(m.pf)}`, C.red)}
+          {m.esi > 0 && row('ESI (0.75%)', `− ${rs(m.esi)}`, C.red)}
+          {m.pt > 0 && row('व्यवसाय कर (PT)', `− ${rs(m.pt)}`, C.red)}
           <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 3 }}>{row(m.running ? 'इस महीने बनेगा (अभी तक के हिसाब से)' : 'इस महीने बना', rs(m.earned), C.ink)}</div>
           {row(m.depAdjust ? `इस महीने दिया (जमा से ${rs(m.depAdjust)} सहित)` : 'इस महीने दिया', `− ${rs(m.paid)}`, C.green)}
           {(m.depGiven > 0 || m.depBack > 0) && row('🔐 जमा (किराये में नहीं गिनी)', `${m.depGiven ? `दी ${rs(m.depGiven)}` : ''}${m.depBack ? ` वापस ${rs(m.depBack)}` : ''}`, C.purple)}
@@ -474,16 +632,24 @@ const header = (title) => `<div class="h"><b>${SHOP.name}</b><div>${SHOP.sub}</d
 <div style="margin-top:6px;font-size:16px;font-weight:800">${esc(title)}</div></div>`;
 const empTable = (L, st, extra = '') => `<table><tr><td>नाम</td><td><b>${esc(L.e.name)}</b></td><td>पद</td><td>${esc(st?.position || '—')}</td></tr>
 <tr><td>काम शुरू</td><td>${fmtFull(L.e.startDate)}</td><td>मोबाइल</td><td>${esc(st?.phone || L.e.phone || '—')}</td></tr>
-<tr><td>PAN</td><td>${esc(st?.pan || st?.panNo || '—')}</td><td>बैंक / UPI</td><td>${esc(st?.bankAccount || st?.upi || '—')}</td></tr>${extra}</table>`;
+${extra}</table>`;
 
 function printSlip(L, m, st) {
   const isStaff = L.e.type !== 'rent';
-  const earn = [[`मूल वेतन ${inr(m.rate)}${m.partial ? ` × ${m.active}/${m.dim} दिन` : ''}`, m.base]];
+  const S = L.e.structure || {};
+  const c = m.comp || { basic: m.base, da: 0, hra: 0, other: 0 };
+  const earn = [[`Basic${m.partial ? ` (${m.active}/${m.dim} दिन)` : ''}`, c.basic]];
+  if (c.da) earn.push(['DA (महँगाई भत्ता)', c.da]);
+  if (c.hra) earn.push(['HRA (मकान भत्ता)', c.hra]);
+  if (c.other) earn.push(['अन्य भत्ता', c.other]);
   if (m.incentive) earn.push(['इंसेंटिव', m.incentive]);
   if (m.bonus) earn.push(['बोनस', m.bonus]);
   const ded = [];
-  if (m.absentCut) ded.push([`छुट्टी ${m.absent} दिन × ${inr(m.perDay)}`, m.absentCut]);
+  if (m.absentCut) ded.push([`छुट्टी (LOP) ${m.absent} दिन`, m.absentCut]);
   if (m.lateCut) ded.push([`देरी ${m.lateCount} बार`, m.lateCut]);
+  if (m.pf) ded.push(['PF (कर्मचारी 12%)', m.pf]);
+  if (m.esi) ded.push(['ESI (0.75%)', m.esi]);
+  if (m.pt) ded.push(['व्यवसाय कर (PT)', m.pt]);
   if (m.insurance) ded.push(['Insurance', m.insurance]);
   if (m.fine) ded.push(['जुर्माना / नुकसान', m.fine]);
   const n = Math.max(earn.length, ded.length, 1);
@@ -491,35 +657,40 @@ function printSlip(L, m, st) {
   for (let i = 0; i < n; i++) rows += `<tr><td>${esc(earn[i]?.[0] || '')}</td><td class="r">${earn[i] ? inr(earn[i][1]) : ''}</td><td>${esc(ded[i]?.[0] || '')}</td><td class="r">${ded[i] ? inr(ded[i][1]) : ''}</td></tr>`;
   const gross = earn.reduce((t, x) => t + x[1], 0), dsum = ded.reduce((t, x) => t + x[1], 0);
   const payRows = m.items.map(p => `<tr><td>${fmtFull(p.day)}</td><td>${esc(labelOf(p.type, L.e))}</td><td>${esc(p.paymentMode || 'CASH')}</td><td class="r">${inr(p.amount)}</td></tr>`).join('') || '<tr><td colspan="4">इस महीने कोई भुगतान नहीं</td></tr>';
-  const body = `${header(`सैलरी पर्ची — ${fmtMonth(m.mk)}${m.running ? ' (महीना चालू — अभी तक का)' : ''}`)}
-${empTable(L, st)}
+  const ids = `<tr><td>PAN</td><td>${esc(S.pan || st?.panNo || '—')}</td><td>UAN</td><td>${esc(S.uan || '—')}</td></tr><tr><td>बैंक खाता</td><td>${esc(st?.bankAccount || '—')}</td><td>IFSC</td><td>${esc(st?.ifscCode || '—')}</td></tr>`;
+  const body = `${header(`सैलरी पर्ची (Pay Slip) — ${fmtMonth(m.mk)}${m.running ? ' (महीना चालू — अभी तक का)' : ''}`)}
+${empTable(L, st, ids)}
 ${isStaff ? `<table><tr><th>महीने के दिन</th><th>काम के दिन</th><th>अब तक</th><th>आए</th><th>छुट्टी (कटी)</th><th>आधे दिन</th><th>देरी</th></tr>
 <tr><td>${m.dim}</td><td>${m.workMonth}</td><td>${m.elapsed}</td><td>${m.present}</td><td>${m.absent}</td><td>${m.half}</td><td>${m.lateCount}</td></tr></table>` : ''}
-<table><tr><th>कमाई</th><th class="r">₹</th><th>कटौती</th><th class="r">₹</th></tr>${rows}
+<table><tr><th>कमाई (Earnings)</th><th class="r">₹</th><th>कटौती (Deductions)</th><th class="r">₹</th></tr>${rows}
 <tr class="tot"><td>कुल कमाई</td><td class="r">${inr(gross)}</td><td>कुल कटौती</td><td class="r">${inr(dsum)}</td></tr>
-<tr class="tot"><td colspan="3">👉 इस महीने का शुद्ध वेतन (Net)</td><td class="r">${inr(m.earned)}</td></tr></table>
+<tr class="tot"><td colspan="3">👉 शुद्ध वेतन (Net Pay)</td><td class="r">${inr(m.earned)}</td></tr></table>
+${m.pfEr || m.esiEr ? `<div class="note">आपके नाम जमा — नियोक्ता (employer) का हिस्सा: ${m.pfEr ? `PF ${inr(m.pfEr)}` : ''}${m.pfEr && m.esiEr ? ' · ' : ''}${m.esiEr ? `ESI ${inr(m.esiEr)}` : ''} (वेतन से नहीं कटा)</div>` : ''}
 <table><tr><th>भुगतान की तारीख़</th><th>प्रकार</th><th>तरीका</th><th class="r">रक़म</th></tr>${payRows}</table>
-<table><tr><td>पिछला बाक़ी</td><td class="r">${inr(m.opening)}</td></tr><tr><td>+ इस महीने का वेतन</td><td class="r">${inr(m.earned)}</td></tr>
+<table><tr><td>पिछला बाक़ी</td><td class="r">${inr(m.opening)}</td></tr><tr><td>+ इस महीने का शुद्ध वेतन</td><td class="r">${inr(m.earned)}</td></tr>
 <tr><td>− इस महीने दिया</td><td class="r">${inr(m.paid)}</td></tr>
 <tr class="tot"><td>${m.closing >= 0 ? 'महीने के अंत में देना बाक़ी' : 'ज़्यादा दिया (आगे के वेतन से कटेगा)'}</td><td class="r">${inr(Math.abs(m.closing))}</td></tr></table>
-<div class="note">रविवार पैसे वाली छुट्टी है। छुट्टी की कटौती = मासिक वेतन ÷ महीने के काम के दिन (${m.workMonth}) × छुट्टी के दिन। ${m.rulesOn || m.overridden ? '' : 'इस महीने हाज़िरी की कटौती लागू नहीं।'} कंप्यूटर से बनी पर्ची।</div>
+<div class="note">रविवार पैसे वाली छुट्टी है। छुट्टी की कटौती = मासिक वेतन ÷ महीने के काम के दिन (${m.workMonth}) × छुट्टी के दिन। ${m.rulesOn || m.overridden ? '' : 'इस महीने हाज़िरी की कटौती लागू नहीं। '}कंप्यूटर से बनी पर्ची।</div>
 <div class="sig"><div>कर्मचारी के हस्ताक्षर</div><div>${SHOP.name} (अधिकृत हस्ताक्षर)</div></div>`;
   openPrint(`Salary Slip ${L.e.name} ${m.mk}`, body);
 }
 
 function printForm16(L, st, fyStart) {
   const Y = yearSummary(L, fyStart);
+  const S = L.e.structure || {};
   const rows = Y.keys.map((mk, i) => {
     const m = Y.rows[i];
-    return `<tr><td>${fmtMonth(mk)}</td><td class="r">${m ? inr(m.base) : '—'}</td><td class="r">${m ? inr(m.incentive + m.bonus) : '—'}</td><td class="r">${m ? inr(m.absentCut + m.lateCut + m.insurance + m.fine) : '—'}</td><td class="r">${m ? inr(m.earned) : '—'}</td><td class="r">${m ? inr(m.tds) : '—'}</td></tr>`;
+    if (!m || m.notStarted) return `<tr><td>${fmtMonth(mk)}</td><td colspan="7" style="color:#94a3b8">—</td></tr>`;
+    const c = m.comp || {};
+    return `<tr><td>${fmtMonth(mk)}</td><td class="r">${inr(c.basic)}</td><td class="r">${inr((c.da || 0) + (c.hra || 0) + (c.other || 0))}</td><td class="r">${inr(m.incentive + m.bonus)}</td><td class="r">${inr(m.absentCut + m.lateCut)}</td><td class="r">${inr(m.gross)}</td><td class="r">${inr(m.pf + m.esi + m.pt)}</td><td class="r">${inr(m.tds)}</td></tr>`;
   }).join('');
   const tx = Y.tax;
   const body = `${header(`${Y.formName} — Part B जैसा वार्षिक वेतन विवरण · वित्त-वर्ष ${Y.label} (1 अप्रैल ${fyStart} – 31 मार्च ${fyStart + 1})`)}
-${empTable(L, st, `<tr><td>Employer</td><td>${SHOP.name}</td><td>TAN</td><td>__________</td></tr>`)}
-<table><tr><th>महीना</th><th class="r">मूल वेतन</th><th class="r">इंसेंटिव/बोनस</th><th class="r">कटौती</th><th class="r">कुल वेतन (बना)</th><th class="r">TDS</th></tr>${rows}
-<tr class="tot"><td>कुल</td><td class="r">${inr(Y.base)}</td><td class="r">${inr(Y.incentive)}</td><td class="r">${inr(Y.cuts)}</td><td class="r">${inr(Y.gross)}</td><td class="r">${inr(Y.tds)}</td></tr></table>
+${empTable(L, st, `<tr><td>PAN</td><td>${esc(S.pan || st?.panNo || '—')}</td><td>UAN</td><td>${esc(S.uan || '—')}</td></tr><tr><td>Employer</td><td>${SHOP.name}</td><td>TAN</td><td>__________</td></tr>`)}
+<table><tr><th>महीना</th><th class="r">Basic</th><th class="r">DA+HRA+भत्ते</th><th class="r">इंसेंटिव/बोनस</th><th class="r">छुट्टी कटौती</th><th class="r">कुल वेतन</th><th class="r">PF/ESI/PT</th><th class="r">TDS</th></tr>${rows}
+<tr class="tot"><td>कुल</td><td class="r">${inr(Y.basic)}</td><td class="r">${inr(Y.da + Y.hra + Y.other)}</td><td class="r">${inr(Y.incentive)}</td><td class="r">${inr(Y.lop)}</td><td class="r">${inr(Y.gross)}</td><td class="r">${inr(Y.pf + Y.esi + Y.pt)}</td><td class="r">${inr(Y.tds)}</td></tr></table>
 <table><tr><th colspan="2">टैक्स का हिसाब — नई कर-व्यवस्था (default)</th></tr>
-<tr><td>1. कुल वेतन (Gross Salary)</td><td class="r">${inr(Y.gross)}</td></tr>
+<tr><td>1. वेतन — Section 17(1): Basic ${inr(Y.basic)}${Y.da ? `, DA ${inr(Y.da)}` : ''}${Y.hra ? `, HRA ${inr(Y.hra)}` : ''}${Y.other ? `, भत्ते ${inr(Y.other)}` : ''}${Y.incentive ? `, इंसेंटिव/बोनस ${inr(Y.incentive)}` : ''}${Y.lop ? `, घटा छुट्टी ${inr(Y.lop)}` : ''}</td><td class="r">${inr(Y.gross)}</td></tr>
 <tr><td>2. मानक कटौती (Standard Deduction)</td><td class="r">− ${inr(Math.min(STD_DEDUCTION, Y.gross))}</td></tr>
 <tr><td>3. कर-योग्य वेतन आय</td><td class="r">${inr(Y.taxable)}</td></tr>
 <tr><td>4. स्लैब से टैक्स</td><td class="r">${inr(tx.tax)}</td></tr>
@@ -528,9 +699,11 @@ ${empTable(L, st, `<tr><td>Employer</td><td>${SHOP.name}</td><td>TAN</td><td>___
 <tr class="tot"><td>7. कुल देय टैक्स</td><td class="r">${inr(tx.total)}</td></tr>
 <tr><td>8. वेतन से काटा TDS</td><td class="r">${inr(Y.tds)}</td></tr>
 <tr class="tot"><td>9. ${tx.total - Y.tds >= 0 ? 'बाक़ी टैक्स' : 'ज़्यादा कटा (रिफ़ंड)'}</td><td class="r">${inr(Math.abs(tx.total - Y.tds))}</td></tr></table>
-<div class="note">• यह app में दर्ज वेतन, हाज़िरी और भुगतान से बना विवरण है (Part B जैसा)। ${fyStart >= 2026 ? 'Tax Year 2026-27 से Form 16 का नाम Form 130 है (Income-tax Act, 2025)।' : 'वित्त-वर्ष 2025-26 तक यह Form 16 कहलाता है।'}<br>
+${Y.pf || Y.esi || Y.pt ? `<table><tr><th colspan="2">जानकारी: वेतन से कटी सरकारी रक़म (नई व्यवस्था में इन पर टैक्स छूट नहीं)</th></tr>
+${Y.pf ? `<tr><td>PF — कर्मचारी का हिस्सा (नियोक्ता ने भी ${inr(Y.pfEr)} जमा किया)</td><td class="r">${inr(Y.pf)}</td></tr>` : ''}${Y.esi ? `<tr><td>ESI</td><td class="r">${inr(Y.esi)}</td></tr>` : ''}${Y.pt ? `<tr><td>व्यवसाय कर (PT)</td><td class="r">${inr(Y.pt)}</td></tr>` : ''}</table>` : ''}
+<div class="note">• यह app में दर्ज वेतन-ढाँचे, हाज़िरी और भुगतान से बना विवरण है (Part B जैसा)। ${fyStart >= 2026 ? 'Tax Year 2026-27 से Form 16 का नाम Form 130 है (Income-tax Act, 2025)।' : 'वित्त-वर्ष 2025-26 तक यह Form 16 कहलाता है।'}<br>
 • असली ${Y.formName} तभी ज़रूरी है जब वेतन से TDS काटा गया हो; उसका Part A (TDS जमा का ब्योरा) TRACES पोर्टल से ही निकलता है — CA से मिलाएँ।<br>
-• टैक्स नई कर-व्यवस्था, मानक कटौती ₹75,000 और 87A छूट (marginal relief सहित) मानकर; पुरानी व्यवस्था और दूसरी आय नहीं गिनी।</div>
+• टैक्स नई कर-व्यवस्था, मानक कटौती ₹75,000 और 87A छूट (marginal relief सहित) मानकर; पुरानी व्यवस्था (HRA छूट आदि) और दूसरी आय नहीं गिनी।</div>
 <div class="sig"><div>कर्मचारी के हस्ताक्षर</div><div>${SHOP.name} (अधिकृत हस्ताक्षर)</div></div>`;
   openPrint(`${Y.formName} ${L.e.name} ${Y.label}`, body);
 }
