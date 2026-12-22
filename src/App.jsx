@@ -31,7 +31,16 @@ function reloadOnceForNewVersion() {
     if (Date.now() - last < 20000) return false;
     sessionStorage.setItem('vpChunkReload', String(Date.now()));
   } catch { /* storage बंद हो तब भी एक बार reload */ }
-  window.location.reload();
+  // फ़ोन के cache में ख़राब (पुरानी/HTML) file बैठी हो सकती है — उसे मिटाकर ताज़ा लाओ
+  const go = () => window.location.reload();
+  try {
+    if (window.caches?.keys) {
+      caches.keys().then(ks => Promise.all(ks.filter(k => k.includes('static')).map(k => caches.delete(k)))).then(go, go);
+      setTimeout(go, 2500);                         // cache धीमा हो तब भी reload हो
+      return true;
+    }
+  } catch { /* नीचे सीधा reload */ }
+  go();
   return true;
 }
 const lazy = (factory) => reactLazy(() => factory().catch((err) => {
