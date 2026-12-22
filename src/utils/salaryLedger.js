@@ -55,6 +55,8 @@ export const MON_FULL = ['जनवरी', 'फ़रवरी', 'मार्�
 export const fmtD = s => (s ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]}${s.slice(0, 4) !== istToday().slice(0, 4) ? ` ${s.slice(2, 4)}` : ''}` : '—');
 export const fmtFull = s => (s ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : '—');
 export const fmtMonth = mk => `${MON_FULL[Number(mk.slice(5, 7)) - 1]} ${mk.slice(0, 4)}`;
+/** "17–31 दिसंबर 2026" — महीने की असली तारीख़ें */
+export const fmtRange = m => { const a = Number(m.start.slice(8, 10)), b = Number(m.end.slice(8, 10)); return `${a === b ? a : `${a}–${b}`} ${fmtMonth(m.mk)}`; };
 export const rs = n => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN')}`;
 
 // ── वेतन का इतिहास ──────────────────────────────────────────────────────────
@@ -110,7 +112,7 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
     const ms = monthStart(mk), me = monthEnd(mk);
     const from = start > ms ? start : ms;
     const to = e.endDate && e.endDate < me ? e.endDate : me;
-    const running = mk === today.slice(0, 7) && !(e.endDate && e.endDate < today);
+    const running = mk === today.slice(0, 7) && !(e.endDate && e.endDate <= today);   // आज ही छोड़ा = हिसाब पूरा
     const rate = rateForMonth(hist, mk);
     const dim = daysBetween(ms, me) + 1;
     const active = daysBetween(from, to) + 1;
@@ -134,8 +136,9 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
     const autoAbsent = Math.max(0, elapsed - present);
     const absent = ov.absent !== undefined ? Number(ov.absent) || 0 : rulesOn ? autoAbsent : 0;
     const lateCount = ov.late !== undefined ? Number(ov.late) || 0 : rulesOn ? late : 0;
-    const absentCut = Math.round(absent * perDay);
-    const lateCut = lateCount * latePenalty;
+    // कटौती उस महीने के वेतन से ज़्यादा नहीं — तभी पर्ची का जोड़ मिलता है
+    const absentCut = Math.min(base, Math.round(absent * perDay));
+    const lateCut = Math.min(base - absentCut, lateCount * latePenalty);
     months.push({
       mk, start: from, end: to, monthEnd: me, running, rate, base, dim, active, partial: active < dim,
       workMonth, perDay, elapsed, present, half, late, autoAbsent, absent, lateCount, absentCut, lateCut,
@@ -187,6 +190,16 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
   const earnedDone = S(done, 'earned');
   const paid = S(months, 'paid');
   const due = earnedDone - paid;
+  // चालू महीना: आज तक कितने दिन का बना (बाक़ी दिन अभी नहीं)
+  const live = run && !run.notStarted ? run : null;
+  if (live) {
+    live.daysTill = Math.max(0, daysBetween(live.start, today < live.end ? today : live.end) + 1);
+    const part = live.active ? live.daysTill / live.active : 0;
+    live.earnedTill = Math.max(0, Math.round(live.base * part) - live.absentCut - live.lateCut) + live.incentive + live.bonus - live.insurance - live.fine - Math.round(live.statutory * part);
+  }
+  const held = S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust');
+  const dueToday = due + (live ? live.earnedTill : 0);
+  const dueMonthEnd = due + (live ? live.earned : 0);
   return {
     e, hist, months, cycles: months, run, pays, rateNow: rateOn(hist, today), rulesFrom, latePenalty,
     totals: {
@@ -199,7 +212,10 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
       depositGiven: S(months, 'depGiven'), depositBack: S(months, 'depBack'), depositAdjusted: S(months, 'depAdjust'),
       depositHeld: S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust'),
       // अंतिम हिसाब: + = मुझे देना है, − = मुझे लेना है (जमा गिनकर)
-      net: due - (S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust')),
+      net: due - held,
+      // 📅 तारीख़ के साथ तीन आँकड़े: पिछले पूरे महीने तक · आज तक · चालू महीने के आख़िरी दिन तक
+      doneTo: done.length ? done[done.length - 1].end : '', todayTo: live ? today : (done.length ? done[done.length - 1].end : today), monthTo: live ? live.end : (done.length ? done[done.length - 1].end : today),
+      dueToday, dueMonthEnd, netToday: dueToday - held, netMonthEnd: dueMonthEnd - held,
     },
   };
 }
@@ -231,7 +247,8 @@ export function structOf(e) {
   const a = ['basic', 'da', 'hra', 'other'].map(k => Math.max(0, Number(st[k]) || 0));
   const sum = a[0] + a[1] + a[2] + a[3];
   if (!(sum > 0)) return null;
-  return { r: { basic: a[0] / sum, da: a[1] / sum, hra: a[2] / sum, other: a[3] / sum }, pf: !!st.pf, esi: !!st.esi, pt: st.pt === 'off' ? 'off' : (st.pt || 'auto') };
+  return { r: { basic: a[0] / sum, da: a[1] / sum, hra: a[2] / sum, other: a[3] / sum }, pf: !!st.pf, esi: !!st.esi, pt: st.pt === 'off' ? 'off' : (st.pt || 'auto'),
+    from: /^\d{4}-\d{2}$/.test(st.dedFrom || '') ? st.dedFrom : String(st.at || '').slice(0, 7) };   // कटौती किस महीने से (पुराने महीने नहीं छूते)
 }
 // मध्य प्रदेश व्यवसाय कर (सालाना वेतन से): 2.25 लाख तक 0 · 3 लाख तक ₹125 · 4 लाख तक ₹166 (मार्च ₹174) · ऊपर ₹208 (मार्च ₹212)
 export function ptMP(annual, mk) {
@@ -249,7 +266,7 @@ function applyStructure(m, S, isStaff) {
   m.comp = comp;
   m.fixed = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut);
   m.pf = m.pfEr = m.esi = m.esiEr = m.pt = 0;
-  if (isStaff && S && m.fixed > 0) {
+  if (isStaff && S && m.fixed > 0 && m.mk >= S.from) {
     // PF की मज़दूरी = Basic+DA, पर कुल वेतन के 50% से कम नहीं (नए Labour Code) · छुट्टी के अनुपात में
     const lopBase = Math.max(0, m.base - m.absentCut);
     const pfWage = Math.min(lopBase * Math.max(r.basic + r.da, 0.5), pfCeiling(m.mk));
@@ -263,30 +280,56 @@ function applyStructure(m, S, isStaff) {
 export function yearSummary(L, fyStart /* जैसे 2025 = अप्रैल 2025 – मार्च 2026 */) {
   const keys = [];
   for (let i = 0; i < 12; i++) { const m = ((3 + i) % 12) + 1; keys.push(monthKey(m >= 4 ? fyStart : fyStart + 1, m)); }
-  const rows = keys.map(mk => L.months.find(m => m.mk === mk) || null);
+  // सिर्फ़ पूरे हुए महीने — चालू महीना अभी नहीं गिनते (साल बीच में हो तो "अभी तक का")
+  const rows = keys.map(mk => L.months.find(m => m.mk === mk && !m.running && !m.notStarted) || null);
+  const got = rows.filter(Boolean);
+  const partialYear = istToday() <= monthEnd(keys[11]);
   const S = f => rows.reduce((t, m) => t + (m ? m[f] : 0), 0);
-  const gross = S('gross') - S('fine');                     // वेतन से आय (Section 17(1))
+  const gross = S('gross');                                // वेतन से आय (जुर्माना/insurance आय नहीं घटाते)
   const taxable = Math.max(0, gross - STD_DEDUCTION);     // नई व्यवस्था: PT / PF की छूट नहीं
   const C = k => rows.reduce((t, m) => t + (m && m.comp ? m.comp[k] : 0), 0);
   return { keys, rows, gross, base: S('base'), basic: C('basic'), da: C('da'), hra: C('hra'), other: C('other'),
-    lop: S('absentCut') + S('lateCut'), pf: S('pf'), pfEr: S('pfEr'), esi: S('esi'), pt: S('pt'), net: S('earned'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
+    lop: S('base') - S('fixed'), partialYear, from: got.length ? got[0].start : '', to: got.length ? got[got.length - 1].end : '', pf: S('pf'), pfEr: S('pfEr'), esi: S('esi'), pt: S('pt'), net: S('earned'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
     paid: S('paySalary') + S('payAdvance'), tds: S('tds'), taxable, tax: taxNewRegime(taxable),
-    formName: fyStart >= 2026 ? 'Form 130' : 'Form 16', label: `${fyStart}-${String(fyStart + 1).slice(2)}` };
+    formName: fyStart >= 2026 ? 'Form 130' : 'Form 16', part: fyStart >= 2026 ? 'Part C' : 'Part B', yearWord: fyStart >= 2026 ? 'Tax Year' : 'वित्त-वर्ष', label: `${fyStart}-${String(fyStart + 1).slice(2)}` };
 }
 
 /** WhatsApp पर भेजने लायक़ हिसाब */
 export function khataText(L) {
-  const { e, totals: t, run } = L;
+  const { e, totals: t } = L;
   const lines = [
     `*VP Honda — ${e.type === 'rent' ? 'किराया' : 'वेतन'} हिसाब*`, `👤 ${e.name}`,
     `💰 अभी का ${e.type === 'rent' ? 'किराया' : 'वेतन'}: ${rs(L.rateNow)}/महीना`,
-    `📅 ${fmtFull(e.startDate)} से${e.endDate ? ` ${fmtFull(e.endDate)} तक` : ''} · ${t.months} पूरे महीने`,
-    `✅ पूरे महीनों का बना: ${rs(t.earnedDone)}${t.cuts ? ` (कटौती ${rs(t.cuts)} घटाकर)` : ''}${t.incentive ? `, इंसेंटिव/बोनस ${rs(t.incentive)} जोड़कर` : ''}`,
-    `💵 दिया: ${rs(t.paid)} (वेतन ${rs(t.salaryPaid)} + एडवांस ${rs(t.advance)}${t.tds ? ` + TDS ${rs(t.tds)}` : ''})`,
-    t.due >= 0 ? `👉 *अभी देना है: ${rs(t.due)}*` : `👉 *${rs(-t.due)} ज़्यादा दे दिया (एडवांस)*`,
+    `📅 काम शुरू: ${fmtFull(e.startDate)}${e.endDate ? ` · आख़िरी दिन: ${fmtFull(e.endDate)}` : ''}`,
+    ...(t.doneTo ? [`✅ ${fmtFull(t.doneTo)} तक बना: ${rs(t.earnedDone)}`] : []),
+    `💵 अब तक दिया: ${rs(t.paid)}${t.advance ? ` (एडवांस ${rs(t.advance)} सहित)` : ''}`,
+    `👉 *${fmtFull(t.todayTo)} तक: ${t.dueToday >= 0 ? `${rs(t.dueToday)} देना है` : `${rs(-t.dueToday)} ज़्यादा दिया`}*`,
+    ...(t.monthTo !== t.todayTo ? [`📌 *${fmtFull(t.monthTo)} तक: ${t.dueMonthEnd >= 0 ? `${rs(t.dueMonthEnd)} देना होगा` : `${rs(-t.dueMonthEnd)} ज़्यादा दिया`}*`] : []),
   ];
   if (t.depositGiven) lines.push(`🔐 सिक्योरिटी जमा: ${rs(t.depositGiven)} दी${t.depositAdjusted ? ` · ${rs(t.depositAdjusted)} किराये में कटी` : ''}${t.depositBack ? ` · ${rs(t.depositBack)} वापस मिली` : ''} · अभी जमा: ${rs(t.depositHeld)}`,
-    t.net > 0 ? `🧮 *जमा गिनकर — देना है: ${rs(t.net)}*` : t.net < 0 ? `🧮 *जमा गिनकर — वापस लेना है: ${rs(-t.net)}*` : '🧮 *जमा गिनकर — हिसाब बराबर ✅*');
-  if (run && !run.notStarted) lines.push(`⏳ ${fmtMonth(run.mk)} (चालू): हाज़िरी ${run.present}/${run.elapsed} दिन · अभी तक के हिसाब से ${rs(run.earned)} बनेगा${run.payAdvance ? ` · एडवांस ${rs(run.payAdvance)} लिया` : ''}`);
+    t.netToday > 0 ? `🧮 *जमा गिनकर — देना है: ${rs(t.netToday)}*` : t.netToday < 0 ? `🧮 *जमा गिनकर — वापस लेना है: ${rs(-t.netToday)}*` : '🧮 *जमा गिनकर — हिसाब बराबर ✅*');
   return lines.join('\n');
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 🗓️ 1 जनवरी 2027 से सबका महीना 1 तारीख़ से — उससे पहले 31 दिसंबर 2026 तक का हिसाब
+// पुराना महीना जॉइनिंग की तारीख़ से चलता था (जैसे 17 से 16). इसलिए बीच के बचे दिन:
+//   जैसे 17–31 दिसंबर = 15 दिन × (वेतन ÷ 31), और उससे पहले का बाक़ी अलग.
+// ════════════════════════════════════════════════════════════════════════════
+export const NEW_CYCLE = '2027-01-01';
+export const showSwitch = today => today < '2027-02-01';
+export function switchRow(L) {
+  const { e, months } = L;
+  const dec = months.find(m => m.mk === '2026-12' && !m.notStarted);
+  if (!dec || e.endDate || e.hidden) return null;
+  const startDay = Number(e.startDate.slice(8, 10));
+  const old = `2026-12-${pad(startDay)}`;
+  const from = old > dec.start ? old : dec.start;
+  const days = daysBetween(from, dec.end) + 1;
+  const amount = Math.round(dec.rate * days / 31);
+  const total = dec.closing;                                    // 31 दिसंबर तक कुल बना − 31 दिसंबर तक दिया
+  const jan = months.find(m => m.mk === '2027-01');
+  const paidAfter = jan ? jan.paid : 0;                         // जनवरी में दिया — पहले इसी में से चुकेगा
+  return { e, from, to: dec.end, days, rate: dec.rate, amount, before: total - amount, beforeTo: addDays(from, -1), total, paidAfter, left: total - paidAfter,
+    oldCycle: startDay === 1 ? '' : `${startDay} से ${startDay - 1} तारीख़` };
 }
