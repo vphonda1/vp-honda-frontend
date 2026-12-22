@@ -33,7 +33,23 @@ const TYPES = [
   ['deduction', '✂️ जुर्माना / नुकसान', 'उस महीने के वेतन से कटेगा'],
   ['tds', '🏛️ TDS काटा', 'टैक्स काटकर सरकार को जमा — Form 16/130 में दिखेगा'],
 ];
-const TYPE_LABEL = { salary: 'वेतन', advance: 'एडवांस', incentive: 'इंसेंटिव', bonus: 'बोनस', insurance: 'Insurance', deduction: 'जुर्माना', tds: 'TDS' };
+// 🏠 किराये के प्रकार — सिक्योरिटी जमा अलग गिनी जाती है (किराये में नहीं)
+const RENT_TYPES = [
+  ['salary', '🏠 किराया दिया', 'उस महीने का किराया दिया'],
+  ['deposit', '🔐 सिक्योरिटी जमा दी', 'मकान लेते समय दी — किराये में नहीं गिनेगी, अलग "जमा" में दिखेगी'],
+  ['deposit_adjust', '🔄 जमा से किराया काटा', 'जमा में से किराया चुकाया — बाक़ी किराया घटेगा, जमा भी घटेगी'],
+  ['deposit_back', '↩️ जमा वापस मिली', 'मकान-मालिक ने जमा लौटा दी'],
+  ['bonus', '➕ बिल / बक़ाया जोड़ें', 'बिजली, पानी, मरम्मत या छूटा किराया — देना बढ़ेगा'],
+  ['deduction', '➖ छूट / कटौती', 'किराये में छूट मिली — देना घटेगा'],
+  ['advance', '🤝 एडवांस किराया', 'आगे के महीनों का किराया पहले दिया'],
+];
+const TYPE_LABEL = { salary: 'वेतन', advance: 'एडवांस', incentive: 'इंसेंटिव', bonus: 'बोनस', insurance: 'Insurance', deduction: 'जुर्माना', tds: 'TDS',
+  deposit: 'सिक्योरिटी जमा दी', deposit_back: 'जमा वापस मिली', deposit_adjust: 'जमा से किराया काटा' };
+const RENT_LABEL = { ...TYPE_LABEL, salary: 'किराया दिया', bonus: 'बिल/बक़ाया जोड़ा', deduction: 'छूट', advance: 'एडवांस किराया' };
+const labelOf = (t, e) => (e?.type === 'rent' ? RENT_LABEL : TYPE_LABEL)[t] || t;
+const typesFor = e => (e?.type === 'rent' ? RENT_TYPES : TYPES);
+// देना (due) पर असर: +1 बढ़ाता, −1 घटाता, 0 कुछ नहीं
+const dueEffect = t => (t === 'incentive' || t === 'bonus' ? 1 : t === 'deposit' || t === 'deposit_back' ? 0 : -1);
 const PER_MONTH_TYPES = ['incentive', 'bonus', 'insurance', 'deduction'];
 
 async function jfetch(path, opts) {
@@ -88,11 +104,11 @@ export default function SalaryKhataPage() {
   const books = useMemo(() => allEnts.map(e => ledger(e, pays, att, today, shop)), [allEnts, pays, att, today, shop]);
   const active = books.filter(L => !L.e.hidden && !L.e.endDate);
   const list = tab === 'old' ? books.filter(L => L.e.hidden || L.e.endDate) : active.filter(L => L.e.type === tab);
-  const sumPos = arr => arr.reduce((t, L) => t + Math.max(0, L.totals.due), 0);
-  const sumNeg = arr => arr.reduce((t, L) => t + Math.max(0, -L.totals.due), 0);
+  const sumPos = arr => arr.reduce((t, L) => t + Math.max(0, L.totals.net), 0);
+  const sumNeg = arr => arr.reduce((t, L) => t + Math.max(0, -L.totals.net), 0);
   const curMk = today.slice(0, 7);
   const curPaid = active.reduce((t, L) => t + (L.months.find(m => m.mk === curMk)?.paid || 0), 0);
-  const oldDue = books.filter(L => (L.e.hidden || L.e.endDate) && Math.abs(L.totals.due) >= 1);
+  const oldDue = books.filter(L => (L.e.hidden || L.e.endDate) && Math.abs(L.totals.net) >= 1);
   const openL = books.find(L => L.e._id === open);
   const rulesTxt = shop.attendanceRulesStartDate ? `हाज़िरी की कटौती ${fmtMonth(shop.attendanceRulesStartDate.slice(0, 7))} से लागू · देरी ${shop.lateAfter || '09:30'} के बाद ₹${shop.latePenalty ?? 50}` : '🕊️ हाज़िरी की कटौती अभी लागू नहीं (Staff पेज → सेटिंग में "नियम कब से" तय करें)';
 
@@ -119,7 +135,7 @@ export default function SalaryKhataPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 8 }}>
               {[
                 ['👉 अभी कुल देना है', rs(sumPos(active)), C.red, 'पूरे हुए महीनों तक'],
-                ['🤝 ज़्यादा दिया / एडवांस', rs(sumNeg(active)), C.amber, 'जिनसे वसूलना है'],
+                ['🤝 ज़्यादा दिया / जमा', rs(sumNeg(active)), C.amber, 'जिनसे वापस लेना है'],
                 ['📅 हर महीने कुल', rs(active.reduce((t, L) => t + L.rateNow, 0)), C.blue, `${active.filter(L => L.e.type === 'staff').length} स्टाफ़ · ${active.filter(L => L.e.type === 'rent').length} किराया`],
                 ['💵 इस महीने दिया', rs(curPaid), C.green, fmtMonth(curMk)],
               ].map(([l, v, c, s]) => (
@@ -139,7 +155,7 @@ export default function SalaryKhataPage() {
             </div>
             {tab !== 'old' && oldDue.length > 0 && (
               <div style={{ fontSize: 12.5, color: C.amber, margin: '0 0 8px', fontWeight: 700 }}>
-                ⚠️ पुराने (बंद) खातों में अभी हिसाब बाक़ी: {oldDue.map(L => `${L.e.name} ${L.totals.due > 0 ? rs(L.totals.due) + ' देना' : rs(-L.totals.due) + ' लेना'}`).join(' · ')}
+                ⚠️ पुराने (बंद) खातों में अभी हिसाब बाक़ी: {oldDue.map(L => `${L.e.name} ${L.totals.net > 0 ? rs(L.totals.net) + ' देना' : rs(-L.totals.net) + ' लेना'}`).join(' · ')}
               </div>
             )}
             {list.length === 0 && <div style={{ ...card, color: C.sub }}>यहाँ कोई नहीं।</div>}
@@ -184,7 +200,8 @@ function AttLine({ m, isStaff }) {
 function PersonCard({ L, onOpen, onAct }) {
   const { e, totals: t, run } = L;
   const ended = e.hidden || e.endDate;
-  const dueColor = t.due > 0 ? C.red : t.due < 0 ? C.amber : C.green;
+  const net = t.net;                                     // जमा (security) गिनकर — बिना जमा के यही due है
+  const dueColor = net > 0 ? C.red : net < 0 ? C.amber : C.green;
   return (
     <div style={{ ...card, borderLeft: `5px solid ${dueColor}` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -196,16 +213,19 @@ function PersonCard({ L, onOpen, onAct }) {
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 11.5, color: C.sub, fontWeight: 800 }}>{t.due > 0 ? '👉 अभी देना है' : t.due < 0 ? '🤝 ज़्यादा दे दिया' : '✅ हिसाब बराबर'}</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: dueColor }}>{rs(Math.abs(t.due))}</div>
+          <div style={{ fontSize: 11.5, color: C.sub, fontWeight: 800 }}>{net > 0 ? '👉 अभी देना है' : net < 0 ? (t.depositHeld > 0 ? '🤝 वापस लेना है' : '🤝 ज़्यादा दे दिया') : '✅ हिसाब बराबर'}</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: dueColor }}>{rs(Math.abs(net))}</div>
+          {t.depositHeld !== 0 && <div style={{ fontSize: 11, color: C.sub }}>जमा {rs(t.depositHeld)} गिनकर</div>}
         </div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, fontSize: 12.5 }}>
         <span style={chip}>✅ बना ({t.months} महीने): <b>{rs(t.earnedDone)}</b></span>
         <span style={chip}>💵 दिया: <b>{rs(t.paid)}</b></span>
         {t.advance > 0 && <span style={chip}>🤝 एडवांस: <b>{rs(t.advance)}</b></span>}
-        {t.incentive > 0 && <span style={chip}>⭐ इंसेंटिव/बोनस: <b>{rs(t.incentive)}</b></span>}
-        {t.cuts > 0 && <span style={chip}>✂️ कटौती: <b>{rs(t.cuts)}</b></span>}
+        {t.incentive > 0 && <span style={chip}>{e.type === 'rent' ? '➕ बिल/बक़ाया' : '⭐ इंसेंटिव/बोनस'}: <b>{rs(t.incentive)}</b></span>}
+        {t.cuts > 0 && <span style={chip}>{e.type === 'rent' ? '➖ छूट' : '✂️ कटौती'}: <b>{rs(t.cuts)}</b></span>}
+        {t.depositGiven > 0 && <span style={chip}>🔐 जमा अभी: <b>{rs(t.depositHeld)}</b></span>}
+        {t.depositGiven > 0 && <span style={chip}>{t.due >= 0 ? '🏠 किराया बाक़ी' : '🏠 किराया ज़्यादा दिया'}: <b>{rs(Math.abs(t.due))}</b></span>}
       </div>
       {run && !run.notStarted && !ended && (
         <div style={{ background: C.soft, borderRadius: 10, padding: '7px 9px', marginTop: 8, fontSize: 12.5, lineHeight: 1.6 }}>
@@ -215,7 +235,7 @@ function PersonCard({ L, onOpen, onAct }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
-        <button onClick={() => onAct('pay')} style={{ ...btn(C.green), flex: 1 }}>💵 पैसे / इंसेंटिव</button>
+        <button onClick={() => onAct('pay')} style={{ ...btn(C.green), flex: 1 }}>{e.type === 'rent' ? '💵 किराया / जमा' : '💵 पैसे / इंसेंटिव'}</button>
         <button onClick={onOpen} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>📒 खाता · पर्ची</button>
         {!ended && <button onClick={() => onAct('revise')} style={{ ...btn('#fff', C.blue, C.line), flex: 1 }}>📈 वेतन बदलें</button>}
       </div>
@@ -236,7 +256,7 @@ function Khata({ L, st, today, onClose, onAct, reload }) {
   const fyFirst = Number(e.startDate.slice(5, 7)) >= 4 ? Number(e.startDate.slice(0, 4)) : Number(e.startDate.slice(0, 4)) - 1;
   const [fy, setFy] = useState(fyNow);
   const cancelPay = async (p) => {
-    if (!window.confirm(`यह entry हटाएँ?\n${TYPE_LABEL[p.type] || p.type} ${rs(p.amount)} · ${fmtFull(p.day)}`)) return;
+    if (!window.confirm(`यह entry हटाएँ?\n${labelOf(p.type, e)} ${rs(p.amount)} · ${fmtFull(p.day)}`)) return;
     try { await jfetch(`/api/salaries/${p._id}`, { method: 'DELETE' }); reload(); } catch (x) { setMsg('⚠️ ' + x.message); }
   };
   const share = () => {
@@ -249,6 +269,17 @@ function Khata({ L, st, today, onClose, onAct, reload }) {
     try { await jfetch(`/api/salary-entities/${e._id}/revise/remove`, { method: 'POST', body: JSON.stringify({ from }) }); reload(); } catch (x) { setMsg('⚠️ ' + x.message); }
   };
   const rows = [...L.months].reverse();
+  // 🔄 जमा में से बाक़ी किराया काटो (जितना हो सके)
+  const settleDeposit = async () => {
+    const amt = Math.round(Math.min(t.depositHeld, t.due));
+    if (!window.confirm(`जमा ${rs(t.depositHeld)} में से बाक़ी किराया ${rs(amt)} काटें?\nइसके बाद जमा ${rs(t.depositHeld - amt)} बचेगी।`)) return;
+    try {
+      const day = e.endDate && e.endDate < today ? e.endDate : today;
+      await jfetch('/api/salaries', { method: 'POST', body: JSON.stringify({ staffName: e.name, staffId: e.staffRef || String(e.name).toLowerCase().replace(/\s+/g, '_'), staffPosition: 'Rent',
+        type: 'deposit_adjust', amount: amt, paymentDate: day, forMonth: Number(day.slice(5, 7)), forYear: Number(day.slice(0, 4)), notes: 'जमा से किराया काटा', paidBy: 'मालिक' }) });
+      reload();
+    } catch (x) { setMsg('⚠️ ' + x.message); }
+  };
   return (
     <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.55)', overflowY: 'auto', padding: '14px 8px 90px' }} onClick={ev => ev.target === ev.currentTarget && onClose()}>
       <div style={{ maxWidth: 860, margin: '0 auto', background: C.bg, borderRadius: 16, padding: 12 }}>
@@ -261,17 +292,23 @@ function Khata({ L, st, today, onClose, onAct, reload }) {
         </div>
 
         <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: 8 }}>
-          {[['✅ पूरे महीनों का बना', rs(t.earnedDone), C.ink], ['💵 वेतन दिया', rs(t.salaryPaid), C.green], ['🤝 एडवांस दिया', rs(t.advance), C.amber],
+          {(isStaff ? [['✅ पूरे महीनों का बना', rs(t.earnedDone), C.ink], ['💵 वेतन दिया', rs(t.salaryPaid), C.green], ['🤝 एडवांस दिया', rs(t.advance), C.amber],
             ['⭐ इंसेंटिव/बोनस', rs(t.incentive), C.blue], ['✂️ कटौती', rs(t.cuts), C.sub], ...(t.tds ? [['🏛️ TDS', rs(t.tds), C.purple]] : []),
-            [t.due >= 0 ? '👉 अभी देना है' : '🤝 ज़्यादा दे दिया', rs(Math.abs(t.due)), t.due > 0 ? C.red : t.due < 0 ? C.amber : C.green]].map(([l, v, c]) => (
+            [t.due >= 0 ? '👉 अभी देना है' : '🤝 ज़्यादा दे दिया', rs(Math.abs(t.due)), t.due > 0 ? C.red : t.due < 0 ? C.amber : C.green]]
+          : [['✅ पूरे महीनों का किराया', rs(t.earnedDone), C.ink], ['🏠 किराया दिया', rs(t.salaryPaid + t.advance), C.green],
+            ...(t.incentive ? [['➕ बिल/बक़ाया', rs(t.incentive), C.blue]] : []), ...(t.cuts ? [['➖ छूट', rs(t.cuts), C.sub]] : []),
+            ...(t.depositGiven ? [['🔐 जमा दी', rs(t.depositGiven), C.purple], ['🔄 जमा से कटा', rs(t.depositAdjusted), C.sub], ...(t.depositBack ? [['↩️ जमा वापस मिली', rs(t.depositBack), C.sub]] : []), ['🔐 जमा अभी बाक़ी', rs(t.depositHeld), C.purple]] : []),
+            [t.due >= 0 ? '🏠 किराया बाक़ी' : '🏠 किराया ज़्यादा दिया', rs(Math.abs(t.due)), t.due > 0 ? C.red : C.amber],
+            [t.net > 0 ? '👉 अंतिम: देना है' : t.net < 0 ? '👉 अंतिम: वापस लेना है' : '✅ अंतिम: बराबर', rs(Math.abs(t.net)), t.net > 0 ? C.red : t.net < 0 ? C.amber : C.green]]).map(([l, v, c]) => (
             <div key={l}><div style={{ fontSize: 11.5, color: C.sub, fontWeight: 700 }}>{l}</div><div style={{ fontSize: 18, fontWeight: 900, color: c }}>{v}</div></div>
           ))}
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-          <button onClick={() => onAct('pay')} style={btn(C.green)}>💵 पैसे / इंसेंटिव</button>
+          <button onClick={() => onAct('pay')} style={btn(C.green)}>{isStaff ? '💵 पैसे / इंसेंटिव' : '💵 किराया / जमा'}</button>
           {!ended && <button onClick={() => onAct('revise')} style={btn(C.blue)}>📈 वेतन बदलें</button>}
           <button onClick={share} style={btn('#25D366')}>📤 हिसाब भेजें</button>
+          {t.depositHeld > 0 && t.due > 0 && <button onClick={settleDeposit} style={btn(C.purple)}>🔄 जमा से किराया बराबर करें</button>}
           {!e.virtual && <button onClick={() => onAct('edit')} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>}
           {!ended && <button onClick={() => onAct('left')} style={btn('#fff', C.amber, C.line)}>🚪 {isStaff ? 'काम छोड़ा' : 'किराया बंद'}</button>}
           {ended && !e.virtual && <button onClick={() => onAct('rejoin')} style={btn('#fff', C.green, C.line)}>↩️ वापस चालू</button>}
@@ -338,15 +375,16 @@ function MonthDetail({ m, L, isStaff, onAct, cancelPay, st }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
         <div>
           {row('पिछला बाक़ी', m.opening >= 0 ? rs(m.opening) : `${rs(-m.opening)} ज़्यादा दिया`)}
-          {row(`वेतन ${rs(m.rate)}${m.partial ? ` × ${m.active}/${m.dim} दिन` : ''}`, rs(m.base))}
+          {row(`${isStaff ? 'वेतन' : 'किराया'} ${rs(m.rate)}${m.partial ? ` × ${m.active}/${m.dim} दिन` : ''}`, rs(m.base))}
           {isStaff && m.absent > 0 && row(`छुट्टी ${m.absent} दिन × ${rs(m.perDay)}`, `− ${rs(m.absentCut)}`, C.red)}
           {isStaff && m.lateCount > 0 && row(`देरी ${m.lateCount} बार`, `− ${rs(m.lateCut)}`, C.red)}
           {m.incentive > 0 && row('इंसेंटिव', `+ ${rs(m.incentive)}`, C.green)}
-          {m.bonus > 0 && row('बोनस', `+ ${rs(m.bonus)}`, C.green)}
+          {m.bonus > 0 && row(isStaff ? 'बोनस' : 'बिल / बक़ाया जोड़ा', `+ ${rs(m.bonus)}`, C.green)}
           {m.insurance > 0 && row('Insurance', `− ${rs(m.insurance)}`, C.red)}
-          {m.fine > 0 && row('जुर्माना/नुकसान', `− ${rs(m.fine)}`, C.red)}
+          {m.fine > 0 && row(isStaff ? 'जुर्माना/नुकसान' : 'छूट', `− ${rs(m.fine)}`, C.red)}
           <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 3 }}>{row(m.running ? 'इस महीने बनेगा (अभी तक के हिसाब से)' : 'इस महीने बना', rs(m.earned), C.ink)}</div>
-          {row('इस महीने दिया', `− ${rs(m.paid)}`, C.green)}
+          {row(m.depAdjust ? `इस महीने दिया (जमा से ${rs(m.depAdjust)} सहित)` : 'इस महीने दिया', `− ${rs(m.paid)}`, C.green)}
+          {(m.depGiven > 0 || m.depBack > 0) && row('🔐 जमा (किराये में नहीं गिनी)', `${m.depGiven ? `दी ${rs(m.depGiven)}` : ''}${m.depBack ? ` वापस ${rs(m.depBack)}` : ''}`, C.purple)}
           <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 3 }}>{row('महीने के अंत में बाक़ी', m.closing >= 0 ? rs(m.closing) : `${rs(-m.closing)} ज़्यादा दिया`, m.closing > 0 ? C.red : C.amber)}</div>
         </div>
         <div>
@@ -367,9 +405,12 @@ function MonthDetail({ m, L, isStaff, onAct, cancelPay, st }) {
         {[...m.items, ...m.extras].length === 0 && <div style={{ fontSize: 12.5, color: C.sub }}>कोई नहीं</div>}
         {[...m.items, ...m.extras].sort((a, b) => a.day.localeCompare(b.day)).map(p => (
           <div key={p._id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 13, padding: '3px 0', borderTop: `1px dashed ${C.line}` }}>
-            <span><b style={{ color: ['advance'].includes(p.type) ? C.amber : ['insurance', 'deduction'].includes(p.type) ? C.red : ['incentive', 'bonus'].includes(p.type) ? C.blue : C.green }}>{TYPE_LABEL[p.type] || p.type}</b> {rs(p.amount)} · {fmtD(p.day)}
+            <span><b style={{ color: ['advance'].includes(p.type) ? C.amber : ['insurance', 'deduction'].includes(p.type) ? C.red : ['incentive', 'bonus'].includes(p.type) ? C.blue : String(p.type).startsWith('deposit') ? C.purple : C.green }}>{labelOf(p.type, L.e)}</b> {rs(p.amount)} · {fmtD(p.day)}
               {p.paymentMode && p.paymentMode !== 'CASH' ? ` · ${p.paymentMode}` : ''}{p.notes ? <span style={{ color: C.sub }}> · {p.notes}</span> : ''}</span>
-            <button onClick={() => cancelPay(p)} title="हटाएँ" aria-label="entry हटाएँ" style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>✕</button>
+            <span style={{ whiteSpace: 'nowrap' }}>
+              <button onClick={() => onAct('retype', { pay: p })} title="प्रकार बदलें" aria-label="entry का प्रकार बदलें" style={{ background: 'none', border: 'none', color: C.blue, cursor: 'pointer', fontSize: 12 }}>🔁 बदलें</button>
+              <button onClick={() => cancelPay(p)} title="हटाएँ" aria-label="entry हटाएँ" style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>✕</button>
+            </span>
           </div>
         ))}
       </div>
@@ -449,7 +490,7 @@ function printSlip(L, m, st) {
   let rows = '';
   for (let i = 0; i < n; i++) rows += `<tr><td>${esc(earn[i]?.[0] || '')}</td><td class="r">${earn[i] ? inr(earn[i][1]) : ''}</td><td>${esc(ded[i]?.[0] || '')}</td><td class="r">${ded[i] ? inr(ded[i][1]) : ''}</td></tr>`;
   const gross = earn.reduce((t, x) => t + x[1], 0), dsum = ded.reduce((t, x) => t + x[1], 0);
-  const payRows = m.items.map(p => `<tr><td>${fmtFull(p.day)}</td><td>${esc(TYPE_LABEL[p.type] || p.type)}</td><td>${esc(p.paymentMode || 'CASH')}</td><td class="r">${inr(p.amount)}</td></tr>`).join('') || '<tr><td colspan="4">इस महीने कोई भुगतान नहीं</td></tr>';
+  const payRows = m.items.map(p => `<tr><td>${fmtFull(p.day)}</td><td>${esc(labelOf(p.type, L.e))}</td><td>${esc(p.paymentMode || 'CASH')}</td><td class="r">${inr(p.amount)}</td></tr>`).join('') || '<tr><td colspan="4">इस महीने कोई भुगतान नहीं</td></tr>';
   const body = `${header(`सैलरी पर्ची — ${fmtMonth(m.mk)}${m.running ? ' (महीना चालू — अभी तक का)' : ''}`)}
 ${empTable(L, st)}
 ${isStaff ? `<table><tr><th>महीने के दिन</th><th>काम के दिन</th><th>अब तक</th><th>आए</th><th>छुट्टी (कटी)</th><th>आधे दिन</th><th>देरी</th></tr>
@@ -525,6 +566,7 @@ function Modal({ m, st, today, close, reload, ents }) {
   if (kind === 'pay') return <PayForm {...P} st={st} />;
   if (kind === 'revise') return <ReviseForm {...P} />;
   if (kind === 'attfix') return <AttFixForm {...P} month={m.month} />;
+  if (kind === 'retype') return <RetypeForm {...P} pay={m.pay} />;
   if (kind === 'left') return <LeftForm {...P} />;
   if (kind === 'add' || kind === 'edit') return <EntityForm {...P} edit={kind === 'edit'} ents={ents} />;
   if (kind === 'rejoin') {
@@ -559,9 +601,31 @@ const monthOptions = (L, today, back = 6, fwd = 0) => {
   return out.reverse();
 };
 
+// 🔁 पहले से डाली entry का प्रकार बदलें (जैसे "किराया दिया" को "सिक्योरिटी जमा दी" बनाना)
+function RetypeForm({ L, e, busy, run, close, msg, pay }) {
+  const [type, setType] = useState(pay.type || 'salary');
+  const list = typesFor(e);
+  const known = list.some(x => x[0] === pay.type);
+  return (
+    <Sheet title={`🔁 entry का प्रकार बदलें`} close={close} msg={msg}>
+      <div style={{ background: C.soft, borderRadius: 10, padding: '8px 10px', fontSize: 13, marginBottom: 10 }}>
+        {fmtFull(pay.day)} · <b>{rs(pay.amount)}</b> · अभी: <b>{labelOf(pay.type, e)}</b>{pay.notes ? ` · ${pay.notes}` : ''}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+        {(known ? list : [[pay.type, labelOf(pay.type, e), ''], ...list]).map(([k, l]) => (
+          <button key={k} onClick={() => setType(k)} style={{ ...btn(type === k ? C.ink : '#fff', type === k ? '#fff' : C.ink, type === k ? C.ink : C.line), padding: '8px 6px', fontSize: 12.5 }}>{l}</button>
+        ))}
+      </div>
+      <div style={{ fontSize: 11.5, color: C.sub, margin: '6px 0' }}>{list.find(x => x[0] === type)?.[2]}</div>
+      <button disabled={busy || type === pay.type} onClick={() => run(() => jfetch(`/api/salaries/${pay._id}`, { method: 'PUT', body: JSON.stringify({ type }) }))}
+        style={{ ...btn(C.blue), width: '100%', marginTop: 6, fontSize: 15, opacity: type === pay.type ? .5 : 1 }}>{busy ? '⏳' : '✅ सेव करें'}</button>
+    </Sheet>
+  );
+}
+
 function PayForm({ L, today, busy, run, close, msg, st }) {
   const { e, totals: t, run: cur } = L;
-  const [type, setType] = useState(t.due > 0 ? 'salary' : 'advance');
+  const [type, setType] = useState(t.due > 0 || e.type === 'rent' ? 'salary' : 'advance');
   const [amount, setAmount] = useState(t.due > 0 ? String(Math.round(t.due)) : '');
   const [date, setDate] = useState(today);
   const [forMk, setForMk] = useState(today.slice(0, 7));
@@ -569,8 +633,10 @@ function PayForm({ L, today, busy, run, close, msg, st }) {
   const [note, setNote] = useState('');
   const n = Number(amount) || 0;
   const perMonth = PER_MONTH_TYPES.includes(type);
-  const isAdd = type === 'incentive' || type === 'bonus';
-  const after = isAdd ? t.due + n : t.due - n;
+  const eff = dueEffect(type);
+  const after = t.due + eff * n;                                       // किराया/वेतन बाक़ी
+  const held = t.depositHeld + (type === 'deposit' ? n : type === 'deposit_back' || type === 'deposit_adjust' ? -n : 0);
+  const isRent = e.type === 'rent';
   const save = () => run(async () => {
     if (!(n > 0)) throw new Error('रक़म भरें');
     const x = await ensureEntity(e);
@@ -582,17 +648,23 @@ function PayForm({ L, today, busy, run, close, msg, st }) {
     }) });
   });
   return (
-    <Sheet title={`💵 ${e.name} — पैसे / इंसेंटिव`} close={close} msg={msg}>
+    <Sheet title={`💵 ${e.name} — ${e.type === 'rent' ? 'किराया / जमा' : 'पैसे / इंसेंटिव'}`} close={close} msg={msg}>
       <div style={{ background: C.soft, borderRadius: 10, padding: '8px 10px', fontSize: 13, marginBottom: 10 }}>
         {t.due > 0 ? <>👉 अभी देना है <b style={{ color: C.red }}>{rs(t.due)}</b> (पूरे हुए महीने)</> : t.due < 0 ? <>🤝 पहले से <b style={{ color: C.amber }}>{rs(-t.due)}</b> ज़्यादा दिया है</> : '✅ अभी हिसाब बराबर है'}
+        {t.depositGiven > 0 && <div>🔐 जमा अभी: <b style={{ color: C.purple }}>{rs(t.depositHeld)}</b></div>}
         {cur && !cur.notStarted && !e.endDate && <div style={{ color: C.sub }}>{fmtMonth(cur.mk)} (चालू) — अभी तक के हिसाब से {rs(cur.earned)} बनेगा</div>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
-        {TYPES.filter(([k]) => e.type !== 'rent' || ['salary', 'advance', 'deduction'].includes(k)).map(([k, l]) => (
-          <button key={k} onClick={() => setType(k)} style={{ ...btn(type === k ? C.ink : '#fff', type === k ? '#fff' : C.ink, type === k ? C.ink : C.line), padding: '8px 6px', fontSize: 12.5 }}>{l}</button>
+        {typesFor(e).map(([k, l]) => (
+          <button key={k} onClick={() => {
+            setType(k);
+            // किराये में बिल/छूट अक्सर पुराने हिसाब की होती है — पिछला पूरा महीना चुनो ताकि असर तुरंत दिखे
+            if (isRent && PER_MONTH_TYPES.includes(k)) { const done = L.months.filter(m => !m.running && !m.notStarted); if (done.length) setForMk(done[done.length - 1].mk); }
+            if (k === 'deposit_adjust' && t.due > 0 && t.depositHeld > 0) setAmount(String(Math.round(Math.min(t.due, t.depositHeld))));
+          }} style={{ ...btn(type === k ? C.ink : '#fff', type === k ? '#fff' : C.ink, type === k ? C.ink : C.line), padding: '8px 6px', fontSize: 12.5 }}>{l}</button>
         ))}
       </div>
-      <div style={{ fontSize: 11.5, color: C.sub, marginBottom: 8 }}>{TYPES.find(x => x[0] === type)?.[2]}</div>
+      <div style={{ fontSize: 11.5, color: C.sub, marginBottom: 8 }}>{typesFor(e).find(x => x[0] === type)?.[2]}</div>
       <label style={{ fontSize: 13, fontWeight: 800 }}>रक़म (₹)
         <input type="number" inputMode="numeric" value={amount} onChange={ev => setAmount(ev.target.value)} style={{ ...fld, fontSize: 20, fontWeight: 900, marginTop: 3 }} autoFocus />
       </label>
@@ -616,7 +688,8 @@ function PayForm({ L, today, busy, run, close, msg, st }) {
         <label style={{ fontSize: 13, fontWeight: 800 }}>तारीख़<input type="date" value={date} max={today} onChange={ev => setDate(ev.target.value)} style={{ ...fld, marginTop: 3 }} /></label>
       </div>
       <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="नोट / कारण (वैकल्पिक)" style={{ ...fld, marginTop: 8 }} />
-      {n > 0 && <div style={{ fontSize: 13, marginTop: 8, fontWeight: 700 }}>इसके बाद: {after > 0 ? <span style={{ color: C.red }}>{rs(after)} देना बाक़ी</span> : after < 0 ? <span style={{ color: C.amber }}>{rs(-after)} ज़्यादा दिया (आगे के वेतन से कटेगा)</span> : <span style={{ color: C.green }}>हिसाब बराबर ✅</span>}
+      {n > 0 && <div style={{ fontSize: 13, marginTop: 8, fontWeight: 700 }}>इसके बाद: {after > 0 ? <span style={{ color: C.red }}>{rs(after)} {isRent ? 'किराया' : 'देना'} बाक़ी</span> : after < 0 ? <span style={{ color: C.amber }}>{rs(-after)} ज़्यादा दिया{isRent ? '' : ' (आगे के वेतन से कटेगा)'}</span> : <span style={{ color: C.green }}>हिसाब बराबर ✅</span>}
+        {(held !== 0 || t.depositGiven > 0) && <span style={{ color: C.purple }}> · 🔐 जमा {rs(held)}</span>}
         {perMonth && forMk === today.slice(0, 7) && <span style={{ color: C.sub, fontWeight: 500 }}> (चालू महीना पूरा होने पर)</span>}</div>}
       <button disabled={busy} onClick={save} style={{ ...btn(C.green), width: '100%', marginTop: 10, fontSize: 15 }}>{busy ? '⏳' : '✅ सेव करें'}</button>
     </Sheet>
