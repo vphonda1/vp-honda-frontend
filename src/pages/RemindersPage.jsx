@@ -44,9 +44,10 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
-import { showInAppToast, requestNotificationPermission } from '../utils/smartUtils';
+import { showInAppToast } from '../utils/smartUtils';
 import { normKey, isRealRegNo, consolidateServiceData, displayRegNo } from '../utils/vehicleIdentity';
-import { buildReminders as buildRemindersFromData, SERVICE_KEY_MAP, PRIORITY, reminderStats, NOTIFY_LADDER } from '../utils/reminderEngine';
+import { buildReminders as buildRemindersFromData, SERVICE_KEY_MAP, PRIORITY, reminderStats, NOTIFY_LADDER, istDay, istToday } from '../utils/reminderEngine';
+import ReminderHealth from '../components/ReminderHealth';
 import ReminderPushButton from '../components/ReminderPushButton';
 
 // ── Small helpers ────────────────────────────────────────────────────────────
@@ -55,7 +56,7 @@ const setLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const greet = () => { const h = new Date().getHours(); return h < 12 ? '🌅 सुप्रभात' : h < 17 ? '☀️ नमस्कार' : '🌙 शुभ संध्या'; };
 const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }) : '—';
 const fmtTime = d => d ? new Date(d).toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' }) : '';
-const todayISO = () => new Date().toISOString().split('T')[0];
+const todayISO = () => istToday();               // 🆕 भारत की तारीख़ (पहले सुबह 5:30 तक कल की आती थी)
 const DAY = 86400000;
 
 const CALL_STATUS = [
@@ -181,7 +182,6 @@ export default function RemindersPage() {
   const [activeR,     setActiveR]     = useState(null);
   const [fuForm,      setFuForm]      = useState({ status:'called', note:'', nextCallDate:'' });
   const [doneForm,    setDoneForm]    = useState({ km:'', date:todayISO(), amount:'', remarks:'' });
-  const [notifStatus, setNotifStatus] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'default');
   const [dupInfo,     setDupInfo]     = useState([]);   // कौन-कौन से duplicate जोड़े गए
   const [cleaning,    setCleaning]    = useState(false);
   const [manual,      setManual]      = useState([]);   // हाथ से जोड़े गए reminders
@@ -365,7 +365,9 @@ export default function RemindersPage() {
   // ══════════════════════════════════════════════════════════════════════════
   // REMINDER STATE — पूरा हुआ / बाद में / बंद करो
   // ══════════════════════════════════════════════════════════════════════════
-  const patchState = async (r, payload) => {
+  const patchState = async (r, payload0) => {
+    // 🆕 बंद करते समय "किस बार का" भी लिखो — नई रक़म / अगले साल का insurance फिर याद आए
+    const payload = payload0.closedAt && r.stateKey ? { ...payload0, forKey: r.stateKey } : payload0;
     // localStorage तुरंत (UI तेज़ लगे)
     const sd = getLS('customerServiceData', {});
     if (!sd[r.regNo]) sd[r.regNo] = {};
@@ -442,7 +444,7 @@ export default function RemindersPage() {
   };
 
   const snooze = async (r, days) => {
-    const until = new Date(Date.now() + days * DAY).toISOString();
+    const until = istDay(new Date(Date.now() + days * DAY));      // उसी तारीख़ को वापस आएगा
     if (isLead(r)) {
       await leadPatch(r, { nextFollowUp: until.slice(0, 10) });
       setSyncMsg(`⏰ अगली call ${days} दिन बाद`); setTimeout(() => setSyncMsg(''), 3000);
@@ -462,7 +464,7 @@ export default function RemindersPage() {
     const d = window.prompt('📅 किस तारीख़ तक टालें? (YYYY-MM-DD)', todayISO());
     if (!d) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { window.alert('सही format: YYYY-MM-DD'); return; }
-    const days = Math.max(1, Math.ceil((new Date(d) - Date.now()) / DAY));
+    const days = Math.max(1, Math.round((Date.parse(d) - Date.parse(istToday())) / DAY));
     snooze(r, days);
   };
 
@@ -561,7 +563,8 @@ export default function RemindersPage() {
       await fetch(api(`/api/service-data/${encodeURIComponent(r.regNo)}`), {
         method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(clean),
       });
-      await patchState(r, { closedAt:new Date().toISOString(), reason:'पूरा हुआ' });
+      // 🆕 आधा भुगतान आया तो बाक़ी रक़म का रिमाइंडर चालू रहे (पहले वह भी हमेशा के लिए बंद हो जाता था)
+      if (!(r.type === 'payment' && rec.pendingAmount > 0)) await patchState(r, { closedAt:new Date().toISOString(), reason:'पूरा हुआ' });
       await fetch(api('/api/follow-ups'), {
         method:'POST', headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({ reminderId:r.id, customerName:r.customerName, phone:r.customerPhone, regNo:r.regNo, date:new Date().toISOString(), status:'done', note, by:'Admin' }),
@@ -590,7 +593,7 @@ export default function RemindersPage() {
     } catch {}
     // "बाद में" चुना तो अगली call तक notification रोक दें
     if (fuForm.nextCallDate) {
-      await patchState(activeR, { snoozeUntil:new Date(fuForm.nextCallDate).toISOString(), reason:'अगली call की तारीख़ तय' });
+      await patchState(activeR, { snoozeUntil:fuForm.nextCallDate, reason:'अगली call की तारीख़ तय' });
     }
     setShowFU(false); setFuForm({ status:'called', note:'', nextCallDate:'' }); setActiveR(null);
     setSyncMsg('✅ Follow-up सेव हुआ'); setTimeout(() => setSyncMsg(''), 2500);
@@ -1076,68 +1079,8 @@ export default function RemindersPage() {
           </div>
         )}
 
-        {/* 🔔 NOTIFICATION की सेहत — "कभी आते हैं कभी नहीं" खुद जाँचने के लिए */}
-        {notifStatus === 'granted' && (
-          <details style={{ background:'rgba(255,255,255,.025)', border:'1px solid rgba(255,255,255,.08)', borderRadius:12, padding:'10px 14px', marginBottom:12 }}>
-            <summary style={{ color:'#94a3b8', fontSize:11.5, fontWeight:700, cursor:'pointer' }}>
-              🔔 Notification कैसे और कब आएँगी — जाँचें
-            </summary>
-            <div style={{ marginTop:10, display:'grid', gap:8, fontSize:11, color:'#64748b' }}>
-              <p style={{ margin:0 }}>
-                <b style={{ color:'#cbd5e1' }}>सीढ़ी:</b> हर reminder पर{' '}
-                {NOTIFY_LADDER.filter(d => d > 0).map(d => `${d} दिन पहले`).join(' → ')} → due के दिन → overdue.
-                हर पड़ाव पर सिर्फ़ एक notification.
-              </p>
-              <p style={{ margin:0 }}>
-                <b style={{ color:'#cbd5e1' }}>App खुली है:</b> तुरंत in-app ·{' '}
-                <b style={{ color:'#cbd5e1' }}>App बंद है:</b> server push (Vercel Cron, दिन में 6 बार)
-              </p>
-              <div style={{ display:'flex', gap:7, flexWrap:'wrap', marginTop:3 }}>
-                <button onClick={async () => {
-                  try {
-                    const r = await fetch(api('/api/push/health'));
-                    const d = await r.json();
-                    const per = Object.entries(d.devicesPerUser || {}).map(([k, v]) => `  ${k}: ${v}`).join('\n') || '  कोई नहीं';
-                    window.alert(`🔔 Push की हालत\n\nRegistered devices: ${d.devicesSubscribed}\nDatabase: ${d.db}\n\nकिस user के कितने device:\n${per}\n\n${d.devicesSubscribed === 0 ? '⚠️ एक भी device registered नहीं — इसीलिए notification नहीं आ रही.' : '✅ ठीक है'}`);
-                  } catch (e) { window.alert('⚠️ Backend से जवाब नहीं मिला: ' + e.message); }
-                }} style={{ ...S.btn('rgba(255,255,255,.07)'), fontSize:11 }}>
-                  📡 कितने device जुड़े हैं?
-                </button>
-                <button onClick={async () => {
-                  try {
-                    const reg = await navigator.serviceWorker.ready;
-                    await reg.showNotification('✅ Test — VP Honda', {
-                      body:'यह दिखी तो notifications ठीक काम कर रही हैं.',
-                      icon:'/logo.png', badge:'/icons/icon-96x96.png', tag:'vp-test-' + Date.now(),
-                      data:{ url:'/reminders' },
-                    });
-                  } catch (e) { window.alert('⚠️ ' + e.message); }
-                }} style={{ ...S.btn('rgba(255,255,255,.07)'), fontSize:11 }}>
-                  🧪 Test notification
-                </button>
-              </div>
-            </div>
-          </details>
-        )}
-
-        {/* NOTIFICATION PERMISSION */}
-        {notifStatus !== 'granted' && (
-          <div style={{ background:'linear-gradient(135deg,#1e3a8a22,#1e3a8a08)', border:'1px solid #3b82f655', borderRadius:12, padding:'11px 15px', marginBottom:14, display:'flex', alignItems:'center', gap:11, flexWrap:'wrap' }}>
-            <span style={{ fontSize:22 }}>🔔</span>
-            <div style={{ flex:1, minWidth:180 }}>
-              <p style={{ color:'#bfdbfe', fontWeight:700, fontSize:12.5, margin:0 }}>
-                {notifStatus === 'denied' ? 'Phone notifications बंद हैं' : 'Phone पर reminder पाना चाहते हैं?'}
-              </p>
-              <p style={{ color:'#64748b', fontSize:10.5, margin:'2px 0 0' }}>
-                {notifStatus === 'denied' ? 'Chrome → Settings → Site settings → Notifications से चालू करें' : 'App बंद होने पर भी reminder मिलेंगे'}
-              </p>
-            </div>
-            {notifStatus !== 'denied' && (
-              <button onClick={async () => { const ok = await requestNotificationPermission(); setNotifStatus(ok ? 'granted' : Notification.permission); }}
-                style={S.btn('linear-gradient(135deg,#3b82f6,#1d4ed8)')}>चालू करें</button>
-            )}
-          </div>
-        )}
+        {/* 🔔 रिमाइंडर की हालत — इस फ़ोन पर चालू हैं? आज कौन-सा गया? */}
+        <ReminderHealth />
 
         {/* ═══ SMART DASHBOARD — Total | Today | Upcoming | Overdue | Completed ═══ */}
         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(104px,1fr))', gap:9, marginBottom:12 }}>
