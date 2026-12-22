@@ -19,7 +19,28 @@
 //   • Login के बाद यह device push-notification के लिए दर्ज (ensurePushSubscription)
 // ════════════════════════════════════════════════════════════════════════════
 
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, lazy as reactLazy, Suspense } from 'react';
+
+// 🆕 नए deploy के बाद पुराना खुला app पुरानी file (chunk) माँगता है → "Failed to fetch dynamically
+//    imported module" crash. ऐसा होने पर एक बार अपने-आप page reload (नया version आ जाता है).
+//    20 सेकंड में दोबारा हो तो reload नहीं — असली गड़बड़ी (internet बंद) error screen पर दिखे.
+const CHUNK_ERR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|Unable to preload CSS/i;
+function reloadOnceForNewVersion() {
+  try {
+    const last = Number(sessionStorage.getItem('vpChunkReload') || 0);
+    if (Date.now() - last < 20000) return false;
+    sessionStorage.setItem('vpChunkReload', String(Date.now()));
+  } catch { /* storage बंद हो तब भी एक बार reload */ }
+  window.location.reload();
+  return true;
+}
+const lazy = (factory) => reactLazy(() => factory().catch((err) => {
+  if (CHUNK_ERR.test(String(err?.message || err)) && reloadOnceForNewVersion()) return new Promise(() => {});   // reload होने तक रुको
+  throw err;
+}));
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (ev) => { if (reloadOnceForNewVersion()) ev.preventDefault(); });
+}
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
