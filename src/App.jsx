@@ -89,7 +89,6 @@ const PriceListPage              = lazy(() => import('./pages/PriceListPage'));
 const DocumentVault              = lazy(() => import('./pages/DocumentVault'));
 const AdvancedPDFImporter        = lazy(() => import('./pages/AdvancedPDFImporter'));
 const StaffManagementPage        = lazy(() => import('./pages/StaffManagementPage'));
-const SalaryManagementPage       = lazy(() => import('./pages/SalaryManagementPage'));   // पुराना पेज — /salary-management/old
 const SalaryKhataPage            = lazy(() => import('./pages/SalaryKhataPage'));        // 🆕 सरल सैलरी खाता
 const AttendanceDashboardPage    = lazy(() => import('./pages/AttendanceDashboardPage')); // 🆕 हाज़िरी डैशबोर्ड
 const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
@@ -344,7 +343,7 @@ export default function App() {
               <Route path="/staff-management"  element={<StaffManagementPage />} />
               <Route path="/salary-management" element={<AdminOnly user={user}><SalaryKhataPage /></AdminOnly>} />   {/* 🆕 सरल खाता */}
               <Route path="/attendance-dashboard" element={<AdminOnly user={user}><AttendanceDashboardPage /></AdminOnly>} />   {/* 🆕 हाज़िरी डैशबोर्ड */}
-              <Route path="/salary-management/old" element={<AdminOnly user={user}><SalaryManagementPage /></AdminOnly>} />
+              <Route path="/salary-management/old" element={<Navigate to="/salary-management" replace />} />   {/* 🆕 एक ही सैलरी पेज */}
               <Route path="/rto" element={<RtoPage user={user} />} />   {/* 🆕 🚗 RTO बाक़ी */}
 
               {/* बातचीत */}
