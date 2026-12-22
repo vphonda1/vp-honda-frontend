@@ -138,6 +138,7 @@ const StaffFormFields = ({ data, setData, showBank = true }) => (
   );
 
 export default function StaffManagementPage() {
+  const navigateTo = useNavigate();   // 🆕 नए सैलरी खाते पर जाने के लिए
   const [staffList, setStaffList] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState({});
   const [paymentHistory, setPaymentHistory] = useState({});
@@ -2059,6 +2060,13 @@ export default function StaffManagementPage() {
               </div>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
+              {/* 🆕 नया सैलरी खाता — हाज़िरी + सारे भुगतान + वेतन-बदलाव का इतिहास एक साथ (मालिक) */}
+              {isAdmin && (
+                <button onClick={() => navigateTo(`/salary-management${selectedStaffPaySlip ? `?staff=${encodeURIComponent(selectedStaffPaySlip.name)}` : ''}`)}
+                  className="w-full bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg py-2.5 text-sm">
+                  💵 नए सैलरी खाते से पर्ची / Form 16 (वेतन-बदलाव सही गिनता है) →
+                </button>
+              )}
               <div className="flex gap-2">
                 <Button onClick={() => setPaySlipType('monthly')} className={`flex-1 text-sm font-bold ${paySlipType === 'monthly' ? 'bg-green-600' : 'bg-slate-700 text-slate-300'}`}>📄 Salary Slip</Button>
                 <Button onClick={() => setPaySlipType('form16')} className={`flex-1 text-sm font-bold ${paySlipType === 'form16' ? 'bg-green-600' : 'bg-slate-700 text-slate-300'}`}>📋 Form 16</Button>
