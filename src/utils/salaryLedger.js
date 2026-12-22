@@ -171,8 +171,11 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
     }
   }
   let cum = 0;
+  const STR = structOf(e);
   for (const m of months) {
-    m.earned = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut) + m.incentive + m.bonus - m.insurance - m.fine;
+    applyStructure(m, STR, isStaff);
+    m.gross = m.fixed + m.incentive + m.bonus;                                  // कुल कमाई (कटौती से पहले)
+    m.earned = m.notStarted ? 0 : m.gross - m.insurance - m.fine - m.statutory; // हाथ में मिलने वाला (Net)
     m.paid = m.paySalary + m.payAdvance + m.tds + m.depAdjust;
     m.opening = cum;
     cum += m.earned - m.paid;
@@ -192,6 +195,7 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
       incentive: S(months, 'incentive') + S(months, 'bonus'), cuts: S(done, 'absentCut') + S(done, 'lateCut') + S(months, 'insurance') + S(months, 'fine'),
       months: done.length, lastPay: pays.length ? pays[pays.length - 1].day : '',
       // 🔐 जमा (security deposit): दी − वापस मिली − किराये में काटी = अभी सामने वाले के पास
+      pf: S(months, 'pf'), pfEr: S(months, 'pfEr'), esi: S(months, 'esi'), esiEr: S(months, 'esiEr'), pt: S(months, 'pt'),
       depositGiven: S(months, 'depGiven'), depositBack: S(months, 'depBack'), depositAdjusted: S(months, 'depAdjust'),
       depositHeld: S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust'),
       // अंतिम हिसाब: + = मुझे देना है, − = मुझे लेना है (जमा गिनकर)
@@ -216,14 +220,56 @@ export function taxNewRegime(taxable) {
   return { tax: Math.round(tax), rebate: Math.round(rebate), cess, total: Math.round(after) + cess };
 }
 /** वित्त-वर्ष (अप्रैल–मार्च) का सार */
+// ── वेतन ढाँचा (Basic / DA / HRA / भत्ता) + PF / ESI / PT ─────────────────────────
+// e.structure = { basic, da, hra, other (₹, ढाँचा सेव करते समय के), pf:bool, esi:bool, pt:'auto'|'off' }
+// ढाँचा अनुपात में लगता है — वेतन बढ़ने पर हिस्से भी उसी अनुपात में बढ़ते हैं.
+export const PF_RATE = 0.12, ESI_EMP = 0.0075, ESI_ER = 0.0325, ESI_LIMIT = 21000;
+export const pfCeiling = mk => (mk >= '2026-10' ? 25000 : 15000);     // 17 सित 2026 से ₹25,000 (अक्टूबर के वेतन से गिना)
+export function structOf(e) {
+  const st = e && e.structure;
+  if (!st) return null;
+  const a = ['basic', 'da', 'hra', 'other'].map(k => Math.max(0, Number(st[k]) || 0));
+  const sum = a[0] + a[1] + a[2] + a[3];
+  if (!(sum > 0)) return null;
+  return { r: { basic: a[0] / sum, da: a[1] / sum, hra: a[2] / sum, other: a[3] / sum }, pf: !!st.pf, esi: !!st.esi, pt: st.pt === 'off' ? 'off' : (st.pt || 'auto') };
+}
+// मध्य प्रदेश व्यवसाय कर (सालाना वेतन से): 2.25 लाख तक 0 · 3 लाख तक ₹125 · 4 लाख तक ₹166 (मार्च ₹174) · ऊपर ₹208 (मार्च ₹212)
+export function ptMP(annual, mk) {
+  const march = String(mk).slice(5, 7) === '03';
+  if (annual <= 225000) return 0;
+  if (annual <= 300000) return 125;
+  if (annual <= 400000) return march ? 174 : 166;
+  return march ? 212 : 208;
+}
+function applyStructure(m, S, isStaff) {
+  const r = S ? S.r : { basic: 1, da: 0, hra: 0, other: 0 };
+  const b = m.notStarted ? 0 : m.base;
+  const comp = { basic: Math.round(b * r.basic), da: Math.round(b * r.da), hra: Math.round(b * r.hra), other: 0 };
+  comp.other = b - comp.basic - comp.da - comp.hra;                         // गोलाई का फ़र्क़ आख़िरी में
+  m.comp = comp;
+  m.fixed = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut);
+  m.pf = m.pfEr = m.esi = m.esiEr = m.pt = 0;
+  if (isStaff && S && m.fixed > 0) {
+    // PF की मज़दूरी = Basic+DA, पर कुल वेतन के 50% से कम नहीं (नए Labour Code) · छुट्टी के अनुपात में
+    const lopBase = Math.max(0, m.base - m.absentCut);
+    const pfWage = Math.min(lopBase * Math.max(r.basic + r.da, 0.5), pfCeiling(m.mk));
+    if (S.pf) { m.pf = Math.round(pfWage * PF_RATE); m.pfEr = m.pf; m.pfWage = Math.round(pfWage); }
+    if (S.esi && m.rate <= ESI_LIMIT) { m.esi = Math.ceil(m.fixed * ESI_EMP); m.esiEr = Math.ceil(m.fixed * ESI_ER); }
+    if (S.pt !== 'off') m.pt = ptMP(m.rate * 12, m.mk);
+  }
+  m.statutory = m.pf + m.esi + m.pt;
+}
+
 export function yearSummary(L, fyStart /* जैसे 2025 = अप्रैल 2025 – मार्च 2026 */) {
   const keys = [];
   for (let i = 0; i < 12; i++) { const m = ((3 + i) % 12) + 1; keys.push(monthKey(m >= 4 ? fyStart : fyStart + 1, m)); }
   const rows = keys.map(mk => L.months.find(m => m.mk === mk) || null);
   const S = f => rows.reduce((t, m) => t + (m ? m[f] : 0), 0);
-  const gross = S('earned');
-  const taxable = Math.max(0, gross - STD_DEDUCTION);
-  return { keys, rows, gross, base: S('base'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
+  const gross = S('gross') - S('fine');                     // वेतन से आय (Section 17(1))
+  const taxable = Math.max(0, gross - STD_DEDUCTION);     // नई व्यवस्था: PT / PF की छूट नहीं
+  const C = k => rows.reduce((t, m) => t + (m && m.comp ? m.comp[k] : 0), 0);
+  return { keys, rows, gross, base: S('base'), basic: C('basic'), da: C('da'), hra: C('hra'), other: C('other'),
+    lop: S('absentCut') + S('lateCut'), pf: S('pf'), pfEr: S('pfEr'), esi: S('esi'), pt: S('pt'), net: S('earned'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
     paid: S('paySalary') + S('payAdvance'), tds: S('tds'), taxable, tax: taxNewRegime(taxable),
     formName: fyStart >= 2026 ? 'Form 130' : 'Form 16', label: `${fyStart}-${String(fyStart + 1).slice(2)}` };
 }
