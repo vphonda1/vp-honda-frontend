@@ -11,6 +11,7 @@ import {
 import html2pdf from 'html2pdf.js';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+import { getStableLocation, accuracyHint } from '../utils/stableGps';   // 🆕 स्थिर GPS
 
 // ════════════════════════════════════════════════════════════════════════════
 // रक़म को शब्दों में — हर पेशेवर salary slip में यह होता है
@@ -609,21 +610,8 @@ export default function StaffManagementPage() {
     })();
   }, []);
 
-  const getLocation = () => new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error('आपका browser GPS support नहीं करता')); return; }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }),
-      (err) => {
-        const msgs = {
-          1: '❌ Location permission denied। Browser settings में allow करें।',
-          2: '❌ Location unavailable। GPS on करें और दोबारा try करें।',
-          3: '❌ Location timeout। Signal check करें।',
-        };
-        reject(new Error(msgs[err.code] || err.message));
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
-  });
+  // 🆕 एक बार की location के बजाय कुछ सेकंड की readings का औसत — दूरी बार-बार नहीं उछलती
+  const getLocation = () => getStableLocation({ maxMs: 12000, goodAcc: 20, minSamples: 3 });
 
   const handleMarkAttendance = async (staffId, type = 'check-in') => {
     const staff = staffList.find(s => s.id === staffId);
@@ -646,17 +634,17 @@ export default function StaffManagementPage() {
       const res = await fetch(api(endpoint), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId, staffName: staff.name, lat: loc.lat, lng: loc.lng }),
+        body: JSON.stringify({ staffId, staffName: staff.name, lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy }),
       });
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.error + (data.distance ? `\n\n📍 Distance from shop: ${data.distance}m\n📏 Allowed: ${data.allowedRadius}m` : ''));
+        alert(data.error + (data.distance != null && !data.weak ? `\n\n📍 शोरूम से दूरी: ${data.distance}m (GPS ±${loc.accuracy}m)\n📏 सीमा: ${data.allowedRadius}m` : ''));
         setCheckInLoading(null);
         return;
       }
 
-      alert(data.message + `\n\n📍 Distance from shop: ${data.distance || 0}m`);
+      alert(data.message + `\n\n📍 शोरूम से दूरी: ${data.distance || 0}m · GPS ±${loc.accuracy}m (${loc.samples} readings)`);
 
       // Update local state to reflect new attendance
       const rec = { ...attendanceRecords };
@@ -1278,8 +1266,23 @@ export default function StaffManagementPage() {
     setStaffList(u); saveData(u); setEditingStaff(null); setEditForm({});
     alert('✅ अपडेट हो गया');
   };
-  const handleDeleteStaff = (id) => {
-    if (window.confirm('हटाना है?')) { const u = staffList.filter(s => s.id !== id); setStaffList(u); saveData(u); }
+  // 🆕 "हटाएँ" = काम छोड़ दिया: Staff सूची में बंद (हाज़िरी/पॉप-अप/गिनती से बाहर) + सैलरी खाता उस दिन से बंद.
+  //    पुराना हिसाब, हाज़िरी और भुगतान सुरक्षित रहते हैं.
+  const handleDeleteStaff = async (id) => {
+    const st = staffList.find(s => s.id === id);
+    if (!st) return;
+    const last = window.prompt(`🚪 ${st.name} ने काम छोड़ दिया / निकाल दिया?\n\nआख़िरी दिन (YYYY-MM-DD) लिखें — उसी दिन तक का वेतन बनेगा।\nपुराना हिसाब सुरक्षित रहेगा।`, new Date(Date.now() + 19800000).toISOString().slice(0, 10));
+    if (!last) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(last.trim())) { alert('तारीख़ YYYY-MM-DD में लिखें, जैसे 2026-12-15'); return; }
+    try {
+      await fetch(api('/api/staff/active'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staffId: st.id, active: false }) });
+      const ent = salaryEntities.find(e => e.type === 'staff' && !e.endDate && !e.hidden && String(e.name || '').trim().toLowerCase() === String(st.name || '').trim().toLowerCase());
+      if (ent) await fetch(api(`/api/salary-entities/${ent._id}/left`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endDate: last.trim() }) });
+    } catch { alert('⚠️ Server से connection नहीं हुआ — दोबारा कोशिश करें।'); return; }
+    const u = staffList.filter(s => s.id !== id);
+    setStaffList(u);
+    try { localStorage.setItem('staffData', JSON.stringify(u)); } catch {}
+    alert(`✅ ${st.name} अब हर सूची और गिनती से बाहर हैं। हिसाब "सैलरी खाता → 🗄️ पुराने" में है।`);
   };
 
   const handleResetPIN = async (staff) => {
@@ -1625,43 +1628,7 @@ export default function StaffManagementPage() {
 
         {/* 🔗 SALARY SYSTEM LINK STATUS — Connects Staff Mgmt with Salary Mgmt */}
         {isAdmin && (
-          <SalarySystemLinkBanner
-            staffList={staffList}
-            salaryEntities={salaryEntities}
-            onAutoLink={async () => {
-              // Auto-create salary entities for unlinked staff
-              const unlinkedStaff = staffList.filter(s => !salaryEntities.find(e =>
-                e.type === 'staff' && e.active &&
-                String(e.name||'').trim().toLowerCase() === String(s.name||'').trim().toLowerCase()
-              ));
-              if (unlinkedStaff.length === 0) {
-                alert('✅ सभी कर्मचारी पहले से Salary Management से linked हैं!');
-                return;
-              }
-              if (!window.confirm(`${unlinkedStaff.length} कर्मचारी के लिए Salary Entity बनानी है?\n\n${unlinkedStaff.map(s => '• ' + s.name + ' (₹' + (s.monthlySalary||0).toLocaleString('en-IN') + ')').join('\n')}\n\nजारी रखें?`)) return;
-
-              let created = 0, failed = 0;
-              for (const s of unlinkedStaff) {
-                try {
-                  const r = await fetch(api('/api/salary-entities'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      name: s.name,
-                      type: 'staff',
-                      monthlyAmount: Number(s.monthlySalary || 0),
-                      startDate: s.joinDate || new Date().toISOString().split('T')[0],
-                      notes: `Auto-linked from Staff Management. Position: ${s.position || '-'}, Phone: ${s.phone || '-'}`,
-                      photo: s.photo || '',
-                    }),
-                  });
-                  if (r.ok) created++; else failed++;
-                } catch { failed++; }
-              }
-              alert(`✅ ${created} entities बनाई गईं\n${failed > 0 ? '❌ ' + failed + ' fail हुईं\n' : ''}\nLinks update करने के लिए page reload करें।`);
-              await loadData();
-            }}
-          />
+          <OwnerQuickLinks staffCount={staffList.length} />
         )}
 
         {/* ADD STAFF */}
@@ -2232,86 +2199,19 @@ export default function StaffManagementPage() {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 🔗 SALARY SYSTEM LINK BANNER
-// Shows linkage status between Staff Management and Salary Management
-// Allows admin to auto-create salary entities for unlinked staff
+// 🆕 मालिक के दो मुख्य रास्ते — हाज़िरी डैशबोर्ड और सैलरी खाता (पुराना Auto-Link banner हटा)
 // ════════════════════════════════════════════════════════════════════════════
-function SalarySystemLinkBanner({ staffList, salaryEntities, onAutoLink }) {
+function OwnerQuickLinks({ staffCount }) {
   const navigate = useNavigate();
-
-  // Calculate linkage stats
-  const totalStaff = staffList.length;
-  const linkedCount = staffList.filter(s => salaryEntities.find(e =>
-    e.type === 'staff' && e.active &&
-    String(e.name||'').trim().toLowerCase() === String(s.name||'').trim().toLowerCase()
-  )).length;
-  const unlinkedCount = totalStaff - linkedCount;
-  const allLinked = totalStaff > 0 && unlinkedCount === 0;
-  const hasEntities = salaryEntities.filter(e => e.type === 'staff').length > 0;
-  const totalRentEntities = salaryEntities.filter(e => e.type === 'rent' && e.active).length;
-
+  const b = (bg) => ({ background: bg, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 10px', fontWeight: 800, fontSize: 14, cursor: 'pointer', flex: 1, minWidth: 140, textAlign: 'left', lineHeight: 1.3 });
   return (
-    <div className={`rounded-xl border-2 overflow-hidden transition-all ${allLinked ? 'bg-gradient-to-r from-emerald-900/40 to-teal-900/40 border-emerald-600' : unlinkedCount > 0 ? 'bg-gradient-to-r from-orange-900/40 to-amber-900/40 border-orange-500' : 'bg-gradient-to-r from-blue-900/40 to-indigo-900/40 border-blue-500'}`}>
-      <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${allLinked ? 'bg-emerald-600' : unlinkedCount > 0 ? 'bg-orange-600' : 'bg-blue-600'}`}>
-            <span className="text-xl">🔗</span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className={`text-sm font-bold ${allLinked ? 'text-emerald-300' : unlinkedCount > 0 ? 'text-orange-300' : 'text-blue-300'}`}>
-              {allLinked
-                ? `✅ Salary Management से सब Linked (${linkedCount}/${totalStaff})`
-                : unlinkedCount > 0
-                  ? `⚠️ ${unlinkedCount} कर्मचारी Unlinked हैं — Auto-Link करें`
-                  : '🔗 कोई कर्मचारी नहीं है'}
-            </p>
-            <p className="text-slate-400 text-xs mt-0.5">
-              {hasEntities
-                ? `Salary Mgmt में ${salaryEntities.filter(e => e.type === 'staff').length} staff entities + ${totalRentEntities} rentals · पेमेंट दोनों जगह से sync होगी`
-                : 'अभी Salary Management में कोई entity नहीं है — Auto-Link दबाने पर बन जाएंगी'}
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {unlinkedCount > 0 && (
-            <button
-              onClick={onAutoLink}
-              className="bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold px-3 py-1.5 rounded transition"
-            >
-              🔗 Auto-Link ({unlinkedCount})
-            </button>
-          )}
-          <button
-            onClick={() => navigate('/salary-management')}
-            className={`${allLinked ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-blue-700 hover:bg-blue-600'} text-white text-xs font-bold px-3 py-1.5 rounded transition flex items-center gap-1`}
-          >
-            💰 Open Salary & Rent →
-          </button>
-        </div>
-      </div>
-
-      {/* Detailed link status (collapsible info) */}
-      {totalStaff > 0 && (
-        <div className="border-t border-slate-700 px-4 py-2 bg-slate-900/40">
-          <div className="flex flex-wrap gap-2 text-xs">
-            {staffList.map(s => {
-              const linked = salaryEntities.find(e =>
-                e.type === 'staff' && e.active &&
-                String(e.name||'').trim().toLowerCase() === String(s.name||'').trim().toLowerCase()
-              );
-              return (
-                <span
-                  key={s.id}
-                  className={`px-2 py-0.5 rounded-full font-semibold ${linked ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700' : 'bg-orange-900/60 text-orange-300 border border-orange-700'}`}
-                  title={linked ? `₹${(linked.monthlyAmount||0).toLocaleString('en-IN')}/month from Salary Mgmt` : 'Not linked - click Auto-Link'}
-                >
-                  {linked ? '🔗' : '⚠'} {s.name}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <button onClick={() => navigate('/attendance-dashboard')} style={b('linear-gradient(135deg,#1e1b4b,#4338ca)')}>
+        📊 हाज़िरी डैशबोर्ड<div style={{ fontSize: 11.5, fontWeight: 500, opacity: .85 }}>आज कौन आया · रजिस्टर · PDF</div>
+      </button>
+      <button onClick={() => navigate('/salary-management')} style={b('linear-gradient(135deg,#065f46,#16a34a)')}>
+        💵 सैलरी खाता<div style={{ fontSize: 11.5, fontWeight: 500, opacity: .85 }}>{staffCount} कर्मचारी · हाज़िरी से जुड़ा</div>
+      </button>
     </div>
   );
 }
@@ -2359,18 +2259,17 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
     }
   }, [shopSettings]);
 
+  // 🆕 दुकान की location: 25 सेकंड तक readings लेकर औसत — एक बार की ग़लत reading सेव न हो
+  const [capMsg, setCapMsg] = useState('');
   const captureMyLocation = async () => {
-    if (!navigator.geolocation) { alert('Browser GPS support नहीं करता'); return; }
-    setGettingLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm(prev => ({ ...prev, shopLat: pos.coords.latitude.toFixed(6), shopLng: pos.coords.longitude.toFixed(6) }));
-        alert(`✅ Current location captured!\n\nLat: ${pos.coords.latitude.toFixed(6)}\nLng: ${pos.coords.longitude.toFixed(6)}\nAccuracy: ±${Math.round(pos.coords.accuracy)}m\n\n(बिलकुल शोरूम पर खड़े हों तभी यह button दबाएं)`);
-        setGettingLocation(false);
-      },
-      (err) => { alert('❌ Location error: ' + err.message); setGettingLocation(false); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+    setGettingLocation(true); setCapMsg('');
+    try {
+      const p = await getStableLocation({ maxMs: 25000, goodAcc: 12, minSamples: 6, onProgress: setCapMsg });
+      setForm(prev => ({ ...prev, shopLat: p.lat.toFixed(6), shopLng: p.lng.toFixed(6) }));
+      setCapMsg(`📍 ${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} · ±${p.accuracy}m ${accuracyHint(p.accuracy)} (${p.samples} readings) — अब "Save" दबाएँ`);
+      if (p.accuracy > 30) alert(`⚠️ GPS अभी कमज़ोर है (±${p.accuracy}m)।\n\nशोरूम के बाहर/दरवाज़े पर खड़े होकर, फ़ोन में "Precise location" चालू करके दोबारा दबाएँ — तभी location सही सेव होगी।`);
+    } catch (e) { setCapMsg(''); alert(e.message); }
+    setGettingLocation(false);
   };
 
   const saveSettings = async () => {
@@ -2440,7 +2339,7 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
         {showSettings && isAdmin && (
           <div className="border-t border-slate-700 p-4 bg-slate-900/60 space-y-4">
             <div className="bg-blue-900/30 border border-blue-700 rounded-lg p-3 text-xs text-blue-200">
-              💡 <b>टिप:</b> शोरूम पर खड़े होकर "📍 Current Location Capture करें" button दबाएं। यह आपकी exact GPS coordinates ले लेगा।
+              💡 <b>टिप:</b> शोरूम के दरवाज़े/बीच में खड़े होकर, फ़ोन में "Precise location" चालू करके button दबाएँ और 25 सेकंड फ़ोन स्थिर रखें। कई readings का औसत सेव होगा।
             </div>
 
             {/* Location Settings */}
@@ -2450,8 +2349,9 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
                 <div className="md:col-span-2">
                   <Button onClick={captureMyLocation} disabled={gettingLocation}
                     className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5">
-                    {gettingLocation ? '⏳ GPS ले रहे हैं...' : '📍 Current Location Capture करें'}
+                    {gettingLocation ? '⏳ GPS ले रहे हैं... (25 सेकंड तक)' : '📍 Current Location Capture करें'}
                   </Button>
+                  {capMsg && <p className="text-emerald-300 text-xs mt-1.5 font-semibold">{capMsg}</p>}
                 </div>
                 <div>
                   <label className="text-slate-400 text-xs mb-1 block">Shop Latitude</label>
@@ -2467,7 +2367,7 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
                   <label className="text-slate-400 text-xs mb-1 block">Allowed Radius (meters)</label>
                   <Input type="number" value={form.allowedRadius} onChange={e => setForm({...form, allowedRadius: e.target.value})}
                     className="bg-slate-700 text-white border-slate-600" placeholder="100" />
-                  <p className="text-slate-500 text-xs mt-1">कर्मचारी इतने meter के अंदर check-in कर सकते हैं</p>
+                  <p className="text-slate-500 text-xs mt-1">कम से कम 100 मीटर · GPS की ±ग़लती (50m तक) की छूट अपने-आप मिलती है</p>
                 </div>
               </div>
             </div>
