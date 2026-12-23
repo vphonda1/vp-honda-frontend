@@ -43,7 +43,9 @@ function reloadOnceForNewVersion() {
   go();
   return true;
 }
-const lazy = (factory) => reactLazy(() => factory().catch((err) => {
+// 🆕 नया version आते समय Vite की preload वाली गड़बड़ी हम रोक देते हैं (नीचे preloadError), तब पन्ने की जगह 'कुछ नहीं' मिलता था और
+//    React "reading 'default'" कहकर टूट जाता था. अब reload होने तक चुपचाप रुकता है.
+const lazy = (factory) => reactLazy(() => factory().then(m => m || new Promise(() => {})).catch((err) => {
   if (CHUNK_ERR.test(String(err?.message || err)) && reloadOnceForNewVersion()) return new Promise(() => {});   // reload होने तक रुको
   throw err;
 }));
