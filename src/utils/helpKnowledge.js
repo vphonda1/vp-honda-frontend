@@ -482,6 +482,21 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
     link: '/salary-management',
   },
   {
+    key: 'surana', admin: true, icon: '🤝', title: 'सुराना मिलान: सुराना का Statement अपने Ledger से मिलाना',
+    intro: 'सुराना का Statement और आपकी Excel की Ledger sheet एक-एक entry और उसी तारीख़ से मिलती है। दिखता है कि कौन सा पैसा उन्होंने नहीं चढ़ाया, कहाँ ज़्यादा लगाया और पुरानी file से क्या बदला।',
+    before: ['सुराना का Statement (.xlsx)', 'अपनी Veh_Details.xlsm, जिसमें Ledger sheet हो'],
+    steps: [
+      { t: 'सुराना मिलान पेज खोलें', d: ['मेनू में ⚙️ Manage → "🤝 सुराना मिलान" दबाएँ।'] },
+      { t: 'Statement और Ledger की file डालें', d: ['"📥 file डालें" दबाकर दोनों Excel एक साथ चुनें। ऐप ख़ुद पहचान लेता है कि कौन सी क्या है। इंपोर्ट केंद्र में Veh_Details डालने पर Ledger वहीं से भी आ जाता है।'] },
+      { t: 'गड़बड़ी देखें', d: ['"⚠️ गड़बड़ी" में दो सूची हैं: जो सुराना से ठीक कराना है और जो अपने Ledger में देखना है। entry दबाने पर दोनों तरफ़ की पूरी पंक्ति खुलती है।'] },
+      { t: 'तारीख़-वार मिलाएँ', d: ['"📅 तारीख़-वार" में Statement की हर तारीख़ के आगे उसी तारीख़ का आपका Ledger दिखता है।'] },
+      { t: 'दाम और बदलाव देखें', d: ['"🏷️ दाम" में हर मॉडल का दाम कब कितना बदला, और "🔄 क्या बदला" में पुरानी और नई Statement file का फ़र्क़।'] },
+      { t: 'सुराना को भेजें', d: ['"💬 सुराना को भेजें" से WhatsApp का संदेश तैयार मिलता है, भेजने से पहले बदल सकते हैं। पूरी सूची PDF और Excel में भी निकलती है।'] },
+    ],
+    tips: ['जिस entry पर बात हो गई उस पर "बता दिया" लगा दें, अगली बार पता रहेगा कि ठीक हुई या नहीं।', 'नया Statement आए तो पुराना न हटाएँ, दोनों का फ़र्क़ अपने-आप दिखता है।'],
+    link: '/surana',
+  },
+  {
     key: 'expenses', admin: true, icon: '🧾', title: 'बिजली बिल, मेंटेनेंस और दूसरे ख़र्च लिखना',
     intro: 'दुकान/मकान के ख़र्च मद-वार लिखें, ताकि पता रहे किस महीने कितना बिजली बिल, कितना मेंटेनेंस गया (सिर्फ़ मालिक)।',
     before: [],
@@ -610,7 +625,7 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
     before: ['Veh Details / Job Card वाली Excel, या bill की PDF'],
     steps: [
       { t: 'इंपोर्ट केंद्र खोलें', d: ['मेनू में ⚙️ Manage → "📥 इंपोर्ट केंद्र" दबाएँ।'] },
-      { t: 'Excel चुनें', d: ['एक ही file में जो-जो sheet मिलेगी वह अपने-आप टिक हो जाएगी — जो नहीं चाहिए उसका टिक हटाएँ, फिर import दबाएँ।', '🔩 Parts ख़रीद, 🎁 Accessories ख़रीद और 🔧 पार्ट्स/सर्विस bill (Data_Backup) तीन अलग हिस्से हैं।', '📗 सर्विस का रिकॉर्ड (Record sheet) से गाड़ी नंबर, KM और कौन-सी सर्विस आती है। अगली सर्विस की याद इसी से बनती है।'] },
+      { t: 'Excel चुनें', d: ['एक ही file में जो-जो sheet मिलेगी वह अपने-आप टिक हो जाएगी — जो नहीं चाहिए उसका टिक हटाएँ, फिर import दबाएँ।', '🤝 Ledger sheet भी इसी file से आती है और "सुराना मिलान" पेज अपने-आप ताज़ा हो जाता है।', '🔩 Parts ख़रीद, 🎁 Accessories ख़रीद और 🔧 पार्ट्स/सर्विस bill (Data_Backup) तीन अलग हिस्से हैं।', '📗 सर्विस का रिकॉर्ड (Record sheet) से गाड़ी नंबर, KM और कौन-सी सर्विस आती है। अगली सर्विस की याद इसी से बनती है।'] },
       { t: 'PDF bill import करें', d: ['नीचे "🏍️ गाड़ी Tax Invoice" या "🔧 पार्ट्स / सर्विस Tax Invoice" चुनकर PDF दें — एक साथ कई चुन सकते हैं। ग़लत बटन से चुनें तो भी ऐप अंदर देखकर सही type में डालता है।'] },
       { t: 'नतीजा पढ़ें', d: ['गाड़ी का bill एक गाड़ी का एक ही बनता है (chassis से)। पार्ट्स के bill एक गाड़ी के कितने भी हो सकते हैं।', 'कितने नए, कितने पहले से थे, किस पार्ट का स्टॉक 0 है — सब नीचे लिखा आता है।'] },
     ],
@@ -784,6 +799,8 @@ export const FAQS = [
   { q: 'Helmet, एक्सेसरीज (accessories) stock में कैसे चढ़ाएँ?', a: 'दाईं तरफ़ हरा "📝 फ़ॉर्म" बटन → "🎁 Accessories" → "➕ आया"। नाम से चुनें, मात्रा भरें, सेव करें।', guide: 'acc-entry' },
   { q: '"कुछ भी मदद" और फ़ॉर्म का बटन कहाँ है?', a: 'हर पेज पर दाईं तरफ़: 🔎 खोज, उसके नीचे 📝 फ़ॉर्म, उसके नीचे ✨ मदद।' },
   { q: 'PDF bill नहीं पढ़ी गई, क्यों?', a: 'इंपोर्ट केंद्र में ❌ वाली पंक्ति दबाएँ, वजह और file के नाम दिखेंगे। "scan/फ़ोटो" लिखा हो तो Excel से दोबारा PDF बनाकर चुनें; "internet" लिखा हो तो "🔁 फिर से पढ़ें" दबाएँ।' },
+  { q: 'सुराना का Statement कहाँ डालें और कैसे मिलाएँ?', a: 'मेनू → ⚙️ Manage → "🤝 सुराना मिलान" → "📥 file डालें"। Statement और Veh_Details, दोनों एक साथ चुन सकते हैं। (सिर्फ़ मालिक)', guide: 'surana' },
+  { q: 'सुराना ने Statement में क्या बदला, कैसे पता चले?', a: 'सुराना मिलान पेज पर "🔄 क्या बदला" दबाएँ। पुरानी और नई file की हर entry मिलाकर बदली हुई रक़म, तारीख़, हटाई या जोड़ी हुई entry दिखती है।', guide: 'surana' },
   { q: 'Excel या PDF का import कहाँ से करें?', a: 'मेनू → ⚙️ Manage → "📥 इंपोर्ट केंद्र"। हर तरह का import अब वहीं है; बाक़ी पेजों के import बटन भी वहीं ले जाते हैं।', guide: 'import-center', link: '/data-import' },
   { q: 'क्या ऐप iPhone पर चलता है?', a: 'हाँ। Safari में खोलें → Share (⬆️) → "Add to Home Screen"। फिर हमेशा उसी आइकन से खोलें, तभी notification आते हैं।', guide: 'notifications', link: '/reminders' },
   { q: 'पेज नहीं खुल रहा या "Failed to fetch" आ रहा है?', a: 'ऐप का नया रूप आया है और फ़ोन में पुराना अटका है। एक बार पूरा बंद करके खोलें — ऐप ख़ुद नया ले लेता है। न हो तो browser की cache साफ़ करें।', guide: 'offline', link: '/dashboard' },
@@ -834,7 +851,7 @@ const PATH_GUIDES = [
   ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
   ['/chat', ['chat', 'meeting']], ['/meeting', ['meeting', 'chat']], ['/birthdays', ['birthday', 'customers']], ['/pickup-drop', ['pickup']],
-  ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
+  ['/surana', ['surana', 'import-center']], ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
 ];
 function guidesForPath(path) {
   const p = String(path || '');
@@ -1056,12 +1073,14 @@ export const REPORT_TYPES = {
   salary:     { icon: '💵', label: 'वेतन / किराया',         link: '/salary-management' },
   leave:      { icon: '🌴', label: 'छुट्टी के आवेदन',       link: '/leave' },
   expense:    { icon: '🧾', label: 'महीने के ख़र्च',         link: '/salary-management?tab=exp' },
+  surana:     { icon: '🤝', label: 'सुराना से हिसाब',       link: '/surana' },
   profit:     { icon: '💹', label: 'मुनाफ़ा / P&L',         link: '/dashboard?open=profit' },
   reminders:  { icon: '🔔', label: 'मेरे रिमाइंडर',         link: '/reminders' },
   customers:  { icon: '👥', label: 'कुल ग्राहक',           link: '/customers' },
   birthday:   { icon: '🎂', label: 'जन्मदिन',              link: '/birthdays' },
 };
 
+const SURA = ['सुराना', 'surana'].map(normalize);      // 🆕 🤝 ठीक यही शब्द ("पुराना" नहीं)
 const BDAY = ['जन्मदिन', 'जनमदिन', 'जन्म', 'बर्थडे', 'बर्थ', 'birthday', 'bday', 'janmdin', 'janamdin', 'dob'];
 // type पहचानने के शब्द — क्रम मायने रखता है (पहले ज़्यादा ख़ास)
 const REPORT_RULES = [
@@ -1169,7 +1188,8 @@ export function parseReportQuestion(q) {
   const svcAsk = !svcW || howW ? '' : has(['मुनाफ़ा', 'मुनाफा', 'प्रॉफिट', 'profit', 'munafa', 'फायदा', 'फ़ायदा', 'fayda']) ? 'service' : !whoW ? ''
     : has(['कराई', 'कराया', 'करवाई', 'करवाया', 'हुई', 'karai', 'karayi', 'karwai', 'hui']) && has(['नहीं', 'नही', 'nahi', 'nahin', 'nhi', 'बिना']) ? 'never'
       : (has(['सबसे', 'sabse']) && has(['ज्यादा', 'ज़्यादा', 'zyada', 'jyada'])) || (has(['कितनी', 'kitni']) && has(['बार', 'baar', 'bar'])) ? 'most' : '';
-  if (has(BDAY)) type = 'birthday';                                                                // 🆕 🎂
+  if (words.some(w => SURA.includes(w)) && !has(['नंबर', 'गाड़ी', 'सर्विस', 'फ़ोन', 'जन्मदिन'])) type = 'surana';      // 🆕 🤝
+  else if (has(BDAY)) type = 'birthday';                                                                // 🆕 🎂
   else if (svcAsk) type = svcAsk === 'service' ? 'profit' : 'servicedue';
   else if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
   else if (expWord) type = 'expense';
@@ -1282,7 +1302,7 @@ export function routeQuestion(q, path = '') {
   const report = parseReportQuestion(q);
   const hasId = !!(data.digits || data.regNo);
 
-  if (report.type === 'leave' || report.type === 'expense') return { route: 'report', report, data };     // 🆕
+  if (report.type === 'leave' || report.type === 'expense' || report.type === 'surana') return { route: 'report', report, data };     // 🆕
   // 🎂 "आज किसका जन्मदिन है" → सूची; "रमेश का जन्मदिन कब है" → उसी का
   if (report.type === 'birthday') { report.part = data.name; if (!data.name && !report.explicitRange && !report.force && searchHelp(q, path).length) return { route: 'guide', data, report }; return { route: 'report', report, data }; }
   // 🧾 "bill 876", "डबल bill" · 🔩 "पार्ट 06455-KWP", "ब्रेक शू कितने बचे" — अंक मोबाइल के नहीं, bill/पार्ट के हैं
@@ -1373,6 +1393,7 @@ const CHIPS = {
   '/chat':             [['चैट में फ़ोटो कैसे भेजें', null], ['चैट का संदेश कौन पढ़ सकता है', null]],
   '/meeting':          [['मीटिंग कैसे करें', null], ['Google Meet का link कहाँ से लाएँ', null]],
   '/birthdays':        [['आज किसका जन्मदिन है', 'birthday'], ['इस महीने किसके जन्मदिन हैं', 'birthday']],
+  '/surana':           [['सुराना को कितना देना है', 'surana'], ['सुराना का Statement कैसे मिलाएँ', null], ['सुराना ने क्या बदला', 'surana']],
   '/price-list':       [['Price List कैसे import करें', null], ['कोटेशन कैसे बनाएँ', null]],
   '/quotation':        [['कोटेशन कैसे बनाएँ', null], ['Price List कैसे import करें', null]],
   '/parts':            [['कौन से पार्ट ख़त्म हैं', 'parts'], ['इस महीने सबसे ज़्यादा कौन सा पार्ट लगा', 'parts'], ['ब्रेक शू कितने बचे', 'parts'], ['पार्ट का स्टॉक कैसे भरें', null]],

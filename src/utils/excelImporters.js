@@ -18,6 +18,7 @@ import { autoDetectCategory } from './partCategory';
 import { readPurchases } from './purchaseExcel';
 import { readBills } from './billExcel';
 import { readServiceRecords } from './serviceExcel';
+import { readBook, saveAndMatch } from './suranaStore';
 
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -488,6 +489,16 @@ export const IMPORTERS = [
       try { o = await go(false); } catch (e) { if (e.status === 409 && window.confirm(`⚠️ ${e.message}\n\nफिर भी यही सूची रखें?`)) o = await go(true); else throw e; }
       return `${o.total} सर्विस — ${o.added} नई, ${o.changed} बदलीं${o.removed ? `, ${o.removed} हटीं (Excel में नहीं)` : ''} · रिमाइंडर अपने-आप ताज़ा`;
     },
+  },
+  {
+    // 🆕 🤝 Ledger sheet (या सुराना का Statement ही चुन लिया हो) → सुराना मिलान पेज अपने-आप ताज़ा
+    key: 'surana', title: '🤝 सुराना मिलान (Ledger / Statement)', page: '/surana',
+    detect: (XLSX, wb) => {
+      const x = readBook(XLSX, wb); if (!x) return { ok: false, error: 'Ledger sheet या सुराना का Statement नहीं मिला' };
+      const d = v => v.split('-').reverse().join('-');
+      return { ok: true, x, warn: x.info.notes ? [`Ledger में लिखने की ${x.info.notes} ग़लतियाँ हैं, मिलान पेज पर "क्रम, files" में देखें`] : [], line: `${x.kind === 'led' ? 'आपका Ledger' : `सुराना का Statement, ${x.info.sheets.length} साल`} · ${x.n} entries · ${d(x.a)} से ${d(x.z)}` };
+    },
+    save: async (p, { fileName }) => { const r = await saveAndMatch({ ...p.x, name: fileName || 'Veh_Details' }); return `${r.same ? 'पहले वाली ही है' : 'सेव हुआ'}${r.sum ? ` · Statement से मिलाया: ${r.sum.n ? `${r.sum.n} गड़बड़ी, फ़र्क़ ₹${Math.abs(r.sum.diff).toLocaleString('en-IN')}` : 'सब बराबर'}` : ' · मिलान के लिए सुराना का Statement भी डालें'}`; },
   },
   {
     key: 'pnl', title: '📊 Profit & Loss (Summary)', page: '/dashboard',
