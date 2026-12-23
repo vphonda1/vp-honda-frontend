@@ -253,7 +253,7 @@ function AttendanceStep({ user, brief, done, onDone, next, children }) {
 
 // ── 2️⃣ आज का काम ──────────────────────────────────────────────────────────────
 // ── 🆕 🚗 RTO की याद — insurance + 3 दिन से रोज़; 7वें दिन के बाद पेनल्टी ─────────
-const RTO_ST = { penalty: ['#fee2e2', '#b91c1c', '🚨'], last: ['#ffedd5', '#c2410c', '⏰'], due: ['#fef9c3', '#854d0e', '🚗'] };
+const RTO_ST = { penalty: ['#fee2e2', '#b91c1c', '🚨'], last: ['#ffedd5', '#c2410c', '⏰'], due: ['#fef9c3', '#854d0e', '🚗'], noins: ['#fee2e2', '#b91c1c', '🛡️'] };
 /** 🆕 🔔 आज किन ग्राहकों को याद करना है — Reminders पेज वाली ही गिनती */
 function RemindBox({ d, go, owner }) {
   if (!d) return null;
@@ -277,7 +277,7 @@ function RtoDue({ list, go }) {
   return (
     <div style={{ border: '1px solid #fecaca', background: '#fff7ed', borderRadius: 12, padding: 10, marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-        <b style={{ fontSize: 14 }}>🚗 इन ग्राहकों का RTO कटवाना है ({list.length})</b>
+        <b style={{ fontSize: 14 }}>🚗 बीमा / RTO बाक़ी ({list.length})</b>
         <button onClick={go} style={{ ...btn('#fff', C.blue, C.line), padding: '4px 9px', fontSize: 12 }}>सब देखें →</button>
       </div>
       {list.slice(0, 6).map(r => {
@@ -287,7 +287,7 @@ function RtoDue({ list, go }) {
           <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center', padding: '5px 0', borderTop: `1px dashed ${C.line}` }}>
             <div style={{ minWidth: 0, fontSize: 13 }}>
               <b>{r.name}</b> <span style={{ color: C.sub }}>· {r.model}</span>
-              <div style={{ fontSize: 11.5, color: C.sub }}>आख़िरी दिन {fmt(r.deadline)}{ph ? '' : ' · नंबर नहीं'}</div>
+              <div style={{ fontSize: 11.5, color: C.sub }}>{r.stage === 'noins' ? `बीमा अभी नहीं हुआ${r.saleDate ? ` · बिकी ${fmt(r.saleDate)}` : ''}` : `आख़िरी दिन ${fmt(r.deadline)}`}{ph ? '' : ' · नंबर नहीं'}</div>
             </div>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
               <span style={{ background: bg, color: fg, borderRadius: 999, padding: '3px 9px', fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap' }}>{ic} {r.msg}</span>

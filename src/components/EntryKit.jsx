@@ -46,14 +46,14 @@ export function Page({ icon, title, sub, color, right, children }) {
     </div>
   );
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
+    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 170px' }}>
       <div style={{ maxWidth: 760, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${color})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ paddingRight: 54 }}>
             <div style={{ fontSize: 19, fontWeight: 900 }}>{icon} {title}</div>
             {sub && <div style={{ fontSize: 12, opacity: .9 }}>{sub}</div>}
           </div>
-          {right && <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>{right}</div>}
+          {right && <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap', paddingRight: 54 }}>{right}</div>}
         </div>
         {children}
       </div>
