@@ -57,7 +57,7 @@ export default function AccountModal({ onClose }) {
   const test = act('test', async () => { const d = await authPost('/otp/test'); return `जाँच वाला OTP यहाँ भेजा: ${d.sent.join(' · ')}${d.why ? `. ⚠️ ${d.why}` : ''}`; });
 
   const owner = a?.role === 'admin', here = a?.devices.find(d => d.here);
-  const off = [owner && !a?.senders.email && 'ईमेल', owner && !a?.senders.sms && 'SMS'].filter(Boolean);
+  const off = [owner && !a?.senders.email && !a?.mailState?.why && 'ईमेल', owner && !a?.senders.sms && 'SMS'].filter(Boolean), ms = owner && a?.mailState;
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
@@ -79,13 +79,17 @@ export default function AccountModal({ onClose }) {
             {owner && <>
               <F label="OTP का ईमेल"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} autoComplete="email" style={inp} /></F>
               <F label="OTP का मोबाइल"><input inputMode="tel" value={f.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" style={inp} /></F>
-              {off.length > 0 && <p style={{ fontSize: 12.5, color: C.sub, margin: '-4px 0 12px' }}>{off.join(' और ')} पर OTP भेजना अभी चालू नहीं है (Render में key नहीं डली)। अभी OTP जुड़े हुए फ़ोन पर notification से आता है।</p>}
+              {off.length > 0 && <p style={{ fontSize: 12.5, color: C.sub, margin: '-4px 0 12px' }}>{off.join(' और ')} पर OTP भेजना अभी चालू नहीं है (Render में key नहीं डली)।{a.senders.email ? '' : ' अभी OTP जुड़े हुए फ़ोन पर notification से आता है।'}</p>}
+              {ms && (ms.ok || ms.why) && <div style={{ background: ms.ok ? '#f0fdf4' : '#fef2f2', color: ms.ok ? '#166534' : '#991b1b', borderRadius: 10, padding: 11, marginBottom: 12, fontSize: 13.5, fontWeight: 700 }}>
+                {ms.ok ? `✅ ईमेल चालू है। OTP ${ms.from} से जाएगा।` : `❌ ईमेल नहीं जा रहा: ${ms.why}।`}
+                {ms.last && <div style={{ color: '#92400e', marginTop: 5 }}>⚠️ पिछली बार ({new Date(ms.last.at).toLocaleTimeString('hi-IN', { hour: 'numeric', minute: '2-digit' })}) नहीं गया: {ms.last.why}।</div>}
+              </div>}
               {(a.senders.email || a.senders.sms) && <div style={{ background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: 11, marginBottom: 12, fontSize: 13.5 }}>
                 <label><b>स्टाफ़ के login पर ईमेल OTP</b>
                   <select value={f.otpStaff} onChange={e => set('otpStaff', e.target.value)} style={{ ...inp, marginTop: 5 }}>
                     <option value="always">हर login पर</option><option value="new">सिर्फ़ नए फ़ोन पर</option><option value="off">बंद</option></select></label>
                 <div style={{ color: C.sub, marginTop: 5 }}>चालू हो तो स्टाफ़ अपना password भी OTP से ही बदल पाएगा।</div>
-                {a.noMail?.length > 0 && f.otpStaff !== 'off' && <div style={{ color: '#b45309', fontWeight: 700, marginTop: 6 }}>⚠️ इनका ईमेल Staff पन्ने पर भरा नहीं है, इसलिए ये login नहीं कर पाएँगे: {a.noMail.join(', ')}</div>}
+                {a.noMail?.length > 0 && f.otpStaff !== 'off' && <div style={{ color: '#b45309', fontWeight: 700, marginTop: 6 }}>⚠️ इनका ईमेल Staff पन्ने पर भरा नहीं है, इसलिए इनका OTP आपके पास आएगा: {a.noMail.join(', ')}</div>}
               </div>}
               <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: 11, marginBottom: 12 }}>
                 <input type="checkbox" checked={f.otpNew} onChange={e => set('otpNew', e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
