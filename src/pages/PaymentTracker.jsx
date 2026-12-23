@@ -1,5 +1,6 @@
 // PaymentTracker.jsx — VP Honda Payment Tracker
 // Red Honda theme | Customers linked | EMI + Balance + Udhaari
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -362,8 +363,8 @@ export default function PaymentTracker() {
                       style={{ display:'flex', alignItems:'center', gap:4, background:'#16a34a22', border:'1px solid #16a34a', color:C.success, padding:'4px 10px', borderRadius:6, cursor:'pointer', fontSize:11 }}>
                       <MessageCircle size={12}/>WhatsApp
                     </button>
-                    <button onClick={()=>{ setForm({...t}); setView('add'); }} style={{ display:'flex', alignItems:'center', gap:4, background:C.border, border:'none', color:C.muted, padding:'4px 10px', borderRadius:6, cursor:'pointer', fontSize:11 }}>Edit</button>
-                    <button onClick={()=>deleteTracker(t._id)} style={{ display:'flex', alignItems:'center', gap:4, background:'#7f1d1d22', border:`1px solid ${C.danger}`, color:C.danger, padding:'4px 10px', borderRadius:6, cursor:'pointer', fontSize:11 }}><Trash2 size={11}/>Delete</button>
+                    {isOwner() && <><button onClick={()=>{ setForm({...t}); setView('add'); }} style={{ display:'flex', alignItems:'center', gap:4, background:C.border, border:'none', color:C.muted, padding:'4px 10px', borderRadius:6, cursor:'pointer', fontSize:11 }}>Edit</button>
+                    <button onClick={()=>deleteTracker(t._id)} style={{ display:'flex', alignItems:'center', gap:4, background:'#7f1d1d22', border:`1px solid ${C.danger}`, color:C.danger, padding:'4px 10px', borderRadius:6, cursor:'pointer', fontSize:11 }}><Trash2 size={11}/>Delete</button></>}
                   </div>
                 </div>
                 <div style={{ textAlign:'right' }}>
@@ -448,7 +449,7 @@ export default function PaymentTracker() {
                       {e.note && <div style={{ fontSize:10, color:C.muted }}>📝 {e.note}</div>}
                       {e.receivedBy && <div style={{ fontSize:10, color:C.muted }}>👤 {e.receivedBy}</div>}
                     </div>
-                    <button onClick={async ()=>{ await fetch(api(`/api/payment-tracker/${t._id}/payment/${e._id}`),{method:'DELETE'}); loadAll(); setView('list'); }} style={{ background:'none', border:'none', color:C.danger, cursor:'pointer', padding:4 }}><Trash2 size={14}/></button>
+                    {isOwner() && <button onClick={async ()=>{ if (!confirm(`${fmtINR(e.amount)} की यह entry हटाएँ?`)) return; await fetch(api(`/api/payment-tracker/${t._id}/payment/${e._id}`),{method:'DELETE'}); loadAll(); setView('list'); }} style={{ background:'none', border:'none', color:C.danger, cursor:'pointer', padding:4 }}><Trash2 size={14}/></button>}
                   </div>
                 ))
               )}

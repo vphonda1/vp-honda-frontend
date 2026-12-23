@@ -15,6 +15,7 @@
 // Internet न हो तो offline queue में रुकता है, आते ही चला जाता है.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -462,9 +463,9 @@ export default function VisitorCounter() {
                           <option value={me.name || ''}>मुझे — {me.name || 'मैं'}</option>
                           {staff.filter(s => s.name !== me.name).map(s => <option key={s._id} value={s.name}>{s.name}</option>)}
                         </select>
-                        <button onClick={() => removeLead(l)} style={btn('linear-gradient(135deg,#7f1d1d,#991b1b)')}>
+                        {isOwner() && <button onClick={() => removeLead(l)} style={btn('linear-gradient(135deg,#7f1d1d,#991b1b)')}>
                           <X size={11}/> मिटाएँ
-                        </button>
+                        </button>}
                       </div>
 
                       {/* बातचीत का इतिहास */}

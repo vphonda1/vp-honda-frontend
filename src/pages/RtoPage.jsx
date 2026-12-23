@@ -4,6 +4,7 @@
 //       3वें दिन से रोज़ याद — "अभी X दिन बाक़ी". डेटा: Excel की "RTO" sheet
 //       (📥 इंपोर्ट केंद्र) + यहाँ "✅ RTO हो गया".
 // ════════════════════════════════════════════════════════════════════════════
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
@@ -109,7 +110,7 @@ function RtoCard({ r, onDone, reload }) {
         {ph && !r.done && <a href={`https://wa.me/91${ph}?text=${encodeURIComponent(`नमस्ते ${r.name} जी 🙏\nआपकी ${r.model} का RTO (registration) अभी बाक़ी है${r.deadline ? ` — आख़िरी तारीख़ ${fmtD(r.deadline)}` : ''}। कृपया ज़रूरी कागज़ात (आधार, फ़ोटो) लेकर शोरूम आएँ ताकि पेनल्टी न लगे।\n🏍️ वी.पी. होंडा, भोपाल · 📞 9713394738`)}`}
           target="_blank" rel="noreferrer" style={btn('#25D366')}>💬 ग्राहक को याद</a>}
         {!r.done && <button onClick={onDone} style={btn(C.green)}>✅ RTO हो गया</button>}
-        {r.doneInApp && <button onClick={undo} style={btn('#fff', C.sub, C.line)}>↩️ ग़लती से</button>}
+        {r.doneInApp && isOwner() && <button onClick={undo} style={btn('#fff', C.sub, C.line)}>↩️ ग़लती से</button>}
       </div>
     </div>
   );

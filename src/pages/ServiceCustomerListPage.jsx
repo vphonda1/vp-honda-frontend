@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,10 +25,10 @@ export default function ServiceCustomerListPage() {
       const res = await fetch(api('/api/serviceCustomers?limit=100'));
       const data = await res.json();
       
-      if (data.success) {
-        setCustomers(data.data);
-        setFilteredCustomers(data.data);
-      }
+      // 🆕 सर्वर सीधी सूची भेजता है — पहले यह पेज हमेशा ख़ाली दिखता था
+      const list = (Array.isArray(data) ? data : data.data || []).map(c => ({ ...c, customerName: c.customerName || c.name || '', phone: String(c.phone || ''), regNo: c.regNo || c.registrationNo || '', vehicleName: c.vehicleName || c.vehicleModel || '' }));
+      setCustomers(list);
+      setFilteredCustomers(list);
     } catch (error) {
       console.error('Error loading customers:', error);
     } finally {
@@ -218,14 +219,14 @@ export default function ServiceCustomerListPage() {
                           >
                             <Eye size={16} />
                           </Button>
-                          <Button
+                          {isOwner() && <Button
                             size="sm"
                             onClick={() => handleDeleteCustomer(customer._id)}
                             className="bg-red-600 text-white"
                             title="Delete"
                           >
                             <Trash2 size={16} />
-                          </Button>
+                          </Button>}
                         </td>
                       </tr>
                     ))}

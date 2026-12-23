@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -502,6 +503,11 @@ export default function JobCardPage() {
             console.warn('⚠️ Stock deduction failed:', e.message);
           }
         }
+      } else if (response.status === 409) {                    // 🆕 यह नंबर किसी और के bill पर है — पुराना bill सुरक्षित, यहाँ भी मत रखो
+        const o = await response.json().catch(() => ({}));
+        try { localStorage.setItem('invoices', JSON.stringify((JSON.parse(localStorage.getItem('invoices')) || []).filter(i => i._id !== invoiceData._id || i.createdAt !== invoiceData.createdAt))); } catch { /* */ }
+        alert(`⚠️ ${o.error || 'यह bill नंबर पहले से लगा हुआ है। दूसरा नंबर डालें।'}`);
+        return;
       }
     } catch (error) {
       console.warn('⚠️ Database not available, using localStorage only');
@@ -716,13 +722,13 @@ export default function JobCardPage() {
                                 >
                                   <Download size={14} /> PDF
                                 </button>
-                                <button
+                                {isOwner() && <button
                                   onClick={() => deleteInvoice(inv._id)}
                                   className="bg-red-500 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-600 flex items-center gap-1"
                                   title="Delete"
                                 >
                                   <Trash2 size={14} /> Delete
-                                </button>
+                                </button>}
                               </div>
                             </td>
                           </tr>

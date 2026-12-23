@@ -1,4 +1,5 @@
 // CalendarView.jsx — VP Honda Appointment Calendar
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { loadAll, saveOne, deleteOne } from '../utils/trackingStore';
@@ -204,7 +205,7 @@ function ApptCard({appt, onDel, onRemind}) {
         </div>
         <div style={{display:'flex', gap:4}}>
           {appt.customerPhone&&<button onClick={()=>onRemind(appt)} style={{background:'#25D366', color:'#fff', border:'none', padding:'4px 8px', borderRadius:4, fontSize:10, fontWeight:700, cursor:'pointer'}}>📱</button>}
-          <button onClick={()=>onDel(appt.id)} style={{background:'#dc2626', color:'#fff', border:'none', padding:'4px 8px', borderRadius:4, fontSize:10, fontWeight:700, cursor:'pointer'}}>✕</button>
+          {isOwner() && <button onClick={()=>onDel(appt.id)} aria-label="हटाएँ" style={{background:'#dc2626', color:'#fff', border:'none', padding:'4px 8px', borderRadius:4, fontSize:10, fontWeight:700, cursor:'pointer'}}>✕</button>}
         </div>
       </div>
     </div>

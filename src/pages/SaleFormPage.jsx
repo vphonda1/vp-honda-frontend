@@ -65,9 +65,10 @@ export default function SaleFormPage({ user }) {
 
   const loadOptions = useCallback(() => apiFetch('/api/entry/sale/options').then(setOp).catch(e => setErr(e.message)), []);
   const openOld = useCallback(async (id) => {
+    if (!owner) return;                                    // 🆕 👑 पुरानी बिक्री सुधारना सिर्फ़ मालिक (नीचे संदेश)
     setErr(''); setDone(null); setFind(false);
     try { const c = await apiFetch(`/api/entry/sale/${id}`); setF(fromRecord(c)); setManual(true); setRestored(false); goTop(); } catch (e) { setErr(e.message); }
-  }, []);
+  }, [owner]);
   useEffect(() => { loadOptions(); const id = sp.get('id'); if (id) openOld(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!f._id && !done && (f.customerName || f.vehicleModel || f.phone)) D.set({ f }); }, [f, done]);
   useEffect(() => { if (op && !f._id && f.sNoAuto && f.sNo !== op.nextNo) set({ sNo: op.nextNo }); }, [op, f._id, f.sNoAuto, f.sNo]);
@@ -113,11 +114,12 @@ export default function SaleFormPage({ user }) {
   };
 
   const head = { icon: '🏍️', title: f._id ? 'बिक्री सुधारें' : 'नई बिक्री', color: C.red, sub: 'एक बार भरें — Vehicle Sales, ग्राहक, RTO, स्टॉक सब जगह पहुँचेगा',
-    right: <><button onClick={() => setFind(x => !x)} style={topBtn}>🔍 पुरानी खोलें</button><button onClick={() => navigate('/service-form')} style={topBtn}>🔧 सर्विस</button>{f._id && <button onClick={fresh} style={topBtn}>➕ नई बिक्री</button>}</> };
+    right: <>{owner && <button onClick={() => setFind(x => !x)} style={topBtn}>🔍 पुरानी खोलें</button>}<button onClick={() => navigate('/service-form')} style={topBtn}>🔧 सर्विस</button>{f._id && <button onClick={fresh} style={topBtn}>➕ नई बिक्री</button>}</> };
 
-  if (done) return <Page {...head}><Done d={done} navigate={navigate} fresh={fresh} edit={() => openOld(done.id)} />{owner && <ExcelLeft />}</Page>;
+  if (done) return <Page {...head}><Done d={done} navigate={navigate} fresh={fresh} edit={owner ? () => openOld(done.id) : null} />{owner && <ExcelLeft />}</Page>;
   return (
     <Page {...head}>
+      {!owner && sp.get('id') && <div role="status" style={{ ...card, background: '#fffbeb', borderColor: '#fde68a', fontSize: 14, fontWeight: 700, paddingRight: 62 }}>🔒 पुरानी बिक्री सिर्फ़ मालिक सुधार सकते हैं। नीचे नई बिक्री का फ़ॉर्म है।</div>}
       {find && <OldList open={openOld} />}
       {restored && !f._id && <div style={{ ...card, background: '#eff6ff', borderColor: '#bfdbfe', fontSize: 13.5 }}>📝 आपका अधूरा फ़ॉर्म वापस आ गया। <button onClick={fresh} style={linkBtn}>ख़ाली से शुरू करें</button></div>}
       {!op && !err && <div style={{ ...card, textAlign: 'center', color: C.sub }}>⏳ स्टॉक और दाम आ रहे हैं…</div>}
@@ -210,7 +212,7 @@ export default function SaleFormPage({ user }) {
       </Section>
 
       <Err>{err}</Err>
-      {existing && <button onClick={() => openOld(existing.id)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginBottom: 10 }}>📂 {existing.name} की बिक्री खोलें</button>}
+      {owner && existing && <button onClick={() => openOld(existing.id)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginBottom: 10 }}>📂 {existing.name} की बिक्री खोलें</button>}
       <button onClick={save} disabled={busy || !op} style={{ ...btn(C.green), width: '100%', fontSize: 17, padding: 14 }}>{busy ? '⏳ सेव हो रहा है…' : f._id ? '✅ बदलाव सेव करें' : '✅ बिक्री सेव करें'}</button>
       {owner && !f._id && <div style={{ marginTop: 12 }}><ExcelLeft /></div>}
     </Page>
@@ -257,7 +259,7 @@ function Done({ d, navigate, fresh, edit }) {
       {!d.fullChassis && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '8px 10px', fontSize: 13, color: '#854d0e', margin: '6px 0' }}>चेसिस नंबर अभी अधूरा है। Tax Invoice से पहले "सुधारें" में पूरा भरें, या Excel import से अपने-आप आ जाएगा।</div>}
       <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
       <div style={{ ...grid2, marginTop: 10 }}>
-        <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button><button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>
+        <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button>{edit && <button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>}
         <button onClick={() => navigate('/documents')} style={btn('#fff', C.ink, C.line)}>📂 दस्तावेज़ डालें</button>
       </div>
     </div>

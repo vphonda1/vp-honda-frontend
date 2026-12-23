@@ -117,7 +117,7 @@ export default function StockFormPage({ user, kind = 'parts' }) {
             <div key={g.group} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: `1px dashed ${C.line}`, padding: '8px 0', fontSize: 13.5 }}>
               <span style={{ minWidth: 0 }}><b style={{ color: g.dir === 'in' ? C.green : '#b91c1c' }}>{g.dir === 'in' ? '➕' : '➖'} {g.lines.map(l => `${l.name || l.code} ×${l.qty}`).slice(0, 3).join(', ')}{g.lines.length > 3 ? ` +${g.lines.length - 3}` : ''}</b>
                 <span style={{ display: 'block', color: C.sub, fontSize: 12.5 }}>{[fmt(g.date), g.dir === 'in' ? rs(g.total) : g.remark, g.supplier, g.billNo && `bill ${g.billNo}`, g.by].filter(Boolean).join(' · ')}</span></span>
-              {g.undo && <button onClick={() => undo(g)} style={{ ...btn('#fff', '#b91c1c', '#fecaca'), padding: '4px 9px', fontSize: 12, alignSelf: 'center', whiteSpace: 'nowrap' }}>↩️ हटाएँ</button>}
+              {owner && g.undo && <button onClick={() => undo(g)} style={{ ...btn('#fff', '#b91c1c', '#fecaca'), padding: '4px 9px', fontSize: 12, alignSelf: 'center', whiteSpace: 'nowrap' }}>↩️ हटाएँ</button>}
             </div>
           ))}
         </details>
@@ -139,12 +139,12 @@ export default function StockFormPage({ user, kind = 'parts' }) {
 
   return (
     <Page {...head}>
-      <div role="radiogroup" aria-label="क्या करना है" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10, marginRight: inDock || window.innerWidth > 900 ? 0 : 60 }}>
-        {[['in', '➕', 'माल आया', 'stock बढ़ेगा', C.green], ['out', '➖', 'माल निकला', 'stock घटेगा', '#b91c1c'], ['count', '🔢', 'गिनकर भरें', 'जितना रखा है', C.blue]].map(([v, ic, t, sub, col]) => (
+      <div role="radiogroup" aria-label="क्या करना है" style={{ display: 'grid', gridTemplateColumns: owner ? '1fr 1fr 1fr' : '1fr 1fr', gap: 6, marginBottom: 10, marginRight: inDock || window.innerWidth > 900 ? 0 : 60 }}>
+        {[['in', '➕', 'माल आया', 'stock बढ़ेगा', C.green], ['out', '➖', 'माल निकला', 'stock घटेगा', '#b91c1c'], ['count', '🔢', 'गिनकर भरें', 'जितना रखा है', C.blue]].filter(x => owner || x[0] !== 'count').map(([v, ic, t, sub, col]) => (
           <button key={v} type="button" role="radio" aria-checked={f.dir === v} onClick={() => set({ dir: v })} style={{ background: f.dir === v ? col : '#fff', color: f.dir === v ? '#fff' : C.ink, border: `2px solid ${f.dir === v ? col : C.line}`, borderRadius: 12, padding: '9px 4px', cursor: 'pointer', textAlign: 'center' }}>
             <span style={{ fontSize: 17 }}>{ic}</span><span style={{ display: 'block', fontWeight: 900, fontSize: 13.5 }}>{t}</span><span style={{ display: 'block', fontSize: 11.5, opacity: .85 }}>{sub}</span></button>))}
       </div>
-      {f.dir === 'count' ? <Count kind={kind} items={items} list={f.cnt || []} set={cnt => set({ cnt })} /> : f.dir === 'in' ? (
+      {f.dir === 'count' && owner ? <Count kind={kind} items={items} list={f.cnt || []} set={cnt => set({ cnt })} /> : f.dir === 'in' ? (
         <>
           <Section n="1" title={f.lines.length ? 'क्या आया और कितना' : 'कौन-सी चीज़ आई?'}>
             {f.lines.map((l, i) => <Line key={l.id} l={l} i={i} kind={kind} remarks={op?.remarks} edit={o => edit(i, o)} drop={() => set({ lines: f.lines.filter((_, j) => j !== i) })} />)}

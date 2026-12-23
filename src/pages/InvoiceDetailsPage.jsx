@@ -215,9 +215,9 @@ export default function InvoiceDetailsPage({ user }) {
             )}
           </h1>
           <div className="flex gap-2">
-            {isVeh ? (invoice.party?.id && !invoice.importedFrom && (
+            {isVeh ? (user?.role === 'admin' && invoice.party?.id && !invoice.importedFrom && (
               <Button onClick={() => navigate(`/veh-dashboard?bill=${invoice.party.id}`)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"><Edit2 size={16} /> सुधारें</Button>
-            )) : <Button 
+            )) : user?.role === 'admin' && <Button 
               disabled={isLite(invoice)}
               onClick={() => setIsEditing(!isEditing)}
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"

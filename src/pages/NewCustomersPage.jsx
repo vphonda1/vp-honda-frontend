@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -503,6 +504,7 @@ export default function NewCustomersPage() {
                           )}
                         </td>
                         <td className="p-3 text-center flex gap-2 justify-center">
+                          {isOwner() ? <>
                           <Button
                             onClick={() => editCustomer(customer)}
                             className="bg-blue-500 text-white px-3 py-1 rounded flex items-center gap-1"
@@ -515,6 +517,7 @@ export default function NewCustomersPage() {
                           >
                             <Trash2 size={14} /> Delete
                           </Button>
+                          </> : '—'}
                         </td>
                       </tr>
                     ))}

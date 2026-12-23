@@ -110,7 +110,7 @@ export default function PartsManagement({ user }) {
                   {[['आया', p.in], ['लगा', p.out], [p.est ? 'बचा ≈' : 'बचा', p.stock, 1]].map(([t, v, b]) => <span key={t}><span style={{ fontSize: 11, color: C.sub, display: 'block' }}>{t}</span><b style={{ fontSize: b ? 17 : 14, fontWeight: b ? 900 : 600 }}>{p.work && t !== 'लगा' ? '—' : v}</b></span>)}
                   <StateTag p={p} />
                   <span style={{ display: 'flex', gap: 4 }}>
-                    <button onClick={() => { setMsg(''); setForm({ id: p.id, partNo: p.code, description: p.name, hsnCode: p.hsn, category: p.cat, mrp: p.mrp, unitPrice: p.price, stock: p.stock, was: p.stock }); window.scrollTo(0, 0); }} title="सुधारें" aria-label={`${p.name} सुधारें`} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 8px' }}>✏️</button>
+                    {isAdmin && <button onClick={() => { setMsg(''); setForm({ id: p.id, partNo: p.code, description: p.name, hsnCode: p.hsn, category: p.cat, mrp: p.mrp, unitPrice: p.price, stock: p.stock, was: p.stock }); window.scrollTo(0, 0); }} title="सुधारें" aria-label={`${p.name} सुधारें`} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 8px' }}>✏️</button>}
                     {isAdmin && <button onClick={() => del(p)} title="हटाएँ" aria-label={`${p.name} हटाएँ`} style={{ ...btn('#fff', C.red, C.line), padding: '6px 8px' }}>🗑️</button>}
                   </span>
                 </div>
@@ -122,7 +122,7 @@ export default function PartsManagement({ user }) {
             <button disabled={page >= pages} onClick={() => setPage(page + 1)} style={{ ...btn('#fff', C.ink, C.line), opacity: page >= pages ? .4 : 1 }}>अगला ▶</button></div>}
         </>}
       </div>
-      {open && <PartSheet key={open} id={open} part={sel} onClose={() => setOpen('')} />}
+      {open && <PartSheet key={open} id={open} part={sel} owner={isAdmin} onClose={() => setOpen('')} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -313,6 +314,9 @@ export default function CustomerServiceProfile() {
           </CardContent>
         </Card>
 
+        {/* 🆕 👑 भरी हुई तारीख़ और रक़म सिर्फ़ मालिक बदलते हैं */}
+        {!isOwner() && <p style={{ background: '#fef3c7', color: '#92400e', borderRadius: 10, padding: '10px 12px', fontSize: 14, fontWeight: 700 }}>🔒 यहाँ बदलाव सिर्फ़ मालिक कर सकते हैं। सर्विस हुई हो तो "सर्विस फ़ॉर्म" भरें। पैसा मिला या RTO हुआ हो तो रिमाइंडर पेज पर "✅ हो गया" दबाएँ।</p>}
+        <fieldset disabled={!isOwner()} className="space-y-6" style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
         {/* INSURANCE & RTO SECTION */}
         <Card className="bg-slate-800 border-slate-700 shadow-xl">
           <CardHeader className="bg-gradient-to-r from-purple-600 to-purple-700 text-white">
@@ -524,15 +528,17 @@ export default function CustomerServiceProfile() {
           </CardContent>
         </Card>
 
+        </fieldset>
+
         {/* SAVE BUTTON */}
         <div className="sticky bottom-6 flex gap-4">
-          <Button 
+          {isOwner() && <Button 
             onClick={saveData}
             disabled={saving}
             className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-4 text-lg flex items-center justify-center gap-2"
           >
             <Save size={24} /> {saving ? 'Saving...' : 'Save All Changes'}
-          </Button>
+          </Button>}
           <Button 
             onClick={() => navigate('/reminders')}
             className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 px-8"

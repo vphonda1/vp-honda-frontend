@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -130,6 +131,7 @@ export default function QuotationPage({ user }) {
         if (db.length > 0) {
           const migrated = db.map(q => ({
             ...q,
+            id: q.id ?? q._id,          // 🆕 id न हो तो एक का बदलाव सब पर लग जाता था
             cash: q.cash || {},
             finance: q.finance || {},
             dd: q.dd || {},
@@ -149,6 +151,7 @@ export default function QuotationPage({ user }) {
         const parsed = JSON.parse(saved);
         const migrated = parsed.map(q => ({
           ...q,
+          id: q.id ?? q._id,
           cash: q.cash || {},
           finance: q.finance || {},
           dd: q.dd || {},
@@ -160,9 +163,9 @@ export default function QuotationPage({ user }) {
     } catch (e) { console.error('Error:', e); }
   };
 
-  const saveQuotations = (data) => {
+  const saveQuotations = (data, gone = []) => {          // 🆕 gone = जो हटाई; बाक़ी सर्वर मिलाता है (utils/listSync.js)
     try { localStorage.setItem('quotations', JSON.stringify(data)); } catch (e) { console.error('Error:', e); }
-    fetch(api('/api/quotations/sync'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({quotations:data}) }).catch(()=>{});
+    fetch(api('/api/quotations/sync'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({quotations:data, gone}) }).catch(()=>{});
   };
 
   const generateQuotationNo = () => 'ENQ-' + new Date().getFullYear() + '-' + String(quotations.length + 1).padStart(4, '0');
@@ -300,9 +303,9 @@ export default function QuotationPage({ user }) {
 
   const handleDeleteQuotation = (id) => {
     if (window.confirm('क्या आप इस quotation को delete करना चाहते हैं?')) {
-      const updated = quotations.filter(q => q.id !== id);
+      const updated = quotations.filter(q => q.id !== id), old = quotations.find(q => q.id === id);
       setQuotations(updated);
-      saveQuotations(updated);
+      saveQuotations(updated, [old?._id || id]);
     }
   };
 
@@ -661,8 +664,8 @@ export default function QuotationPage({ user }) {
                       <div className="flex gap-1.5 flex-wrap mb-2">
                         <button onClick={()=>generatePDF(q,q.selectedPaymentType||'CASH')} className="bg-blue-600 hover:bg-blue-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Download size={11}/>PDF</button>
                         <button onClick={()=>sendViaWhatsApp(q,q.selectedPaymentType||'CASH')} className="bg-green-600 hover:bg-green-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Send size={11}/>WhatsApp</button>
-                        <button onClick={()=>handleEditQuotation(q)} className="bg-yellow-600 hover:bg-yellow-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Edit size={11}/>Edit</button>
-                        {(()=>{try{return JSON.parse(localStorage.getItem('vpSession')||'{}').role==='admin';}catch{return false;}})()&&(<button onClick={()=>handleDeleteQuotation(q.id)} className="bg-red-700 hover:bg-red-600 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Trash2 size={11}/>Delete</button>)}
+                        {isOwner()&&<button onClick={()=>handleEditQuotation(q)} className="bg-yellow-600 hover:bg-yellow-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Edit size={11}/>Edit</button>}
+                        {isOwner()&&(<button onClick={()=>handleDeleteQuotation(q.id)} className="bg-red-700 hover:bg-red-600 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Trash2 size={11}/>Delete</button>)}
                         <button onClick={()=>handleFollowUpWithCall(q)} className="bg-purple-600 hover:bg-purple-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1"><Phone size={11}/>Follow Up</button>
                         {q.mobile&&<a href={`tel:${q.mobile}`} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] px-2.5 py-1.5 rounded-lg font-bold">📞 Call</a>}
                       </div>

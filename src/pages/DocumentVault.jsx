@@ -8,6 +8,7 @@
 // 📌 अगर "TEXT पहले भेज रहे हैं" दिखे = text fix भी काम कर रहा है
 // 📌 अगर पुराने messages दिखें = पुरानी file deploy हुई है
 // ═══════════════════════════════════════════════════════════════════════════
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FolderOpen, Camera, X, AlertTriangle, Search, Image, ChevronRight, FileText, Video, Share2, Trash2, Eye, RefreshCw } from 'lucide-react';
@@ -1015,7 +1016,7 @@ export default function DocumentVault() {
   const [more,         setMore]         = useState(1);          // कितनी टुकड़ियाँ दिखें (एक साथ सब बनाने से फ़ोन अटकता था)
   const [allExp,       setAllExp]       = useState(false);
   const [sp] = useSearchParams(), [show, setShow] = useState(() => (['bad', 'ins', 'rto', 'su'].includes(sp.get('show')) ? sp.get('show') : ''));
-  const isOwner = useMemo(() => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}')?.role === 'admin'; } catch { return false; } }, []);
+  const owner = isOwner();
   const [activeFolder, setActiveFolder] = useState(null);
   const [view,         setView]         = useState('folders');
   const [customers,    setCustomers]    = useState([]);
@@ -1821,7 +1822,7 @@ export default function DocumentVault() {
           <button onClick={loadDocuments} style={{ background:'#1e293b', border:'1px solid #334155', color:'#94a3b8', padding:'8px 12px', borderRadius:8, cursor:'pointer' }}>
             <RefreshCw size={14}/>
           </button>
-          {isOwner && <button onClick={() => setChecking(true)} disabled={checking} style={{ background:'#1e293b', border:'1px solid #334155', color:'#fff', padding:'8px 12px', borderRadius:8, cursor:'pointer', fontSize:12, fontWeight:700 }}>🩺 जाँचें</button>}
+          {owner && <button onClick={() => setChecking(true)} disabled={checking} style={{ background:'#1e293b', border:'1px solid #334155', color:'#fff', padding:'8px 12px', borderRadius:8, cursor:'pointer', fontSize:12, fontWeight:700 }}>🩺 जाँचें</button>}
           <button onClick={() => setShowForm(true)} style={{ background:'#DC0000', color:'#fff', border:'none', padding:'9px 16px', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
             ➕ काग़ज़ डालें
           </button>
@@ -1988,7 +1989,7 @@ export default function DocumentVault() {
               </div>
             </div>
             <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(160px,1fr))', gap:10 }}>
-              {folder.docs.map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={() => deleteDoc(d.id||d._id)} onShare={() => shareSingleDoc(d)}/>)}
+              {folder.docs.map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={owner ? () => deleteDoc(d.id||d._id) : null} onShare={() => shareSingleDoc(d)}/>)}
               <div onClick={() => { setForm(f => ({...f, ...folderFormFill(folder)})); setCustSearch(folder.name); setShowForm(true); }}
                 style={{ background:'#0f172a', border:'2px dashed #334155', borderRadius:10, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:20, cursor:'pointer', gap:6, minHeight:140 }}>
                 <span style={{ fontSize:24 }}>➕</span>
@@ -2006,7 +2007,7 @@ export default function DocumentVault() {
             ? <div style={{ gridColumn:'1/-1', background:'#0f172a', border:'1px solid #1e293b', borderRadius:12, padding:30, textAlign:'center', color:'#64748b' }}>
                 {search ? `"${search}" नहीं मिला` : 'कोई document नहीं'}
               </div>
-            : filtered.slice(0, more * 60).map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={() => deleteDoc(d.id||d._id)} onShare={() => shareSingleDoc(d)}/>)
+            : filtered.slice(0, more * 60).map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={owner ? () => deleteDoc(d.id||d._id) : null} onShare={() => shareSingleDoc(d)}/>)
           }
         </div>
       )}
@@ -2442,7 +2443,7 @@ function DocCard({ doc, onView, onDelete, onShare }) {
         <div style={{ display:'flex', gap:4, marginTop:6 }}>
           <button onClick={onView} style={{ flex:1, background:'#1e40af', color:'#fff', border:'none', padding:'4px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Eye size={11}/></button>
           <button onClick={onShare} style={{ flex:1, background:'#16a34a', color:'#fff', border:'none', padding:'4px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Share2 size={11}/></button>
-          <button onClick={onDelete} style={{ background:'#7f1d1d', color:'#fff', border:'none', padding:'4px 6px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Trash2 size={11}/></button>
+          {onDelete && <button onClick={onDelete} aria-label="हटाएँ" style={{ background:'#7f1d1d', color:'#fff', border:'none', padding:'4px 6px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Trash2 size={11}/></button>}
         </div>
       </div>
     </div>

@@ -80,7 +80,7 @@ export default function ServiceFormPage({ user }) {
       {recent.map(x => (
         <div key={x.key + x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: `1px dashed ${C.line}`, padding: '8px 0', fontSize: 13.5 }}>
           <span><b>{x.name}</b> · {x.model}<div style={{ color: C.sub, fontSize: 12.5 }}>{fmt(x.date)} · {x.n ? `${NTH[x.n - 1]} सर्विस` : 'दूसरा काम'} · {Number(x.km).toLocaleString('en-IN')} KM{x.regNo ? ` · ${x.regNo}` : ''}{x.total ? ` · ${rs(x.total)} (${x.billNo})` : ''} · {x.by}</div></span>
-          {(user?.role === 'admin' || x.by === user?.name) && <button onClick={() => undo(x)} aria-label="हटाएँ" style={{ ...btn('#fff', '#b91c1c', '#fecaca'), padding: '4px 9px', fontSize: 12, alignSelf: 'center' }}>↩️ हटाएँ</button>}
+          {user?.role === 'admin' && <button onClick={() => undo(x)} aria-label="हटाएँ" style={{ ...btn('#fff', '#b91c1c', '#fecaca'), padding: '4px 9px', fontSize: 12, alignSelf: 'center' }}>↩️ हटाएँ</button>}
         </div>
       ))}
     </details>

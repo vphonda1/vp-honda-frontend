@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -254,7 +255,7 @@ export default function InvoiceManagementDashboard() {
           </Card>
         </div>
 
-        {invoices.length > 0 && (
+        {isOwner() && invoices.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <Button onClick={handleClearAll} className="bg-red-900 hover:bg-red-800 text-white font-bold flex items-center gap-2">
               <Trash2 size={16}/> Clear All ({invoices.length})
@@ -392,10 +393,10 @@ export default function InvoiceManagementDashboard() {
                               className="bg-blue-600 hover:bg-blue-700 text-white h-7 px-2 text-xs flex items-center gap-1">
                               <Eye size={12}/> View
                             </Button>
-                            <Button onClick={()=>handleDelete(inv)}
+                            {(isOwner() || inv._s === 'g') && <Button onClick={()=>handleDelete(inv)}
                               className="bg-red-700 hover:bg-red-600 text-white h-7 px-2 text-xs">
                               <Trash2 size={12}/>
-                            </Button>
+                            </Button>}
                           </div>
                         </td>
                       </tr>
@@ -468,7 +469,7 @@ export default function InvoiceManagementDashboard() {
               <div className="bg-slate-700/50 rounded p-3">
                 <p className="text-slate-400 text-xs">Type</p>
                 <p className="text-white">{getInvoiceType(selectedInvoice) === 'vehicle' ? '🏍️ गाड़ी' : '🔧 पार्ट्स / सर्विस'}
-                  {selectedInvoice._s === 'db' && !(getInvoiceType(selectedInvoice) === 'vehicle' && invAmount(selectedInvoice) >= 50000) && (
+                  {isOwner() && selectedInvoice._s === 'db' && !(getInvoiceType(selectedInvoice) === 'vehicle' && invAmount(selectedInvoice) >= 50000) && (
                     <button onClick={() => changeType(selectedInvoice)} className="ml-2 text-blue-300 underline text-xs">type बदलें</button>
                   )}</p>
               </div>

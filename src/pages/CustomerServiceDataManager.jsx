@@ -1,3 +1,4 @@
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from "@/components/ui/card";
@@ -381,6 +382,8 @@ export default function CustomerServiceDataManager() {
                         </div>
                       </div>
 
+                      {!isOwner() && <p style={{ color:'#fbbf24', fontSize:13, fontWeight:700, margin:'0 0 10px' }}>🔒 यहाँ बदलाव सिर्फ़ मालिक कर सकते हैं। सर्विस हुई हो तो "सर्विस फ़ॉर्म" भरें, पैसा मिला हो तो रिमाइंडर या Payments में दर्ज करें।</p>}
+                      <fieldset disabled={!isOwner()} style={{ border:'none', margin:0, padding:0, minWidth:0 }}>
                       {/* PAYMENT */}
                       <div style={{ background:'rgba(34,197,94,0.08)', border:'1px solid rgba(34,197,94,0.25)', padding:'14px', borderRadius:'12px', marginBottom:'12px' }}>
                         <p style={{ color:'#fff', fontWeight:'700', fontSize:'13px', marginBottom:'10px' }}>💳 Payment</p>
@@ -448,17 +451,18 @@ export default function CustomerServiceDataManager() {
                         </div>
                       </div>
 
+                      </fieldset>
                       {/* SAVE / CANCEL */}
                       <div style={{ display:'flex', gap:'10px' }}>
                         <Button onClick={() => { setExpandedId(null); setEditForm({}); }}
                           className="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold py-3">
                           <X size={16} className="mr-2"/> Cancel
                         </Button>
-                        <Button onClick={() => saveCustomerData(customer)}
+                        {isOwner() && <Button onClick={() => saveCustomerData(customer)}
                           disabled={savingId === customer._id}
                           className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-bold py-3 disabled:opacity-50">
                           <Save size={18} className="mr-2"/> {savingId === customer._id ? 'Saving...' : 'Save & Sync to All Devices'}
-                        </Button>
+                        </Button>}
                       </div>
                     </div>
                   )}

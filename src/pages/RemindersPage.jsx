@@ -209,7 +209,7 @@ export default function RemindersPage({ user }) {
             </div>
             {open && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', background: C.soft, borderRadius: 10, padding: 8, marginBottom: 6 }}>
               {r.type === 'service' && r.source === 'auto' && <button onClick={() => nav(`/service-form?q=${encodeURIComponent(isRealRegNo(r.regNo) ? r.regNo : ten(r.customerPhone))}`)} style={small}>🧾 सर्विस फ़ॉर्म (parts, bill)</button>}
-              {r.type === 'insurance-renewal' && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ बीमा की तारीख़ सुधारें</button>}
+              {owner && r.type === 'insurance-renewal' && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ बीमा की तारीख़ सुधारें</button>}
               {r.type === 'payment' && r.source !== 'manual' && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ देने की तारीख़</button>}
               {r.type === 'payment' && <button onClick={() => nav('/payments')} style={small}>💳 Payments पेज</button>}
               {r.type === 'insurance' && <button onClick={() => nav('/rto')} style={small}>🚗 RTO पेज</button>}
@@ -217,7 +217,7 @@ export default function RemindersPage({ user }) {
               {r.source === 'booking' && <button onClick={() => nav('/calendar')} style={small}>📅 Calendar</button>}
               {r.customerId && <button onClick={() => nav(`/customer-profile/${r.customerId}`)} style={small}>👤 ग्राहक का पन्ना</button>}
               {r.source === 'auto' && <button onClick={() => wrong(r)} style={{ ...small, color: C.red }}>🚫 ग़लत है, बंद करें</button>}
-              {r.source === 'manual' && <button onClick={() => del(r)} style={{ ...small, color: C.red }}>🗑️ मिटाएँ</button>}
+              {owner && r.source === 'manual' && <button onClick={() => del(r)} style={{ ...small, color: C.red }}>🗑️ मिटाएँ</button>}
             </div>}
           </>
         )}

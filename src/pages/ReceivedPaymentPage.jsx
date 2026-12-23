@@ -1,5 +1,6 @@
 // ReceivedPaymentPage.jsx — VP Honda Payment Receipt
 // Red Honda theme | EMI + Down Payment | PDF + WhatsApp share
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, Plus, X, Receipt, Download, Share2, CheckCircle2, Trash2, Eye, Phone } from 'lucide-react';
 import { api } from '../utils/apiConfig';
@@ -170,7 +171,7 @@ export default function ReceivedPaymentPage() {
               </div>
               <div style={{ display:'flex', flexDirection:'column', gap:6, marginLeft:10 }}>
                 <button onClick={()=>setPreview(r)} style={{ background:'#1d4ed8', border:'none', color:'#fff', padding:'6px 8px', borderRadius:6, cursor:'pointer' }}><Eye size={12}/></button>
-                <button onClick={()=>delReceipt(r)} style={{ background:'#7f1d1d', border:'none', color:'#fff', padding:'6px 8px', borderRadius:6, cursor:'pointer' }}><Trash2 size={12}/></button>
+                {isOwner() && <button onClick={()=>delReceipt(r)} style={{ background:'#7f1d1d', border:'none', color:'#fff', padding:'6px 8px', borderRadius:6, cursor:'pointer' }}><Trash2 size={12}/></button>}
               </div>
             </div>
           ))}
