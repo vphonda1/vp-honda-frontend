@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Plus, Edit2, Trash2, Search, FileSpreadsheet, CheckCircle, AlertCircle, RefreshCw, Eye, ArrowLeft, Package, TrendingUp, AlertTriangle } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { api } from '../utils/apiConfig';
+import { openForm } from '../utils/formDock';      // 🆕 📝 दाईं तरफ़ वाला फ़ॉर्म
 import { invType, invItems, itemQty, invKey, mergeInvoices, noKey, partKey } from '../utils/invoiceKey';   // 🆕
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
@@ -73,17 +74,21 @@ export default function PartsManagement({ user }) {
   });
 
   const categories = ['Engine', 'Electrical', 'Filters', 'Consumables', 'Brakes',
-    'Suspension', 'Bearings', 'Tyres', 'Body Parts', 'Hardware', 'Transmission', 'Other'];
+    'Suspension', 'Bearings', 'Tyres', 'Body Parts', 'Hardware', 'Transmission', 'Accessory', 'Other'];
 
   // ── NEW: Tab state & invoice usage data ────────────────────────────────────
   const [activeTab, setActiveTab] = useState('parts'); // 'dashboard' | 'parts' | 'usage'
   const [invoiceUsage, setInvoiceUsage] = useState([]); // Parts used in invoices
 
-  useEffect(() => { loadParts(); }, []);
+  useEffect(() => {
+    loadParts();
+    window.addEventListener('vp-stock', loadParts);            // 🆕 फ़ॉर्म से stock बदला → सूची तुरंत ताज़ा
+    return () => window.removeEventListener('vp-stock', loadParts);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-fill category when HSN or description changes in form (ORIGINAL)
   useEffect(() => {
-    if (formData.hsnCode || formData.description) {
+    if (formData.category !== 'Accessory' && (formData.hsnCode || formData.description)) {
       const cat = autoDetectCategory(formData.hsnCode, formData.description);
       if (cat !== 'Other' || !formData.category) {
         setFormData(prev => ({ ...prev, category: cat }));
@@ -398,6 +403,8 @@ export default function PartsManagement({ user }) {
           <Button onClick={() => { setShowForm(!showForm); setEditingId(null); setFormData({ partNo: '', description: '', hsnCode: '', category: '', mrp: 0, unitPrice: 0, stock: 0 }); }} className="bg-green-600 hover:bg-green-700 text-white">
             <Plus className="mr-2" /> Add Part
           </Button>
+          <Button onClick={() => openForm('parts')} className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold">🔩 Parts आया / निकला</Button>
+          <Button onClick={() => openForm('acc')} className="bg-purple-700 hover:bg-purple-800 text-white font-bold">🎁 Accessories आईं / निकलीं</Button>
           <Button onClick={() => navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white font-bold">
             <FileSpreadsheet className="mr-2" size={18} />
             📥 Excel (Job_card) — इंपोर्ट केंद्र में
@@ -581,7 +588,7 @@ export default function PartsManagement({ user }) {
                         <td className="px-4 py-2 text-blue-600">{u.vehicle}</td>
                         <td className="px-4 py-2 text-gray-500 font-mono">{u.regNo}</td>
                         <td className="px-4 py-2">
-                          <button onClick={() => navigate(`/invoice/${encodeURIComponent(u.invoiceId || u.invoiceNo)}`)} className="text-orange-600 hover:underline font-bold">#{u.invoiceNo}</button>
+                          {/^(USE|SALE)-/.test(u.invoiceId) ? <span className="text-gray-600 font-bold">{u.invoiceNo}</span> : <button onClick={() => navigate(`/invoice/${encodeURIComponent(u.invoiceId || u.invoiceNo)}`)} className="text-orange-600 hover:underline font-bold">#{u.invoiceNo}</button>}
                         </td>
                         <td className="px-4 py-2 text-gray-400">{u.invoiceDate ? new Date(u.invoiceDate).toLocaleDateString('en-IN') : '—'}</td>
                         <td className="px-4 py-2 text-green-700 font-bold">{u.quantity}×</td>

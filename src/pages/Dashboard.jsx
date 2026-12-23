@@ -646,7 +646,7 @@ export default function Dashboard({ user }) {
       {/* ═══ HEADER ═══ */}
       <header style={{
         position:'sticky', top:0, zIndex:40, background:'rgba(2,6,23,.92)',
-        backdropFilter:'blur(10px)', borderBottom:`1px solid ${C.border}`, padding:'12px 18px',
+        backdropFilter:'blur(10px)', borderBottom:`1px solid ${C.border}`, padding:'12px 76px 12px 18px',      // दाईं तरफ़ 🔎 📝 ✨ बटनों की जगह
       }}>
         <div style={{ maxWidth:1440, margin:'0 auto', display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
           <div style={{ display:'flex', alignItems:'center', gap:12 }}>
@@ -857,6 +857,12 @@ export default function Dashboard({ user }) {
                     ? 'नया महीना जोड़ना हो तो Excel में भरकर दोबारा import कर दें — पुराने महीने update हो जाएँगे, दो बार नहीं जुड़ेंगे।'
                     : 'Veh_Details.xlsm की Summary sheet import कीजिए — फिर हर नया महीना यहीं से जुड़ जाएगा।'}
                 </p>
+                {/* 🆕 📝 फ़ॉर्म से डाली ख़रीद — Excel में आते ही यहाँ से अपने-आप हट जाती है (routes/pnl.js) */}
+                {plData.some(r => r.appParts || r.appAcc) && (
+                  <p style={{ margin:'4px 0 0', fontSize:11.5, color:'#fcd34d', fontWeight:700 }}>
+                    📝 फ़ॉर्म से डाली ख़रीद भी जुड़ी है, जो अभी Excel में नहीं: Parts {fmtINR(plData.reduce((s, r) => s + (r.appParts || 0), 0))} · Accessories {fmtINR(plData.reduce((s, r) => s + (r.appAcc || 0), 0))}
+                  </p>
+                )}
               </div>
               {overrideCount > 0 && (
                 <button onClick={() => { if (window.confirm(`इस phone पर ${overrideCount} ख़र्च हाथ से बदले हुए हैं — इसलिए ये Excel से अलग दिख सकते हैं.\n\nइन्हें हटाकर Excel वाले आँकड़े दिखाएँ?`)) clearOverrides(); }}

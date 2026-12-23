@@ -8,9 +8,9 @@
 // server: routes/entry.js · नियम: utils/saleSync.js
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
-import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Pick, Seg, Err, linkBtn, goField, draft, newId, CopyBtn } from '../components/EntryKit';
+import ItemPick, { Qty } from '../components/ItemPick';
+import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Pick, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId, CopyBtn } from '../components/EntryKit';
 
 const D = draft('vpSaleDraft');
 const RELATIONS = ['पिता', 'माता', 'पत्नी', 'पति', 'पुत्र', 'पुत्री', 'भाई', 'बहन'];
@@ -20,7 +20,7 @@ const empty = () => ({
   formId: newId(), stockId: '', sNoAuto: true, invoiceDate: today(), insDate: today(), insSame: true,
   vehicleModel: '', variant: '', vehicleColor: '', engineNo: '', chassisNo: '', mfgDate: '', keyNo: '', batteryNo: '', price: '', insurance: '', rto: '',
   customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '',
-  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '',
+  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [],
 });
 const up = s => String(s || '').toUpperCase();
 const clean = s => up(s).replace(/[^A-Z0-9]/g, '');
@@ -41,13 +41,13 @@ const fromRecord = c => {
   const ph = String(c.phone || '').match(/\d{10}/g) || [], z = v => (Number(v) ? String(v) : '');
   return { ...empty(), _id: c._id, formId: '', sNoAuto: false, ...Object.fromEntries(['invoiceDate', 'vehicleModel', 'variant', 'vehicleColor', 'engineNo', 'chassisNo', 'mfgDate', 'keyNo', 'batteryNo', 'customerName', 'fatherName', 'address', 'district', 'pinCode', 'dob', 'aadhar', 'pan', 'sNo', 'registrationNo', 'gift', 'dueDate'].map(k => [k, String(c[k] ?? '')])),
     ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew'].map(k => [k, z(c[k])])),
-    insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', ...nomSplit(c.nomineeName),
+    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', ...nomSplit(c.nomineeName),
     pay: !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()) ? 'CASH' : 'FIN', financeCompany: /^cash$/i.test(String(c.financeCompany || '').trim()) ? '' : c.financeCompany || '' };
 };
 
 export default function SaleFormPage({ user }) {
-  const navigate = useNavigate();
-  const [sp] = useSearchParams();
+  const navigate = useFormNav();
+  const sp = useFormQuery();
   const owner = user?.role === 'admin';
   const [op, setOp] = useState(null);
   const [f, setF] = useState(() => D.get()?.f || empty());
@@ -65,14 +65,14 @@ export default function SaleFormPage({ user }) {
   const loadOptions = useCallback(() => apiFetch('/api/entry/sale/options').then(setOp).catch(e => setErr(e.message)), []);
   const openOld = useCallback(async (id) => {
     setErr(''); setDone(null); setFind(false);
-    try { const c = await apiFetch(`/api/entry/sale/${id}`); setF(fromRecord(c)); setManual(true); setRestored(false); window.scrollTo(0, 0); } catch (e) { setErr(e.message); }
+    try { const c = await apiFetch(`/api/entry/sale/${id}`); setF(fromRecord(c)); setManual(true); setRestored(false); goTop(); } catch (e) { setErr(e.message); }
   }, []);
   useEffect(() => { loadOptions(); const id = sp.get('id'); if (id) openOld(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!f._id && !done && (f.customerName || f.vehicleModel || f.phone)) D.set({ f }); }, [f, done]);
   useEffect(() => { if (op && !f._id && f.sNoAuto && f.sNo !== op.nextNo) set({ sNo: op.nextNo }); }, [op, f._id, f.sNoAuto, f.sNo]);
 
   const car = op?.cars.find(c => c.id === f.stockId) || null;
-  const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setExisting(null); setManual(false); setRestored(false); loadOptions(); window.scrollTo(0, 0); };
+  const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setExisting(null); setManual(false); setRestored(false); loadOptions(); goTop(); };
 
   /** मॉडल बदला → Rate List का दाम, CC और (मालिक को) दुकान के ख़र्च */
   const withModel = (model, over = {}) => {
@@ -102,7 +102,7 @@ export default function SaleFormPage({ user }) {
     try {
       const { phone2, nomName, nomRel, nomDob, pay, insSame, prefix, ...b } = f;
       const r = await apiPost('/api/entry/sale', { ...b, phone: [f.phone, phone2].filter(Boolean).join('/ '), nomineeName: nomJoin(f), financeCompany: pay === 'CASH' ? 'CASH' : f.financeCompany, disburse: pay === 'CASH' ? 0 : f.disburse, insDate: insSame ? f.invoiceDate : f.insDate });
-      D.clear(); setDone({ ...r, edited: !!f._id }); window.scrollTo(0, 0);
+      D.clear(); setDone({ ...r, edited: !!f._id }); goTop();
       try { window.dispatchEvent(new Event('dataSync')); } catch { /* */ }
     } catch (e) {
       setErr(e.message); if (e.data?.field) { setBad(e.data.field); goField(e.data.field); }
@@ -198,6 +198,7 @@ export default function SaleFormPage({ user }) {
           <F l="S No (bill नंबर)" v={f.sNo} set={v => set({ sNo: v, sNoAuto: false })} />
           <F name="registrationNo" l="गाड़ी नंबर" placeholder="बाद में भी भर सकते हैं" v={f.registrationNo} set={v => set({ registrationNo: up(v) })} bad={bad === 'registrationNo'} />
         </div>
+        <AccGiven list={f.acc || []} set={S('acc')} />
         <F l="गिफ़्ट" v={f.gift} set={S('gift')} />
         {owner && (
           <details><summary style={{ fontSize: 13.5, fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}>दुकान का हिसाब (सिर्फ़ मालिक को दिखता है)</summary>
@@ -244,6 +245,7 @@ function Done({ d, navigate, fresh, edit }) {
   const rows = [['✅', 'Vehicle Sales, ग्राहक सूची और Dashboard', d.sNo ? `S No ${d.sNo}` : ''],
     x.stock ? ['✅', 'स्टॉक से हट गई', ''] : ['ℹ️', 'स्टॉक की सूची में यह गाड़ी नहीं मिली', 'स्टॉक की गिनती नहीं बदली'],
     x.rto === 'pending' ? ['✅', 'RTO की सूची में', x.rtoBy ? `${fmt(x.rtoBy)} तक कराना है, याद आती रहेगी` : ''] : x.rto === 'done' ? ['✅', 'RTO हो चुका', ''] : null,
+    x.acc ? [x.acc.short?.length ? '⚠️' : '✅', `${x.acc.qty} एक्सेसरीज stock से घटीं`, x.acc.short?.length ? `stock कम था: ${x.acc.short.join(', ')}` : ''] : null,
     x.service ? ['✅', 'पहली सर्विस की याद', `${fmt(x.service)} के आसपास`] : null,
     x.due > 0 ? ['✅', `बाक़ी ${rs(x.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean);
   return (
@@ -256,6 +258,28 @@ function Done({ d, navigate, fresh, edit }) {
         <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button><button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>
         <button onClick={() => navigate(`/veh-dashboard?bill=${d.id}`)} style={btn(C.navy)}>🧾 Tax Invoice</button><button onClick={() => navigate('/documents')} style={btn('#fff', C.ink, C.line)}>📂 दस्तावेज़ डालें</button>
       </div>
+    </div>
+  );
+}
+
+/** 🎁 गाड़ी के साथ दी Helmet, Leg guard, Matty… → stock से घटे. सूची बटन दबाने पर ही आती है */
+function AccGiven({ list, set }) {
+  const [items, setItems] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState('');
+  const start = () => { setOpen(true); if (!items) apiFetch('/api/entry/stock/options?kind=acc').then(r => setItems(r.items.filter(x => x.acc && x.id))).catch(e => setErr(e.message)); };
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4 }}>साथ में दी एक्सेसरीज (stock से घटेंगी)</div>
+      {list.map((a, i) => (
+        <div key={a.partId || a.code} style={{ display: 'flex', alignItems: 'center', gap: 7, borderBottom: `1px dashed ${C.line}`, padding: '6px 0', fontSize: 13.5 }}>
+          <span style={{ flex: 1, minWidth: 0 }}><b>{a.name || a.code}</b></span><Qty v={a.qty} set={v => set(list.map((x, j) => (j === i ? { ...x, qty: v } : x)))} />
+          <button type="button" aria-label="हटाएँ" onClick={() => set(list.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: C.sub, cursor: 'pointer', padding: 6 }}>✕</button>
+        </div>
+      ))}
+      {err && <div style={{ color: '#b91c1c', fontSize: 13 }}>⚠️ {err}</div>}
+      {!open ? <button type="button" onClick={start} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 6 }}>🎁 Helmet, Leg guard, Matty… जोड़ें</button>
+        : <div style={{ marginTop: 6 }}><ItemPick items={items} need top={(items || []).filter(x => x.stock > 0)} pick={x => !list.some(a => a.partId === x.id) && set([...list, { partId: x.id, code: x.code, name: x.name, qty: 1 }])} />{items && !items.length && <div style={{ fontSize: 13, color: C.sub, marginTop: 5 }}>अभी कोई एक्सेसरी list में नहीं — पहले 🎁 Accessories फ़ॉर्म से डालें।</div>}</div>}
     </div>
   );
 }

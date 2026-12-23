@@ -7,9 +7,8 @@
 // server: routes/entry.js
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
-import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, draft, newId } from '../components/EntryKit';
+import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId } from '../components/EntryKit';
 
 const D = draft('vpServiceDraft');
 const WORK = ['इंजन ऑयल बदला', 'धुलाई', 'जनरल चेकअप', 'चेन टाइट / ग्रीस', 'ब्रेक सेट', 'ब्रेक शू बदले', 'एयर फ़िल्टर', 'स्पार्क प्लग', 'बैटरी जाँच', 'टायर हवा', 'क्लच सेट', 'लाइट / वायरिंग'];
@@ -20,8 +19,8 @@ const up = s => String(s || '').toUpperCase();
 const lineTotal = p => p.unitPrice * p.quantity * (1 - p.discount / 100) * (1 + p.gstRate / 100);
 
 export default function ServiceFormPage({ user }) {
-  const navigate = useNavigate();
-  const [sp] = useSearchParams();
+  const navigate = useFormNav();
+  const sp = useFormQuery();
   const [f, setF] = useState(() => D.get() || empty());
   const [q, setQ] = useState(sp.get('q') || '');
   const [hits, setHits] = useState(null);
@@ -46,7 +45,7 @@ export default function ServiceFormPage({ user }) {
   }, [q]);
 
   const pick = v => { const n = v.next > 7 ? 0 : v.next; setErr(''); setBad(''); set({ veh: v, name: v.name, phone: v.phone, model: v.model, regNo: v.regNo, chassisNo: v.chassisNo, saleDate: v.saleDate, n, type: n >= 1 && n <= 3 ? 'FREE' : 'PAID' }); setQ(''); };
-  const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setQ(''); setHits(null); loadRecent(); window.scrollTo(0, 0); };
+  const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setQ(''); setHits(null); loadRecent(); goTop(); };
 
   const v = f.veh, partsSum = f.parts.reduce((s, p) => s + lineTotal(p), 0), total = Math.round((partsSum + num(f.labour)) * 100) / 100;
   const low = v?.last?.km && num(f.km) > 0 && num(f.km) < v.last.km, already = v?.done?.find(d => d.n === f.n);
@@ -65,7 +64,7 @@ export default function ServiceFormPage({ user }) {
     try {
       const { veh, ...b } = f;
       const r = await apiPost('/api/entry/service', { ...b, customerId: veh?.customerId || '', serviceCustomerId: veh?.serviceCustomerId || '' });
-      D.clear(); setDone({ ...r, phone: f.phone, due: num(f.due) }); window.scrollTo(0, 0);
+      D.clear(); setDone({ ...r, phone: f.phone, due: num(f.due) }); goTop();
     } catch (e) { setErr(e.message); if (e.data?.field) { setBad(e.data.field); goField(e.data.field); } }
     setBusy(false);
   };
