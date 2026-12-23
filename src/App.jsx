@@ -92,6 +92,7 @@ const RtoPage                    = lazy(() => import('./pages/RtoPage'));       
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));            // 🆕 🎥
 const BirthdayPage               = lazy(() => import('./pages/BirthdayPage'));           // 🆕 🎂
+const SuranaPage                 = lazy(() => import('./pages/SuranaPage'));               // 🆕 🤝 सुराना का Statement ↔ अपना Ledger
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
@@ -381,6 +382,7 @@ export default function App() {
               <Route path="/birthdays" element={<BirthdayPage />} />
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
+              <Route path="/surana"          element={<AdminOnly user={user}><SuranaPage /></AdminOnly>} />   {/* 🆕 🤝 सुराना मिलान */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsPage user={user} /></AdminOnly>} />
               <Route path="/settings"        element={<Navigate to="/reports?tab=set" replace />} />
               <Route path="/data-management" element={<Navigate to="/reports?tab=tools" replace />} />
