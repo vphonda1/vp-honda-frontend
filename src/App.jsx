@@ -352,7 +352,7 @@ export default function App() {
               <Route path="/customer-dashboard"           element={<CustomerDashboard />} />
 
               {/* रिमाइंडर व अलर्ट */}
-              <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="/reminders" element={<RemindersPage user={user} />} />
 
               {/* सेवा व वर्कशॉप */}
               <Route path="/job-cards"   element={<JobCardPage />} />
@@ -365,7 +365,7 @@ export default function App() {
               <Route path="/payments"           element={<PaymentTracker />} />
               <Route path="/received-payments"  element={<ReceivedPaymentPage />} />
               <Route path="/invoice-management" element={<InvoiceManagementDashboard />} />
-              <Route path="/invoice/:invoiceNo" element={<InvoiceDetailsPage />} />
+              <Route path="/invoice/:invoiceNo" element={<InvoiceDetailsPage user={user} />} />
               <Route path="/invoice-entry"      element={<ManualInvoiceEntryPage />} />
               <Route path="/quotation"          element={<QuotationPage user={user} />} />
               {/* 🏷️ Honda Price List — Excel की Rate List sheet से import */}
