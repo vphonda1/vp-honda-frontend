@@ -15,6 +15,8 @@ import { isRealRegNo } from '../utils/vehicleIdentity';
 import { PRIORITY } from '../utils/reminderEngine';
 import { waText, partsText } from '../utils/reminderText';
 import { C, btn, card, chip, fld, grid2, linkBtn, topBtn, fmt, rs, today, Page, F, Err } from '../components/EntryKit';
+import { reminderSets, reminderHtml, reminderPdf, WHEN as PDF_WHEN } from '../utils/reminderPdf';   // 🆕 📄 category-वार PDF
+import { saveFile } from '../utils/taxInvoice';
 import ReminderHealth from '../components/ReminderHealth';
 import ReminderPushButton from '../components/ReminderPushButton';
 
@@ -228,7 +230,7 @@ export default function RemindersPage({ user }) {
 
   return (
     <Page icon="🔔" title="रिमाइंडर" sub="सर्विस, बीमा, RTO, पैसे और call — आज किससे बात करनी है" color="#b91c1c"
-      right={<><button onClick={() => setSheet({ kind: 'add' })} style={topBtn}>➕ नया रिमाइंडर</button><button onClick={() => { setBusy('all'); load().then(() => setBusy('')); }} style={topBtn}>{busy === 'all' ? '⏳' : '🔄'} ताज़ा करें</button></>}>
+      right={<><button onClick={() => setSheet({ kind: 'add' })} style={topBtn}>➕ नया रिमाइंडर</button><button onClick={() => setSheet({ kind: 'pdf' })} disabled={!D} style={topBtn}>📄 PDF</button><button onClick={() => { setBusy('all'); load().then(() => setBusy('')); }} style={topBtn}>{busy === 'all' ? '⏳' : '🔄'} ताज़ा करें</button></>}>
       {msg && <div role="status" style={{ position: 'fixed', left: 10, right: 10, bottom: 84, zIndex: 9995, background: msg.startsWith('❌') ? '#b91c1c' : C.ink, color: '#fff', borderRadius: 12, padding: '12px 14px', fontWeight: 800, fontSize: 14.5, textAlign: 'center', maxWidth: 560, margin: '0 auto' }}>{msg}</div>}
       {err && <Err>{D ? `ताज़ा सूची नहीं आई (${err})। नीचे पिछली बार वाली दिख रही है।` : err}</Err>}
 
@@ -281,6 +283,7 @@ export default function RemindersPage({ user }) {
       {sheet?.kind === 'later' && <Sheet title="⏰ कब फिर याद दिलाएँ?" close={() => setSheet(null)}><DayPick pick={d => { setSheet(null); later(sheet.r, d); }} days={[1, 2, 3, 7, 15, 30]} /></Sheet>}
       {sheet?.kind === 'date' && <Sheet title={sheet.r.type === 'payment' ? '✏️ पैसा कब देंगे?' : '✏️ बीमा किस तारीख़ से शुरू हुआ?'} close={() => setSheet(null)}><DateOnly v={sheet.r.type === 'payment' ? sheet.r.dueDate : sheet.r.insuranceStartDate} save={d => fixDate(sheet.r, d)} /></Sheet>}
       {sheet?.kind === 'log' && <Sheet title={`📝 ${sheet.r.customerName}`} close={() => setSheet(null)}>{[...(log[sheet.r.id] || [])].reverse().map((l, i) => <div key={i} style={{ borderTop: i ? `1px dashed ${C.line}` : 'none', padding: '8px 0', fontSize: 14 }}><b>{callName(l.status)}</b> <span style={{ color: C.sub }}>· {fmt(String(l.date).slice(0, 10))}{l.by ? ` · ${l.by}` : ''}</span>{l.note && l.note !== '—' && <div>{l.note}</div>}{l.nextCallDate && <div style={{ color: C.amber }}>अगली बात: {fmt(String(l.nextCallDate).slice(0, 10))}</div>}</div>)}</Sheet>}
+      {sheet?.kind === 'pdf' && D && <PdfSheet D={D} tab={tab} close={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet staff={staff} close={() => setSheet(null)} save={add} busy={!!busy} />}
     </Page>
   );
@@ -288,6 +291,35 @@ export default function RemindersPage({ user }) {
 
 const DayPick = ({ pick, days }) => { const [d, setD] = useState(''); return <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>{days.map(n => <button key={n} onClick={() => pick(addDays(n))} style={{ ...btn('#fff', C.ink, C.line), padding: '12px 6px' }}>{n === 1 ? 'कल' : `${n} दिन बाद`}<span style={{ display: 'block', fontSize: 12, color: C.sub, fontWeight: 600 }}>{fmt(addDays(n)).replace(/ \d{4}$/, '')}</span></button>)}</div><div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 12 }}><div style={{ flex: 1 }}><F l="या तारीख़ चुनें" type="date" min={addDays(1)} v={d} set={setD} /></div><button disabled={!d} onClick={() => pick(d)} style={{ ...btn(d ? C.green : '#94a3b8'), marginBottom: 9, padding: '12px 16px' }}>ठीक है</button></div></>; };
 const DateOnly = ({ v, save }) => { const [d, setD] = useState(v || today()); return <><F l="तारीख़" type="date" v={d} set={setD} /><button disabled={!d} onClick={() => save(d)} style={{ ...btn(C.green), width: '100%', padding: 13 }}>✅ सेव करें</button></>; };
+
+/** 📄 क्या-क्या छपे, कब तक का, किस क्रम में → PDF / WhatsApp / छापें */
+function PdfSheet({ D, tab, close }) {
+  const [when, setWhen] = useState('soon'), [sort, setSort] = useState('date'), [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), made = useRef(null);
+  const sets = useMemo(() => reminderSets(D, { when, sort }), [D, when, sort]), [off, setOff] = useState(() => new Set(['all', 'done'].includes(tab) ? ['old'] : sets.map(s => s.k).filter(k => k !== tab)));
+  const on = sets.filter(s => s.rows.length && !off.has(s.k)), total = on.reduce((t, s) => t + s.rows.length, 0), key = `${when}|${sort}|${on.map(s => s.k)}`;
+  const flip = k => setOff(o => { const x = new Set(o); if (x.has(k)) x.delete(k); else x.add(k); return x; });
+  const run = (name, fn) => async () => { if (busy || !total) return; setBusy(name); setMsg(''); try { await new Promise(r => setTimeout(r, 30)); setMsg(await fn() || ''); } catch (e) { setMsg('❌ ' + e.message); } setBusy(''); };
+  const file = async () => { if (made.current?.key !== key) made.current = { key, f: await reminderPdf(on, D, { when }) }; return made.current.f; };
+  const send = run('send', async () => {
+    const f = await file();
+    if (!navigator.canShare?.({ files: [f] })) { saveFile(f); return 'PDF उतर गई। WhatsApp में 📎 से जोड़कर भेज दें।'; }
+    try { await navigator.share({ files: [f], title: f.name }); } catch (e) { return e.name === 'AbortError' ? '' : '✅ PDF तैयार है। "WhatsApp पर भेजें" एक बार फिर दबाएँ।'; }
+    return '';
+  });
+  const print = () => { const w = window.open('', '_blank'); if (!w) { setMsg('Popup बंद है। browser में इस app के popup चालू करें।'); return; } w.document.write(reminderHtml(on, D, { when })); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch { /* खिड़की बंद कर दी */ } }, 450); };
+  const seg = (v, set, l) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '5px 0 12px' }}>{l.map(([k, t]) => <button key={k} type="button" aria-pressed={v === k} onClick={() => set(k)} style={chip(v === k)}>{t}</button>)}</div>;
+  return (
+    <Sheet title="📄 रिमाइंडर की PDF" close={close}>
+      <b style={{ fontSize: 13.5 }}>कब तक के</b>{seg(when, setWhen, PDF_WHEN)}
+      <b style={{ fontSize: 13.5 }}>किस क्रम में</b>{seg(sort, setSort, [['date', 'तारीख़ से'], ['name', 'नाम से (A–Z)']])}
+      <b style={{ fontSize: 13.5 }}>क्या-क्या छपे</b>
+      <div style={{ margin: '4px 0 12px' }}>{sets.map(s => <label key={s.k} style={{ display: 'flex', gap: 10, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '10px 2px', fontSize: 14.5, color: s.rows.length ? C.ink : C.sub }}><input type="checkbox" checked={s.rows.length > 0 && !off.has(s.k)} disabled={!s.rows.length} onChange={() => flip(s.k)} style={{ width: 20, height: 20 }} /><span style={{ flex: 1 }}>{s.icon} {s.t}</span><b>{s.rows.length}</b></label>)}</div>
+      <button type="button" onClick={run('pdf', async () => { saveFile(await file()); return '✅ PDF उतर गई।'; })} disabled={!total || !!busy} style={{ ...btn(total ? C.green : '#94a3b8'), width: '100%', padding: 14, fontSize: 15.5 }}>{busy === 'pdf' ? '⏳ बन रही है…' : `⬇️ PDF उतारें (${total} नाम)`}</button>
+      <div style={{ ...grid2, marginTop: 8 }}><button type="button" onClick={send} disabled={!total || !!busy} style={btn('#128C7E')}>{busy === 'send' ? '⏳ बन रही है…' : '📤 WhatsApp पर भेजें'}</button><button type="button" onClick={print} disabled={!total} style={btn('#fff', C.ink, C.line)}>🖨️ छापें</button></div>
+      {msg && <div role="status" style={{ marginTop: 9, fontWeight: 700, fontSize: 13.5, color: msg.startsWith('❌') ? C.red : C.green }}>{msg}</div>}
+    </Sheet>
+  );
+}
 
 function DoneSheet({ r, close, save, busy }) {
   const auto = r.source === 'auto' || r.source === 'tracker', svc = auto && r.type === 'service', pay = auto && r.type === 'payment', rto = auto && r.type === 'insurance', ins = auto && r.type === 'insurance-renewal';

@@ -7,6 +7,7 @@
 //   फिर "सेव करें". वही .xlsm file चलती है जिससे बाक़ी data import होता है.
 // • दाम बढ़ा/घटा तो हर model पर ▲/▼ दिखता है, नया model "नया" के साथ
 // • पुरानी list भी देख सकते हैं (आख़िरी 12 imports)
+// • 📱 फ़ोन पर: हर गाड़ी का एक डिब्बा, सारे 8 दाम एक साथ (दाएँ-बाएँ खिसकाना नहीं). चाहें तो "Excel जैसी" table भी
 // • Print — सिर्फ़ table छपती है
 // ════════════════════════════════════════════════════════════════════════════
 import { useState, useEffect, useMemo, useCallback } from 'react';
@@ -49,7 +50,7 @@ const fmtDateTime = (d) => {
 // ════════════════════════════════════════════════════════════════════════════
 // Excel जैसी table
 // ════════════════════════════════════════════════════════════════════════════
-function PriceTable({ data, changes = {}, query = '' }) {
+function PriceTable({ data, changes = {}, query = '', view = 'table' }) {
   const headers = data?.headers || {};
   const q = query.trim().toLowerCase();
   const rows = (data?.rows || []).filter(r =>
@@ -63,6 +64,7 @@ function PriceTable({ data, changes = {}, query = '' }) {
 
   // mobile पर: title ऊपर अलग, और S No + Model कॉलम बाएँ चिपके रहें (बाक़ी scroll हो)
   const stick = (ci) => (ci === 0 ? 'vp-pl-s0' : ci === 1 ? 'vp-pl-s1' : undefined);
+  const label = k => String(headers[k] || COLS.find(c => c.key === k).label).replace(/acces\s+ory/i, 'Accessory').replace(/EX-?\s*Sh(ow)?room/i, 'Ex-Showroom').replace(/^Insur(ance)?$/i, 'बीमा');
 
   return (
     <div>
@@ -71,16 +73,39 @@ function PriceTable({ data, changes = {}, query = '' }) {
         @media (max-width: 760px) {
           .vp-pl-mtitle { display: block; text-align: center; font-weight: 900; font-size: 16px; color: ${C.ink}; padding: 6px 4px 8px; }
           .vp-pl-trow { display: none; }
-          .vp-pl-s0 { position: sticky; left: 0; z-index: 2; background: #fff; }
-          .vp-pl-s1 { position: sticky; left: 40px; z-index: 2; background: #fff; box-shadow: 3px 0 4px -2px rgba(0,0,0,.18); }
-          th.vp-pl-s0, th.vp-pl-s1 { background: ${C.head}; }
+          .vp-pl-s0 { display: none; }
+          .vp-pl-s1 { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 3px 0 4px -2px rgba(0,0,0,.18); min-width: 0 !important; width: 118px; max-width: 118px; white-space: normal !important; font-size: 12px !important; line-height: 1.25; }
+          th.vp-pl-s1 { background: ${C.head}; }
           .vp-pl-grp { text-align: left !important; }
+          .vp-pl-table { min-width: 860px !important; }
+          .vp-pl-hide { display: none; }
         }
-        @media print { .vp-pl-mtitle { display: none !important; } .vp-pl-trow { display: table-row !important; } }
+        .vp-pl-cards { display: none; }
+        @media (max-width: 760px) { .vp-pl-cards.on { display: block; } }
+        @media print { .vp-pl-mtitle, .vp-pl-cards.on { display: none !important; } .vp-pl-trow { display: table-row !important; } .vp-pl-hide { display: block !important; } .vp-pl-s0 { display: table-cell !important; } }
       `}</style>
       <div className="vp-pl-mtitle">{data?.title || 'HONDA PRICE LIST'}</div>
-    <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-      <table style={{
+    <div className={`vp-pl-cards ${view === 'cards' ? 'on' : ''}`}>
+      {rows.map((r, i) => {
+        if (r.type === 'section') return <div key={`c${i}`} style={{ background: C.section, color: C.red, fontWeight: 900, fontSize: 13.5, letterSpacing: .5, borderRadius: 8, padding: '7px 10px', margin: i ? '12px 0 6px' : '0 0 6px' }}>{r.label}</div>;
+        const ch = changes[modelKey(r.model)] || {}, big = ['offerPrice', 'grandTotal'];
+        return (
+          <article key={`c${i}`} style={{ border: '1px solid #cbd5e1', borderRadius: 10, padding: '8px 9px 7px', marginBottom: 7, color: C.ink }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><b style={{ flex: 1, minWidth: 0, fontSize: 14.5, overflowWrap: 'anywhere' }}>{r.sNo ? `${r.sNo}. ` : ''}{r.model}{ch.isNew && <span style={{ marginLeft: 6, fontSize: 11, color: '#fff', background: '#2563eb', borderRadius: 4, padding: '1px 5px' }}>नया</span>}</b><span style={{ fontSize: 12, color: '#475569', whiteSpace: 'nowrap' }}>{r.cc}</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr)) minmax(0,1.15fr)', gap: '6px 5px', marginTop: 6 }}>
+              {['exShowroom', 'rto', 'insurance', 'offerPrice', 'zeroDep', 'warranty', 'accessory', 'grandTotal'].map(k => {
+                const v = r[k], d = ch[k], b = big.includes(k);
+                return <div key={k} style={{ minWidth: 0, ...(b ? { background: k === 'grandTotal' ? '#fef2f2' : '#eff6ff', borderRadius: 7, padding: '2px 6px', margin: '-2px 0' } : { padding: '0 1px' }) }}><div style={{ fontSize: 10.5, color: '#475569', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label(k)}</div><div style={{ fontSize: b ? 14 : 13, fontWeight: b ? 900 : 700, color: k === 'grandTotal' ? '#b91c1c' : C.ink, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{v === null || v === undefined || v === '' ? '—' : `₹${fmt(v, 0)}`}</div>
+                  {typeof d === 'number' && <div style={{ fontSize: 10.5, fontWeight: 800, color: d > 0 ? C.up : C.down, lineHeight: 1.1 }}>{d > 0 ? '▲' : '▼'} ₹{fmt(Math.abs(d), 0)}</div>}</div>;
+              })}
+            </div>
+          </article>);
+      })}
+      {!rows.length && <div style={{ textAlign: 'center', color: '#475569', padding: 18 }}>"{query}" से कोई model नहीं मिला</div>}
+      {(data?.notes || []).length > 0 && !q && <div style={{ borderTop: '1px solid #cbd5e1', marginTop: 10, padding: '8px 4px', color: C.ink }}>{data.notes.map((n, i) => <div key={i} style={{ fontWeight: 700, fontSize: 13, padding: '2px 0' }}>{n}</div>)}</div>}
+    </div>
+    <div className={view === 'cards' ? 'vp-pl-hide' : undefined} style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+      <table className="vp-pl-table" style={{
         borderCollapse: 'collapse', minWidth: 1100, width: '100%', background: '#fff',
         border: `2px solid ${C.frame}`, fontFamily: 'Arial, Helvetica, sans-serif',
       }}>
@@ -200,6 +225,7 @@ export default function PriceListPage({ user }) {
   const [query, setQuery]       = useState('');
   const [preview, setPreview]   = useState(null);     // import के बाद, सेव से पहले
   const [busy, setBusy]         = useState(false);
+  const [view, setView]         = useState(() => { try { return localStorage.getItem('vp_pl_view') || 'cards'; } catch { return 'cards'; } });      // फ़ोन पर: डिब्बे या table
 
   // ── सबसे नई list + इतिहास ──────────────────────────────────────────────
   const load = useCallback(async () => {
@@ -310,7 +336,7 @@ export default function PriceListPage({ user }) {
 
       <div style={{ maxWidth: 1280, margin: '0 auto' }}>
         {/* ── ऊपर की पट्टी ── */}
-        <div className="vp-pl-noprint" style={{
+        <div className="vp-pl-noprint vp-pl-top" style={{
           display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 12,
         }}>
           <div>
@@ -391,7 +417,11 @@ export default function PriceListPage({ user }) {
         {/* ── Table ── */}
         {shown ? (
           <div className="vp-pl-sheet" style={{ background: '#fff', borderRadius: 10, padding: 8, boxShadow: '0 12px 40px rgba(0,0,0,.35)' }}>
-            <PriceTable data={shown} changes={changes} query={query} />
+            <div className="vp-pl-pick vp-pl-noprint" role="group" aria-label="कैसे दिखे">
+              <style>{'.vp-pl-pick{display:none}@media(max-width:760px){.vp-pl-pick{display:flex;gap:6px;margin-bottom:8px}.vp-pl-top{padding-right:58px}.vp-pl-top input,.vp-pl-top select{width:100%!important;box-sizing:border-box;font-size:16px!important}}'}</style>
+              {[['cards', '📇 सारे दाम एक साथ'], ['table', '📋 Excel जैसी']].map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => { setView(k); try { localStorage.setItem('vp_pl_view', k); } catch { /* */ } }} style={{ flex: 1, border: '1px solid #cbd5e1', borderRadius: 9, padding: '9px 6px', fontSize: 13, fontWeight: 800, cursor: 'pointer', background: view === k ? '#0f172a' : '#fff', color: view === k ? '#fff' : '#0f172a' }}>{l}</button>)}
+            </div>
+            <PriceTable data={shown} changes={changes} query={query} view={view} />
           </div>
         ) : loading ? (
           <div style={{ color: '#94a3b8', textAlign: 'center', padding: 60, fontWeight: 700 }}>⏳ Price list आ रही है…</div>
@@ -459,7 +489,7 @@ export default function PriceListPage({ user }) {
             )}
 
             <div style={{ background: '#fff', borderRadius: 10, padding: 8 }}>
-              <PriceTable data={preview} changes={preview.compare.changes} />
+              <PriceTable data={preview} changes={preview.compare.changes} view={view} />
             </div>
           </div>
         </div>

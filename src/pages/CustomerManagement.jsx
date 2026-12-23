@@ -1,18 +1,17 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash2, Search, FileText, Download, FileSpreadsheet, CheckCircle, AlertCircle, Eye, EyeOff, Users, Car, MapPin, TrendingUp } from 'lucide-react';
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { FileText, Download, Eye, EyeOff } from 'lucide-react';
+import { CustSummary, CustList, CustForm, OldBikes, isFin } from '../components/CustomerBook';   // 🆕 सारांश, सूची, फ़ॉर्म — फ़ोन के हिसाब से
+import { C, btn, chip, topBtn } from '../components/EntryKit';
 import BillActions from '../components/BillActions';   // 🖨️ छापें / PDF / WhatsApp
 import { makeVehicleInvoice, suggestVehicleNo, NO_FROM } from '../utils/vehicleInvoice';
 import { showInAppToast } from '../utils/smartUtils';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
-
-const COLORS = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
 
 export default function CustomerManagement({ user }) {
   // ⚠️ FIX: `useNavigate` import तो था पर कभी call नहीं हुआ था. नीचे 7 जगह
@@ -29,8 +28,8 @@ export default function CustomerManagement({ user }) {
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const CUSTOMERS_PER_PAGE = 10;
+  const [need, setNeed] = useState('');                           // 🆕 "फ़ोन नहीं" जैसी अधूरी जानकारी वाली छँटाई
+  const owner = user?.role === 'admin' || isAdmin;
   const [activeTab, setActiveTab] = useState('dashboard');
   const [oldBikes, setOldBikes] = useState([]);
   const [showOldBikeForm, setShowOldBikeForm] = useState(false);
@@ -51,23 +50,17 @@ export default function CustomerManagement({ user }) {
     name: '', fatherName: '', phone: '', aadhar: '', pan: '', address: '', district: '', pinCode: '', state: 'M.P.', financerName: '',
     linkedVehicle: { name: '', regNo: '', frameNo: '', engineNo: '', color: '', model: '', keyNo: '', purchaseDate: '', warranty: 'YES' }
   });
-  const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState(null);
   const [clearing, setClearing] = useState(false);
-  const fileInputRef = useRef(null);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminPass, setAdminPass] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const oldBikeFileRef = useRef(null);
-  const [obImporting, setObImporting] = useState(false);
-  const [obImportResult, setObImportResult] = useState(null);
 
   // ── Helper: Sort by purchaseDate (newest first) ──────────────────────────
   const sortByNewest = (list) => {
     return [...list].sort((a, b) => {
       // ✅ FIX: safe date comparison — NaN से crash नहीं होगा
       const getTs = (c) => {
-        const d = c.linkedVehicle?.purchaseDate || c.date || c.createdAt || '';      // 🆕 बिक्री की तारीख़ से (import की तारीख़ सबकी एक होती है)
+        const d = c.linkedVehicle?.purchaseDate || '';      // 🆕 सिर्फ़ बिक्री की तारीख़ से. जिनकी तारीख़ नहीं, वे सबसे नीचे (पहले import की तारीख़ से ऊपर आ जाते थे)
         if (!d) return 0;
         const ts = new Date(d).getTime();
         return isNaN(ts) ? 0 : ts;
@@ -299,8 +292,8 @@ export default function CustomerManagement({ user }) {
   };
 
   const handleDeleteCustomer = async (customerId) => {
-    if (!isAdmin) { alert('Only admin'); return; }
-    if (window.confirm('Delete?')) {
+    if (!owner) { alert('🔒 ग्राहक सिर्फ़ मालिक हटा सकते हैं।'); return; }
+    if (window.confirm(`${customers.find(c => c._id === customerId)?.name || 'इस ग्राहक'} को सूची से हटाएँ? यह वापस नहीं आएगा।`)) {
       await fetch(api(`/api/customers/${customerId}`), { method: 'DELETE' });
       const updated = customers.filter(c => c._id !== customerId);
       const sorted = sortByNewest(updated);
@@ -310,7 +303,7 @@ export default function CustomerManagement({ user }) {
   };
 
   const handleClearAll = async () => {
-    if (!isAdmin) { alert('Admin login required'); return; }
+    if (!isAdmin && !(await checkOwner(window.prompt('मालिक का password लिखें')))) return;        // सब मिटाने से पहले password हर बार
     if (!window.confirm(`Delete all ${customers.length} customers?`)) return;
     setClearing(true);
     for (const c of customers) {
@@ -401,7 +394,6 @@ export default function CustomerManagement({ user }) {
       const o = await makeVehicleInvoice({ ...invoiceData,
         customerName: selectedCustomer.name, fatherName: selectedCustomer.fatherName, mobileNo: selectedCustomer.phone, address: selectedCustomer.address,
         dist: selectedCustomer.district, pinCode: selectedCustomer.pinCode, dob: selectedCustomer.dob, regNo: selectedCustomer.linkedVehicle?.regNo }, no, selectedCustomer._id);
-      if (o.doc) setInvoices(l => [o.doc, ...l.filter(x => x._id !== o.doc._id)]);
       setMadeBill(o);
       showInAppToast(o.saved ? '✅ Invoice सेव हुआ' : '⚠️ server पर सेव नहीं हुआ', o.saved ? `#${no} — Invoice पेज पर भी दिखेगा` : o.msg, o.saved ? 'success' : 'warning');
     } catch (e) { alert('❌ ' + e.message); }
@@ -410,136 +402,28 @@ export default function CustomerManagement({ user }) {
 
   // ⭐ NEW: Cross-page integration - load related data
   const [serviceData, setServiceData] = useState({});
-  const [invoices, setInvoices] = useState([]);
-  const [partHistory, setPartHistory] = useState([]);
 
+  // 🆕 हर ग्राहक की पिछली / अगली सर्विस. (सारे bill और सारे parts अब यहाँ नहीं मँगाए जाते, इसलिए पेज जल्दी खुलता है. बाक़ी आँकड़े Dashboard वाले)
   useEffect(() => {
-    const loadCrossData = async () => {
-      const f = async (url, fb=[]) => { try { const r = await fetch(api(url)); if (r.ok) return await r.json(); } catch {} return fb; };
-      const [sdArr, inv, pHist] = await Promise.all([
-        f('/api/service-data'),
-        f('/api/invoices'),
-        f('/api/parts/history/all'),
-      ]);
-      const sdMap = {};
-      try { Object.assign(sdMap, JSON.parse(localStorage.getItem('customerServiceData') || '{}')); } catch {}
-      sdArr.forEach(r => { sdMap[r.regNo || r._id] = r; });
-      setServiceData(sdMap);
-      setInvoices(inv);
-      setPartHistory(pHist);
+    const load = async () => {
+      try { const r = await fetch(api('/api/service-data')); if (!r.ok) return; const m = {}; (await r.json()).forEach(x => { if (x.customerId) m[x.customerId] = x; if (x.regNo) m[String(x.regNo).toUpperCase().replace(/[^A-Z0-9]/g, '')] = x; }); setServiceData(m); } catch { /* सर्विस के बिना भी सूची चले */ }
     };
-    loadCrossData();
-  // ⏱️ Render का कोटा: tab पीछे जाते ही polling रुक जाती है, सामने आते ही
-  // एक बार तुरंत चलती है. यही सबसे बड़ी बचत है — service सो पाती है.
-    const stopPoll = visibleInterval(loadCrossData, 180000);   // 60s → 3 मिनट
-    return stopPoll;
+    load();
+    return visibleInterval(load, 180000);                    // tab पीछे हो तो रुका रहता है
   }, [customers.length]);
 
-  // ── Enhanced Dashboard stats with cross-page data ────────────────────────
-  const stats = useMemo(() => {
-    const total = customers.length;
-    const withVehicle = customers.filter(c => c.linkedVehicle?.name && c.linkedVehicle.name !== 'N/A' && c.linkedVehicle.name !== '').length;
-    const financeCustomers = customers.filter(c => {
-      const f = String(c.financerName || '').trim();
-      return f && f !== '0' && f !== '' && f !== 'NA' && f !== 'N/A' && !/^cash$/i.test(f);
-    });
-    const cashCustomers = customers.filter(c => {
-      const f = String(c.financerName || '').trim();
-      return !f || f === '0' || f === '' || f === 'NA' || f === 'N/A' || /^cash$/i.test(f);
-    });
-    const totalRevenue = customers.reduce((s,c) => s + (c.vehiclePrice || c.linkedVehicle?.price || 0), 0);
-
-    // ⭐ Service stats (from CustomerServiceDataManager data)
-    let pendingPayment = 0, pendingCount = 0, overdueCount = 0;
-    let withService = 0;
-    const today = new Date(); today.setHours(0,0,0,0);
-    Object.values(serviceData).forEach(d => {
-      if (d.firstServiceDate || d.secondServiceDate) withService++;
-      const amt = parseFloat(d.pendingAmount || 0);
-      if (amt > 0 && !d.paymentReceivedDate) {
-        pendingPayment += amt; pendingCount++;
-        if (d.paymentDueDate && new Date(d.paymentDueDate) < today) overdueCount++;
-      }
-    });
-
-    // ⭐ Invoice stats per customer
-    const customerInvoices = {};
-    invoices.forEach(i => {
-      const key = i.customerName?.toUpperCase().trim();
-      if (key) customerInvoices[key] = (customerInvoices[key] || 0) + 1;
-    });
-
-    // Vehicle distribution chart
-    const vehMap = {};
-    customers.forEach(c => {
-      const v = (c.linkedVehicle?.name || 'Unknown').toUpperCase().split(' ').slice(0,2).join(' ');
-      vehMap[v] = (vehMap[v] || 0) + 1;
-    });
-    const vehicleData = Object.entries(vehMap).sort((a,b) => b[1]-a[1]).slice(0,8).map(([name,value]) => ({name,value}));
-    // District chart
-    const distMap = {};
-    customers.forEach(c => {
-      const d = (c.district || 'Unknown').toUpperCase();
-      distMap[d] = (distMap[d]||0)+1;
-    });
-    const districtData = Object.entries(distMap).sort((a,b) => b[1]-a[1]).slice(0,8).map(([name,value]) => ({name,value}));
-    // Monthly sales
-    const monthMap = {};
-    customers.forEach(c => {
-      const pd = c.linkedVehicle?.purchaseDate;
-      if (pd) {
-        const m = pd.slice(0,7);
-        monthMap[m] = (monthMap[m]||0)+1;
-      }
-    });
-    const monthlyData = Object.entries(monthMap).sort().slice(-12).map(([name,value]) => ({name: name.slice(5), value}));
-    // Finance company chart
-    const finMap = {};
-    financeCustomers.forEach(c => {
-      const f = String(c.financerName || '').trim().toUpperCase();
-      if (f) finMap[f] = (finMap[f]||0)+1;
-    });
-    const financeCompanyData = Object.entries(finMap).sort((a,b) => b[1]-a[1]).slice(0,10).map(([name,value]) => ({name: name.slice(0,18), value}));
-
-    // ⭐ Top customers (by invoice count)
-    const topCustByInvoices = Object.entries(customerInvoices).sort((a,b) => b[1]-a[1]).slice(0,5).map(([name,count]) => ({name: name.slice(0,20), count}));
-
-    return {
-      total, withVehicle,
-      financeCount: financeCustomers.length, cashCount: cashCustomers.length,
-      totalRevenue, vehicleData, districtData, monthlyData, financeCompanyData,
-      // ⭐ NEW
-      pendingPayment, pendingCount, overdueCount, withService,
-      totalInvoices: invoices.length, partsConsumed: Math.round(partHistory.filter(h => !h.reverted).reduce((t, h) => t + Number(h.quantity || 0), 0)),       // कितने नग लगे (पंक्तियाँ नहीं)
-      topCustByInvoices,
-    };
-  }, [customers, serviceData, invoices, partHistory]);
-
-  // ── Filter and pagination ────────────────────────────────────────────────
-  const filteredCustomers = [...customers].filter(cust => {
-    if (activeTab === 'finance') {
-      const f = String(cust.financerName || '').trim();
-      if (!f || f === '0' || f === 'NA' || f === 'N/A' || /^cash$/i.test(f)) return false;
-    }
-    if (activeTab === 'cash') {
-      const f = String(cust.financerName || '').trim();
-      if (f && f !== '0' && f !== '' && f !== 'NA' && f !== 'N/A' && !/^cash$/i.test(f)) return false;
-    }
-    return cust.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      cust.phone?.includes(searchTerm) ||
-      (cust.linkedVehicle?.regNo||'').toLowerCase().includes(searchTerm.toLowerCase());
-  });
-  const totalPages = Math.ceil(filteredCustomers.length / CUSTOMERS_PER_PAGE);
-  const paginatedCustomers = filteredCustomers.slice((currentPage-1)*CUSTOMERS_PER_PAGE, currentPage*CUSTOMERS_PER_PAGE);
+  const finList = useMemo(() => customers.filter(isFin), [customers]), cashList = useMemo(() => customers.filter(c => !isFin(c)), [customers]);
+  const go = (tab, f = '') => { setActiveTab(tab); setNeed(f); setSearchTerm(''); window.scrollTo(0, 0); };
+  const editOne = c => { if (/^[0-9a-f]{24}$/i.test(String(c._id || ''))) navigate(`/sale-form?id=${c._id}`); else handleEditCustomer(c); };        // पूरा फ़ॉर्म: दाम, नॉमिनी, सब
 
   const doAdminLogin = async () => {
     if (await checkOwner(adminPass)) { setIsAdmin(true); setShowAdminModal(false); setAdminPass(''); }
   };
 
-  if (loading) return <div className="max-w-7xl mx-auto p-6 text-center text-gray-500">Loading customers...</div>;
+  if (loading) return <div style={{ minHeight: '60vh', background: C.bg, color: C.sub, textAlign: 'center', padding: 50, fontWeight: 700 }}>⏳ ग्राहक आ रहे हैं…</div>;
 
   return (
-    <div className="max-w-7xl mx-auto p-6">
+    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '12px 10px 110px' }}><div style={{ maxWidth: 1080, margin: '0 auto' }}>
       {/* Admin Modal (same as before) */}
       {showAdminModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -559,240 +443,42 @@ export default function CustomerManagement({ user }) {
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-3xl font-bold text-gray-800">👥 Customer Management</h1>
-        <div className="flex gap-3">
-          {!isAdmin ? (
-            <button onClick={() => setShowAdminModal(true)} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-bold">🔒 Admin Login</button>
-          ) : (
-            <span className="bg-green-700 text-white px-4 py-2 rounded font-bold cursor-pointer" onClick={() => setIsAdmin(false)}>✅ Admin ✕</span>
-          )}
+      <header style={{ background: `linear-gradient(135deg, ${C.navy}, #1d4ed8)`, color: '#fff', borderRadius: 16, padding: '12px 66px 12px 14px', marginBottom: 10 }}>
+        <h1 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>👥 ग्राहक</h1>
+        <div style={{ fontSize: 12.5, opacity: .9 }}>बिक्री, सर्विस, बक़ाया, बीमा और RTO — हर ग्राहक का हाल</div>
+        <div style={{ display: 'flex', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => navigate('/sale-form')} style={topBtn}>➕ नई बिक्री</button>
+          <button type="button" onClick={() => navigate('/data-import')} style={topBtn}>📥 Excel से लाएँ</button>
+          {!owner && <button type="button" onClick={() => setShowAdminModal(true)} style={topBtn}>🔒 मालिक</button>}
         </div>
+      </header>
+
+      <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {[['dashboard', '📊 सारांश'], ['customers', `👥 सब ${customers.length}`], ['finance', `🏦 फ़ाइनेंस ${finList.length}`], ['cash', `💵 कैश ${cashList.length}`], ['oldBikes', `🚲 पुरानी गाड़ी ${oldBikes.length}`]].map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={activeTab === k} onClick={() => go(k)} style={{ ...chip(activeTab === k), flex: '1 0 auto' }}>{l}</button>))}
       </div>
 
-      {/* Compact Tabs */}
-      <div className="flex gap-1 mb-3 border-b border-gray-200 pb-2 flex-wrap">
-        {[
-          { id:'dashboard', label:'📊 Dashboard' },
-          { id:'customers', label:`👥 All (${customers.length})` },
-          { id:'finance',   label:`🏦 Finance (${stats.financeCount})` },
-          { id:'cash',      label:`💵 Cash (${stats.cashCount})` },
-          { id:'oldBikes',  label:`🚲 Old Bikes (${oldBikes.length})` },
-        ].map(t => (
-          <button key={t.id} onClick={() => { setActiveTab(t.id); setCurrentPage(1); }}
-            className={`px-3 py-1.5 rounded text-xs font-bold border transition ${
-              activeTab === t.id ? 'bg-purple-600 border-purple-600 text-white' : 'bg-gray-100 border-gray-300 text-gray-600 hover:bg-gray-200'
-            }`}>{t.label}</button>
-        ))}
-      </div>
+      {activeTab === 'dashboard' && <CustSummary customers={customers} owner={owner} pick={go} />}
 
-      {/* Dashboard Tab */}
-      {activeTab === 'dashboard' && (
-        <div className="space-y-6">
-          {/* ⭐ Smart Alert Strip */}
-          {(stats.overdueCount > 0 || stats.pendingCount > 0) && (
-            <div className="bg-gradient-to-r from-red-50 to-orange-50 border-2 border-orange-300 rounded-xl p-4 flex flex-wrap items-center gap-3">
-              <div className="bg-orange-500 rounded-full p-2 flex-shrink-0">
-                <AlertCircle size={20} className="text-white" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-orange-800 font-bold text-sm">⚠️ Attention Required</p>
-                <p className="text-orange-700 text-xs">
-                  {stats.overdueCount > 0 && <>📅 <b>{stats.overdueCount}</b> overdue payments · </>}
-                  {stats.pendingCount > 0 && <>💰 <b>{stats.pendingCount}</b> customers with pending ₹{stats.pendingPayment.toLocaleString('en-IN')}</>}
-                </p>
-              </div>
-              <Button onClick={() => navigate('/reminders')} className="bg-orange-600 hover:bg-orange-700 text-white text-xs">
-                🔔 View Reminders
-              </Button>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[
-              { label:'Total Customers', val:stats.total, icon:<Users size={20}/>, bg:'bg-blue-50', col:'text-blue-700' },
-              { label:'With Vehicle', val:stats.withVehicle, icon:<Car size={20}/>, bg:'bg-green-50', col:'text-green-700' },
-              { label:'🏦 Finance', val:stats.financeCount, icon:<TrendingUp size={20}/>, bg:'bg-orange-50', col:'text-orange-700' },
-              { label:'💵 Cash', val:stats.cashCount, icon:<MapPin size={20}/>, bg:'bg-purple-50', col:'text-purple-700' },
-            ].map((kpi,i) => (
-              <Card key={i} className={`${kpi.bg} border-2 transition`}>
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className={`${kpi.col}`}>{kpi.icon}</div>
-                  <div><p className="text-gray-500 text-xs font-bold">{kpi.label}</p><p className={`${kpi.col} font-black text-2xl`}>{kpi.val}</p></div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* ⭐ NEW: Cross-page integration KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card className="bg-cyan-50 border-2 border-cyan-300 hover:scale-[1.02] transition cursor-pointer" onClick={() => navigate('/invoice-management')}>
-              <CardContent className="p-4 flex items-center gap-3">
-                <FileText size={20} className="text-cyan-700"/>
-                <div><p className="text-gray-500 text-xs font-bold">📄 Total Invoices</p><p className="text-cyan-700 font-black text-2xl">{stats.totalInvoices}</p></div>
-              </CardContent>
-            </Card>
-            <Card className="bg-emerald-50 border-2 border-emerald-300 hover:scale-[1.02] transition cursor-pointer" onClick={() => navigate('/service-customers')}>
-              <CardContent className="p-4 flex items-center gap-3">
-                <Users size={20} className="text-emerald-700"/>
-                <div><p className="text-gray-500 text-xs font-bold">🔧 With Service</p><p className="text-emerald-700 font-black text-2xl">{stats.withService}</p></div>
-              </CardContent>
-            </Card>
-            <Card className={`bg-red-50 border-2 ${stats.pendingCount > 0 ? 'border-red-400' : 'border-red-200'} hover:scale-[1.02] transition cursor-pointer`} onClick={() => navigate('/reminders')}>
-              <CardContent className="p-4 flex items-center gap-3">
-                <AlertCircle size={20} className="text-red-700"/>
-                <div><p className="text-gray-500 text-xs font-bold">💰 Pending Payments</p><p className="text-red-700 font-black text-xl">₹{stats.pendingPayment >= 100000 ? (stats.pendingPayment/100000).toFixed(1) + 'L' : stats.pendingPayment.toLocaleString('en-IN')}</p></div>
-              </CardContent>
-            </Card>
-            <Card className="bg-violet-50 border-2 border-violet-300 hover:scale-[1.02] transition cursor-pointer" onClick={() => navigate('/parts')}>
-              <CardContent className="p-4 flex items-center gap-3">
-                <FileText size={20} className="text-violet-700"/>
-                <div><p className="text-gray-500 text-xs font-bold">📦 Parts Used</p><p className="text-violet-700 font-black text-2xl">{stats.partsConsumed}</p></div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* 4-part Revenue Card */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card className="bg-blue-50 border-2 border-blue-300"><CardContent className="p-4 text-center"><p className="text-blue-600 text-xs font-bold">💰 Total Sales</p><p className="text-blue-800 font-black text-2xl">₹{stats.totalRevenue.toLocaleString('en-IN')}</p></CardContent></Card>
-            <Card className="bg-orange-50 border-2 border-orange-300"><CardContent className="p-4 text-center"><p className="text-orange-600 text-xs font-bold">🛒 Purchase Cost</p><p className="text-orange-800 font-black text-2xl">₹0</p><p className="text-orange-400 text-xs">(अभी उपलब्ध नहीं)</p></CardContent></Card>
-            <Card className="bg-purple-50 border-2 border-purple-300"><CardContent className="p-4 text-center"><p className="text-purple-600 text-xs font-bold">📊 Total Revenue</p><p className="text-purple-800 font-black text-2xl">₹{stats.totalRevenue.toLocaleString('en-IN')}</p></CardContent></Card>
-            <Card className={`border-2 ${stats.totalRevenue > 0 ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}><CardContent className="p-4 text-center"><p className="text-gray-600 text-xs font-bold">📈 Profit / Loss</p><p className={`font-black text-2xl ${stats.totalRevenue > 0 ? 'text-green-700' : 'text-red-700'}`}>₹{stats.totalRevenue.toLocaleString('en-IN')}</p></CardContent></Card>
-          </div>
-
-          {/* Charts */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card><CardHeader className="py-3 bg-blue-50"><CardTitle className="text-base">🏍️ Vehicle Distribution</CardTitle></CardHeader><CardContent>{stats.vehicleData.length?<ResponsiveContainer width="100%" height={250}><PieChart><Pie data={stats.vehicleData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>{stats.vehicleData.map((_,i)=><Cell key={i} fill={COLORS[i%COLORS.length]}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer>:<p className="text-gray-400 text-center py-10">No data</p>}</CardContent></Card>
-            <Card><CardHeader className="py-3 bg-orange-50"><CardTitle className="text-base">🏦 Finance Company</CardTitle></CardHeader><CardContent>{stats.financeCompanyData.length?<ResponsiveContainer width="100%" height={250}><BarChart data={stats.financeCompanyData} layout="vertical"><CartesianGrid strokeDasharray="3 3"/><XAxis type="number"/><YAxis dataKey="name" type="category" width={120} tick={{fontSize:9}}/><Tooltip/><Bar dataKey="value" fill="#f59e0b"/></BarChart></ResponsiveContainer>:<p className="text-gray-400 text-center py-10">No finance data</p>}</CardContent></Card>
-            <Card><CardHeader className="py-3 bg-purple-50"><CardTitle className="text-base">📍 District Distribution</CardTitle></CardHeader><CardContent>{stats.districtData.length?<ResponsiveContainer width="100%" height={250}><BarChart data={stats.districtData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="name" tick={{fontSize:9}}/><YAxis/><Tooltip/><Bar dataKey="value" fill="#8b5cf6"/></BarChart></ResponsiveContainer>:<p className="text-gray-400 text-center py-10">No data</p>}</CardContent></Card>
-            <Card><CardHeader className="py-3 bg-green-50"><CardTitle className="text-base">📈 Monthly Sales</CardTitle></CardHeader><CardContent>{stats.monthlyData.length?<ResponsiveContainer width="100%" height={250}><BarChart data={stats.monthlyData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="name"/><YAxis/><Tooltip/><Bar dataKey="value" fill="#10b981"/></BarChart></ResponsiveContainer>:<p className="text-gray-400 text-center py-10">No data</p>}</CardContent></Card>
-          </div>
-
-          {/* ⭐ NEW: Top Customers by Invoice Count */}
-          {stats.topCustByInvoices.length > 0 && (
-            <Card>
-              <CardHeader className="py-3 bg-indigo-50"><CardTitle className="text-base">⭐ Top Customers by Invoice Count</CardTitle></CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={stats.topCustByInvoices} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3"/>
-                    <XAxis type="number"/>
-                    <YAxis dataKey="name" type="category" width={140} tick={{fontSize:10}}/>
-                    <Tooltip/>
-                    <Bar dataKey="count" fill="#6366f1" radius={[0,4,4,0]}/>
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Recent Customers */}
-          <Card><CardHeader className="py-3 bg-gray-50"><CardTitle className="text-base text-gray-800">🆕 Recent Customers</CardTitle></CardHeader><CardContent className="p-0"><table className="w-full text-sm"><thead className="bg-gray-100"><tr><th className="px-4 py-2 text-left text-gray-700 font-bold">Name</th><th className="px-4 py-2 text-left text-gray-700 font-bold">Phone</th><th className="px-4 py-2 text-left text-gray-700 font-bold">Vehicle</th><th className="px-4 py-2 text-left text-gray-700 font-bold">Reg No</th><th className="px-4 py-2 text-left text-gray-700 font-bold">Finance</th><th className="px-4 py-2 text-left text-gray-700 font-bold">District</th></tr></thead><tbody>{customers.slice(0,8).map(c=><tr key={c._id} className="border-b bg-white hover:bg-gray-50"><td className="px-4 py-2 font-bold text-gray-900">{c.name}</td><td className="px-4 py-2 text-gray-700">{c.phone}</td><td className="px-4 py-2 text-blue-600">{c.linkedVehicle?.name||'—'}</td><td className="px-4 py-2 font-mono text-gray-700">{c.linkedVehicle?.regNo||'—'}</td><td className="px-4 py-2">{c.financerName && c.financerName!=='0' && c.financerName!=='NA'?<span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded">{c.financerName}</span>:<span className="bg-green-100 text-green-700 px-2 py-0.5 rounded">CASH</span>}</td><td className="px-4 py-2 text-gray-700">{c.district||'—'}</td></tr>)}</tbody></table></CardContent></Card>
-        </div>
-      )}
-
-      {/* Customers / Finance / Cash Tab */}
-      {(activeTab === 'customers' || activeTab === 'finance' || activeTab === 'cash') && (
+      {['customers', 'finance', 'cash'].includes(activeTab) && (
         <>
-          {/* Compact info bar */}
-          <div className="mb-3 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex items-center gap-2 text-xs flex-wrap">
-            <span className="text-blue-700">📋 ग्राहक सूची</span>
-            <span className="text-blue-500">·</span>
-            <span className="text-blue-600">नई बिक्री फ़ॉर्म से भरें, या इंपोर्ट केंद्र से Excel डालें</span>
-            <Button onClick={() => navigate('/sale-form')} className="bg-green-600 hover:bg-green-700 text-white text-xs h-7 px-2">➕ नई बिक्री</Button>
-            <Button onClick={() => navigate('/veh-dashboard')} className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-7 px-2 ml-auto">
-              🏍️ Vehicle Dashboard →
-            </Button>
-          </div>
-
-          <div className="flex gap-2 mb-3 flex-wrap">
-            {isAdmin && <Button onClick={handleClearAll} disabled={clearing || customers.length===0} className="bg-red-700 hover:bg-red-800 text-white text-xs h-8 px-3"><Trash2 className="mr-1" size={13} />{clearing ? '⏳ Clearing...' : `🗑 Clear All (${customers.length})`}</Button>}
-          </div>
-          {importResult && (
-            <div className={`mb-4 p-4 rounded-lg border-2 ${importResult.error?'bg-red-50 border-red-400':'bg-green-50 border-green-400'}`}>
-              {importResult.error ? <AlertCircle className="text-red-600 inline mr-2"/> : <CheckCircle className="text-green-600 inline mr-2"/>}
-              <span>{importResult.error ? `❌ ${importResult.error}` : `✅ ${importResult.added} customers imported from "${importResult.sheetName}"`}</span>
-              {importResult.columnNames && <p className="text-xs text-gray-500 mt-1">Columns: {importResult.columnNames}</p>}
-            </div>
-          )}
-          {showForm && (
-            <Card className="mb-6"><CardHeader className="bg-purple-600 text-white"><CardTitle>{editingId === 'view' ? '👁 View Customer' : '✏️ Edit Customer'}</CardTitle></CardHeader><CardContent className="pt-6 space-y-6">
-              <div><h3 className="font-bold mb-3">Customer Details</h3><div className="grid grid-cols-2 gap-4">
-                <Input placeholder="Name *" value={formData.name} onChange={e=>setFormData({...formData,name:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Father Name" value={formData.fatherName} onChange={e=>setFormData({...formData,fatherName:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Phone *" value={formData.phone} onChange={e=>setFormData({...formData,phone:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Aadhar" value={formData.aadhar} onChange={e=>setFormData({...formData,aadhar:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="PAN" value={formData.pan} onChange={e=>setFormData({...formData,pan:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Address" value={formData.address} onChange={e=>setFormData({...formData,address:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="District" value={formData.district} onChange={e=>setFormData({...formData,district:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="PIN Code" value={formData.pinCode} onChange={e=>setFormData({...formData,pinCode:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-              </div></div>
-              <div><h3 className="font-bold mb-3">Vehicle Details</h3><div className="grid grid-cols-2 gap-4">
-                <Input placeholder="Vehicle Name" value={formData.linkedVehicle.name} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,name:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Reg No" value={formData.linkedVehicle.regNo} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,regNo:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Chassis No" value={formData.linkedVehicle.frameNo} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,frameNo:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Engine No" value={formData.linkedVehicle.engineNo} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,engineNo:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Color" value={formData.linkedVehicle.color} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,color:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Model" value={formData.linkedVehicle.model} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,model:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Key No" value={formData.linkedVehicle.keyNo} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,keyNo:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <Input placeholder="Financer Name" value={formData.financerName} onChange={e=>setFormData({...formData,financerName:e.target.value})} className="border-2" disabled={editingId==='view'}/>
-                <Input type="date" value={formData.linkedVehicle.purchaseDate} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,purchaseDate:e.target.value}})} className="border-2" disabled={editingId==='view'}/>
-                <select value={formData.linkedVehicle.warranty} onChange={e=>setFormData({...formData,linkedVehicle:{...formData.linkedVehicle,warranty:e.target.value}})} className="border-2 p-2 rounded" disabled={editingId==='view'}><option>YES</option><option>NO</option></select>
-              </div></div>
-              <div className="flex gap-4">{editingId !== 'view' && <Button onClick={handleAddCustomer} className="bg-purple-600 hover:bg-purple-700 text-white">Save</Button>}<Button onClick={()=>{setShowForm(false);setEditingId(null);resetForm();}} className="bg-gray-500 hover:bg-gray-600 text-white">{editingId==='view'?'Close':'Cancel'}</Button></div>
-            </CardContent></Card>
-          )}
-          <div className="mb-6"><div className="relative"><Search className="absolute left-3 top-3 text-gray-400" size={20}/><Input placeholder="Search by name or phone..." value={searchTerm} onChange={e=>{setSearchTerm(e.target.value);setCurrentPage(1);}} className="pl-10 border-2"/></div></div>
-          <Card><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full"><thead className="bg-gray-100 border-b-2"><tr><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">#</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Name</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Phone</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Vehicle</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Reg No</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Finance</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Status</th><th className="px-3 py-3 text-xs text-gray-700 font-bold text-left">Action</th></tr></thead><tbody>{paginatedCustomers.length===0?<tr><td colSpan="8" className="px-6 py-6 text-center text-gray-500">No customers found</td></tr>:paginatedCustomers.map((cust,idx)=>{
-            const sd = serviceData[cust.linkedVehicle?.regNo] || serviceData[cust._id] || {};
-            const pendingAmt = parseFloat(sd.pendingAmount || 0);
-            const hasPending = pendingAmt > 0 && !sd.paymentReceivedDate;
-            const hasService = !!(sd.firstServiceDate || sd.secondServiceDate);
-            return (
-              <tr key={cust._id} className="border-b hover:bg-gray-50 bg-white">
-                <td className="px-3 py-2 text-gray-500 text-xs">{(currentPage-1)*CUSTOMERS_PER_PAGE+idx+1}</td>
-                <td className="px-3 py-2 font-bold text-sm text-gray-900">{cust.name}</td>
-                <td className="px-3 py-2 text-sm text-gray-700">{cust.phone}</td>
-                <td className="px-3 py-2 text-sm text-blue-700 font-medium">{cust.linkedVehicle?.name||'-'}</td>
-                <td className="px-3 py-2 text-sm font-mono text-gray-700">{cust.linkedVehicle?.regNo||'-'}</td>
-                <td className="px-3 py-2">{(()=>{const f=String(cust.financerName||'').trim();return (f&&f!=='0'&&f!=='NA'&&!/^cash$/i.test(f))?<span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded text-xs font-bold">{f.slice(0,12)}</span>:<span className="bg-green-100 text-green-700 px-2 py-0.5 rounded text-xs font-bold">CASH</span>;})()}</td>
-                <td className="px-3 py-2 text-xs">
-                  <div className="flex flex-col gap-1">
-                    {hasPending && <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold">⚠️ ₹{pendingAmt.toLocaleString('en-IN')}</span>}
-                    {hasService && <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-bold">🔧 Service</span>}
-                    {!hasPending && !hasService && <span className="text-gray-400">—</span>}
-                  </div>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex gap-1 flex-wrap">
-                    {isAdmin&&<button onClick={()=>handleTaxInvoice(cust)} title="Tax Invoice" className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs"><FileText size={14}/></button>}
-                    <button onClick={() => handleServiceProfile(cust)} title="Service Profile" className="bg-purple-600 hover:bg-purple-700 text-white px-2 py-1 rounded text-xs">🔧</button>
-                    <button onClick={()=>handleEditCustomer(cust)} title="View" className="bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded text-xs"><Search size={14}/></button>
-                    <button onClick={()=>{ if (/^[0-9a-f]{24}$/i.test(String(cust._id || ''))) { navigate(`/sale-form?id=${cust._id}`); return; } setFormData(cust);setEditingId(cust._id);setShowForm(true);}} title="Edit" className="bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 rounded text-xs">✏️</button>
-                    {isAdmin?<button onClick={()=>handleDeleteCustomer(cust._id)} title="Delete" className="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs"><Trash2 size={14}/></button>:<button disabled title="Admin only" className="bg-gray-300 text-gray-400 px-2 py-1 rounded text-xs cursor-not-allowed">🔒</button>}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}</tbody></table></div>{filteredCustomers.length>CUSTOMERS_PER_PAGE&&(<div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t"><p className="text-sm text-gray-600">Page <b>{currentPage}</b> of <b>{totalPages}</b> &nbsp;|&nbsp; Total: <b>{filteredCustomers.length}</b> customers</p><div className="flex gap-2"><button onClick={()=>setCurrentPage(p=>Math.max(1,p-1))} disabled={currentPage===1} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">◀ Previous</button><button onClick={()=>setCurrentPage(p=>Math.min(totalPages,p+1))} disabled={currentPage===totalPages} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">Next ▶</button></div></div>)}</CardContent></Card>
+          <CustList list={activeTab === 'finance' ? finList : activeTab === 'cash' ? cashList : customers} svc={serviceData} need={need} setNeed={setNeed} q={searchTerm} setQ={setSearchTerm} canEdit={owner}
+            on={{ view: handleViewCustomer, edit: editOne, bill: handleTaxInvoice }} />
+          {owner && customers.length > 0 && !searchTerm && !need && <div style={{ textAlign: 'center', marginTop: 16 }}><button type="button" onClick={handleClearAll} disabled={clearing} style={{ ...btn('#fff', C.red, '#fecaca'), fontSize: 12.5 }}>{clearing ? '⏳ हट रहे हैं…' : `🗑️ सारे ${customers.length} ग्राहक मिटाएँ`}</button></div>}
+          {showForm && <CustForm f={formData} set={setFormData} view={editingId === 'view'} save={handleAddCustomer} edit={() => { const id = formData._id; setShowForm(false); editOne(customers.find(c => c._id === id) || formData); }} close={() => { setShowForm(false); setEditingId(null); resetForm(); }}
+            del={owner ? async () => { const id = formData._id, n = customers.length; await handleDeleteCustomer(id); if (n) { setShowForm(false); setEditingId(null); resetForm(); } } : null} />}
           {showInvoiceModal && selectedCustomer && (
-            <Card className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"><Card className="bg-white w-full max-w-2xl max-h-96 overflow-y-auto"><CardHeader className="bg-green-600 text-white sticky top-0"><CardTitle className="flex items-center gap-2"><FileText size={20}/> Tax Invoice - {selectedCustomer.name}</CardTitle></CardHeader><CardContent className="pt-6"><div className="mb-4"><label className="text-xs font-bold text-gray-600 block mb-1">Invoice No</label><Input value={invoiceData.invoiceNumber || ''} placeholder={noFrom ? 'SMH/25-26 301' : '⏳ नंबर देख रहे हैं…'} onChange={e=>setInvoiceData({...invoiceData,invoiceNumber:e.target.value})} className="border-2 font-bold"/>{noFrom && <p className="text-xs text-gray-500 mt-1">{NO_FROM[noFrom]}</p>}</div><div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"><Input type="date" value={invoiceData.invoiceDate} onChange={e=>setInvoiceData({...invoiceData,invoiceDate:e.target.value})} className="border-2"/><Input placeholder="Vehicle Model" value={invoiceData.vehicleModel} onChange={e=>setInvoiceData({...invoiceData,vehicleModel:e.target.value})} className="border-2"/><Input placeholder="Color" value={invoiceData.color} onChange={e=>setInvoiceData({...invoiceData,color:e.target.value})} className="border-2"/><Input placeholder="Variant" value={invoiceData.variant} onChange={e=>setInvoiceData({...invoiceData,variant:e.target.value})} className="border-2"/><Input placeholder="Chassis No" value={invoiceData.chassisNo} onChange={e=>setInvoiceData({...invoiceData,chassisNo:e.target.value})} className="border-2"/><Input placeholder="Engine No" value={invoiceData.engineNo} onChange={e=>setInvoiceData({...invoiceData,engineNo:e.target.value})} className="border-2"/><Input placeholder="Key No" value={invoiceData.keyNo} onChange={e=>setInvoiceData({...invoiceData,keyNo:e.target.value})} className="border-2"/><Input placeholder="Battery No" value={invoiceData.batteryNo} onChange={e=>setInvoiceData({...invoiceData,batteryNo:e.target.value})} className="border-2"/><Input placeholder="Price" type="number" value={invoiceData.price} onChange={e=>setInvoiceData({...invoiceData,price:parseFloat(e.target.value)||0})} className="border-2"/><Input placeholder="Financer Name" value={invoiceData.financerName} onChange={e=>setInvoiceData({...invoiceData,financerName:e.target.value})} className="border-2"/></div>{madeBill && <div className="mb-4 p-3 bg-green-50 border-2 border-green-300 rounded"><p className="font-bold text-sm mb-2 text-green-800">{madeBill.saved ? `✅ bill #${invoiceData.invoiceNumber} सेव हो गया` : `⚠️ ${madeBill.msg}`}</p><BillActions bill={madeBill.bill} stamp={madeBill.bill?.updatedAt} /></div>}<div className="flex gap-4"><Button onClick={generateInvoicePDF} disabled={invBusy} className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"><Download size={18} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : madeBill ? 'फिर से सेव करें' : '✅ bill सेव करें'}</Button><Button onClick={()=>setShowInvoiceModal(false)} className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-bold">Cancel</Button></div></CardContent></Card></Card>
+            <Card className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" style={{ zIndex: 170 }}><Card className="bg-white w-full max-w-2xl overflow-y-auto" style={{ maxHeight: '86vh' }}><CardHeader className="bg-green-600 text-white sticky top-0"><CardTitle className="flex items-center gap-2"><FileText size={20}/> Tax Invoice - {selectedCustomer.name}</CardTitle></CardHeader><CardContent className="pt-6"><div className="mb-4"><label className="text-xs font-bold text-gray-600 block mb-1">Invoice No</label><Input value={invoiceData.invoiceNumber || ''} placeholder={noFrom ? 'SMH/25-26 301' : '⏳ नंबर देख रहे हैं…'} onChange={e=>setInvoiceData({...invoiceData,invoiceNumber:e.target.value})} className="border-2 font-bold"/>{noFrom && <p className="text-xs text-gray-500 mt-1">{NO_FROM[noFrom]}</p>}</div><div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"><Input type="date" value={invoiceData.invoiceDate} onChange={e=>setInvoiceData({...invoiceData,invoiceDate:e.target.value})} className="border-2"/><Input placeholder="Vehicle Model" value={invoiceData.vehicleModel} onChange={e=>setInvoiceData({...invoiceData,vehicleModel:e.target.value})} className="border-2"/><Input placeholder="Color" value={invoiceData.color} onChange={e=>setInvoiceData({...invoiceData,color:e.target.value})} className="border-2"/><Input placeholder="Variant" value={invoiceData.variant} onChange={e=>setInvoiceData({...invoiceData,variant:e.target.value})} className="border-2"/><Input placeholder="Chassis No" value={invoiceData.chassisNo} onChange={e=>setInvoiceData({...invoiceData,chassisNo:e.target.value})} className="border-2"/><Input placeholder="Engine No" value={invoiceData.engineNo} onChange={e=>setInvoiceData({...invoiceData,engineNo:e.target.value})} className="border-2"/><Input placeholder="Key No" value={invoiceData.keyNo} onChange={e=>setInvoiceData({...invoiceData,keyNo:e.target.value})} className="border-2"/><Input placeholder="Battery No" value={invoiceData.batteryNo} onChange={e=>setInvoiceData({...invoiceData,batteryNo:e.target.value})} className="border-2"/><Input placeholder="Price" type="number" value={invoiceData.price} onChange={e=>setInvoiceData({...invoiceData,price:parseFloat(e.target.value)||0})} className="border-2"/><Input placeholder="Financer Name" value={invoiceData.financerName} onChange={e=>setInvoiceData({...invoiceData,financerName:e.target.value})} className="border-2"/></div>{madeBill && <div className="mb-4 p-3 bg-green-50 border-2 border-green-300 rounded"><p className="font-bold text-sm mb-2 text-green-800">{madeBill.saved ? `✅ bill #${invoiceData.invoiceNumber} सेव हो गया` : `⚠️ ${madeBill.msg}`}</p><BillActions bill={madeBill.bill} stamp={madeBill.bill?.updatedAt} /></div>}<div className="flex gap-4"><Button onClick={generateInvoicePDF} disabled={invBusy} className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"><Download size={18} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : madeBill ? 'फिर से सेव करें' : '✅ bill सेव करें'}</Button><Button onClick={()=>setShowInvoiceModal(false)} className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-bold">Cancel</Button></div></CardContent></Card></Card>
           )}
-          <div className="mt-6 p-4 bg-purple-50 border-2 border-purple-300 rounded"><p className="text-sm text-purple-700"><b>Total Customers:</b> {customers.length}</p></div>
         </>
       )}
 
       {/* Old Bikes Tab – same as before, keep your existing JSX */}
       {activeTab === 'oldBikes' && (
-        <div className="space-y-4">
-          {/* ... (keep your existing oldBikes JSX – it's unchanged) ... */}
-          <div className="flex justify-between items-center flex-wrap gap-2"><h2 className="text-lg font-black text-gray-800">🚲 Old Bikes — Exchange Tracking</h2><div className="flex gap-2"><button onClick={()=>navigate('/data-import')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-bold text-sm">📥 OLD BIKE Excel — इंपोर्ट केंद्र में</button><button onClick={()=>{resetObForm();setShowOldBikeForm(true);}} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-5 py-2 rounded-lg font-bold text-sm hover:opacity-90">➕ Add Old Bike</button></div></div>
-          {obImportResult && (<div className={`p-3 rounded-lg text-sm font-bold ${obImportResult.error?'bg-red-50 border-2 border-red-300 text-red-700':'bg-green-50 border-2 border-green-300 text-green-700'}`}>{obImportResult.error?`❌ ${obImportResult.error}`:`✅ ${obImportResult.success} bikes imported from sheet "${obImportResult.sheet}"`}</div>)}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3"><Card className="bg-blue-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">🚲 Total</p><p className="text-blue-700 font-black text-2xl">{oldBikes.length}</p></CardContent></Card><Card className="bg-green-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">✅ Available</p><p className="text-green-700 font-black text-2xl">{oldBikes.filter(b=>b.status!=='Sold').length}</p></CardContent></Card><Card className="bg-red-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">🏷️ Sold</p><p className="text-red-700 font-black text-2xl">{oldBikes.filter(b=>b.status==='Sold').length}</p></CardContent></Card><Card className="bg-yellow-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">💰 Purchase Total</p><p className="text-yellow-700 font-black text-lg">₹{oldBikes.reduce((s,b)=>s+(parseFloat(b.psPrice)||0),0).toLocaleString('en-IN')}</p></CardContent></Card><Card className="bg-emerald-50 border-2"><CardContent className="p-3"><p className="text-gray-500 text-xs font-bold">💵 Sell Total</p><p className="text-emerald-700 font-black text-lg">₹{oldBikes.reduce((s,b)=>s+(parseFloat(b.slPrice)||0),0).toLocaleString('en-IN')}</p></CardContent></Card></div>
-          <Card className="border-2"><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-100"><tr><th className="px-3 py-2 text-left font-bold text-xs">#</th><th className="px-3 py-2 text-left font-bold text-xs">Exchange Customer</th><th className="px-3 py-2 text-left font-bold text-xs">Address</th><th className="px-3 py-2 text-left font-bold text-xs">Reg. Owner</th><th className="px-3 py-2 text-left font-bold text-xs">Father</th><th className="px-3 py-2 text-left font-bold text-xs">Vehicle</th><th className="px-3 py-2 text-left font-bold text-xs">Reg No</th><th className="px-3 py-2 text-left font-bold text-xs">Exchange ₹</th><th className="px-3 py-2 text-left font-bold text-xs">Buyer</th><th className="px-3 py-2 text-left font-bold text-xs">Father</th><th className="px-3 py-2 text-left font-bold text-xs">Aadhar No</th><th className="px-3 py-2 text-left font-bold text-xs">Address</th><th className="px-3 py-2 text-left font-bold text-xs">Sell ₹</th><th className="px-3 py-2 text-left font-bold text-xs">P/L</th><th className="px-3 py-2 text-left font-bold text-xs">Status</th><th className="px-3 py-2 text-left font-bold text-xs">Action</th></tr></thead><tbody>{oldBikes.length===0?<tr><td colSpan="16" className="px-6 py-8 text-center text-gray-400">➕ Add Old Bike बटन से नई entry करें या 📥 Excel import करें</td></tr>:oldBikes.slice((currentPage-1)*CUSTOMERS_PER_PAGE, currentPage*CUSTOMERS_PER_PAGE).map((b,i)=>{const idx=(currentPage-1)*CUSTOMERS_PER_PAGE+i;const pl=(parseFloat(b.slPrice)||0)-(parseFloat(b.psPrice)||0);return(<tr key={idx} className="border-b hover:bg-gray-50"><td className="px-3 py-2 text-gray-400 text-xs">{idx+1}</td><td className="px-3 py-2 text-xs"><span className="font-bold">{b.exchangeCustName||b.custName||'—'}</span><br/><span className="text-blue-500">{b.exchangeCustMob||b.custMob||''}</span></td><td className="px-3 py-2 text-xs text-gray-500 max-w-[120px] truncate">{b.exchangeCustAddress||'—'}</td><td className="px-3 py-2 text-xs">{b.regOwnerName||b.regNo||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.exchangeFathName||b.regFatherName||'—'}</td><td className="px-3 py-2 text-blue-600 text-xs font-bold">{b.veh} {b.mdl}<br/><span className="text-gray-400 font-normal">{b.color||''} {b.year||''}</span></td><td className="px-3 py-2 font-mono text-xs">{b.regNo||'—'}</td><td className="px-3 py-2 text-yellow-600 font-bold text-xs">₹{(parseFloat(b.psPrice)||0).toLocaleString('en-IN')}</td><td className="px-3 py-2 text-xs">{b.buyerName||'—'}<br/><span className="text-green-500">{b.buyerMob||''}</span></td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerFather||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerAadhar||'—'}</td><td className="px-3 py-2 text-xs text-gray-500">{b.buyerAddress||'—'}</td><td className="px-3 py-2 text-green-700 font-bold text-xs">{b.slPrice?'₹'+parseFloat(b.slPrice).toLocaleString('en-IN'):'—'}</td><td className={`px-3 py-2 font-bold text-xs ${pl>=0?'text-green-600':'text-red-600'}`}>{b.slPrice?(pl>=0?'+':'')+'₹'+pl.toLocaleString('en-IN'):'—'}</td><td className="px-3 py-2"><span className={`text-xs font-bold px-2 py-0.5 rounded ${b.status==='Sold'?'bg-red-100 text-red-700':'bg-green-100 text-green-700'}`}>{b.status||'Available'}</span></td><td className="px-3 py-2"><div className="flex gap-1"><button onClick={()=>editOldBike(idx)} className="text-blue-500 hover:bg-blue-50 px-2 py-1 rounded text-xs font-bold">✏️</button>{isAdmin&&<button onClick={()=>deleteOldBike(idx)} className="text-red-500 hover:bg-red-50 px-2 py-1 rounded text-xs font-bold">🗑️</button>}</div></td></tr>);})}</tbody></table></div>{oldBikes.length>CUSTOMERS_PER_PAGE&&(<div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t"><p className="text-sm text-gray-600">Page <b>{currentPage}</b> / <b>{Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE)}</b> — {oldBikes.length} bikes</p><div className="flex gap-2"><button onClick={()=>setCurrentPage(p=>Math.max(1,p-1))} disabled={currentPage===1} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">◀ Previous</button><button onClick={()=>setCurrentPage(p=>Math.min(Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE),p+1))} disabled={currentPage>=Math.ceil(oldBikes.length/CUSTOMERS_PER_PAGE)} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">Next ▶</button></div></div>)}</CardContent></Card>
-
+        <div>
+          <OldBikes list={oldBikes} edit={editOldBike} del={deleteOldBike} canDel={owner} add={() => { resetObForm(); setShowOldBikeForm(true); }} />
           {showOldBikeForm && (
-            <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={()=>{setShowOldBikeForm(false);resetObForm();}}><div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e=>e.stopPropagation()}><div className="bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-4 rounded-t-2xl flex justify-between items-center"><h2 className="text-white font-black text-lg">{editingOldBike!==null?'✏️ Edit Old Bike':'➕ New Old Bike Entry'}</h2><button onClick={()=>{setShowOldBikeForm(false);resetObForm();}} className="text-white/80 hover:text-white text-xl font-bold">✕</button></div><div className="p-6 space-y-5">
+            <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" style={{ zIndex: 170 }} onClick={()=>{setShowOldBikeForm(false);resetObForm();}}><div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e=>e.stopPropagation()}><div className="bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-4 rounded-t-2xl flex justify-between items-center"><h2 className="text-white font-black text-lg">{editingOldBike!==null?'✏️ Edit Old Bike':'➕ New Old Bike Entry'}</h2><button onClick={()=>{setShowOldBikeForm(false);resetObForm();}} className="text-white/80 hover:text-white text-xl font-bold">✕</button></div><div className="p-6 space-y-5">
               <div><h3 className="text-sm font-black text-purple-700 mb-2 border-b-2 border-purple-200 pb-1">👤 EXCHANGE CUSTOMER (जिसने bike दी)</h3><div className="grid grid-cols-1 md:grid-cols-3 gap-3"><div><label className="text-xs font-bold text-gray-600">Customer Name *</label><input value={obForm.exchangeCustName} onChange={e=>setObForm(f=>({...f,exchangeCustName:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-purple-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Father Name</label><input value={obForm.exchangeFathName} onChange={e=>setObForm(f=>({...f,exchangeFathName:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-purple-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Mobile No.</label><input value={obForm.exchangeCustMob} onChange={e=>setObForm(f=>({...f,exchangeCustMob:e.target.value.replace(/\D/g,'').slice(0,10)}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-purple-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Address</label><input value={obForm.exchangeCustAddress} onChange={e=>setObForm(f=>({...f,exchangeCustAddress:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-purple-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Exchange Date</label><input type="date" value={obForm.exchangeDate} onChange={e=>setObForm(f=>({...f,exchangeDate:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-purple-500 outline-none"/></div></div></div>
               <div><h3 className="text-sm font-black text-blue-700 mb-2 border-b-2 border-blue-200 pb-1">📋 REGISTERED OWNER (RC में जिसका नाम है)</h3><div className="grid grid-cols-1 md:grid-cols-3 gap-3"><div><label className="text-xs font-bold text-gray-600">Owner Name (RC)</label><input value={obForm.regOwnerName} onChange={e=>setObForm(f=>({...f,regOwnerName:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Father Name (RC)</label><input value={obForm.regFatherName} onChange={e=>setObForm(f=>({...f,regFatherName:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Owner Mobile</label><input value={obForm.regOwnerMob} onChange={e=>setObForm(f=>({...f,regOwnerMob:e.target.value.replace(/\D/g,'').slice(0,10)}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none"/></div></div></div>
               <div><h3 className="text-sm font-black text-orange-700 mb-2 border-b-2 border-orange-200 pb-1">🏍️ VEHICLE DETAILS</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-3"><div><label className="text-xs font-bold text-gray-600">Vehicle *</label><input value={obForm.veh} onChange={e=>setObForm(f=>({...f,veh:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Model</label><input value={obForm.mdl} onChange={e=>setObForm(f=>({...f,mdl:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Reg. No.</label><input value={obForm.regNo} onChange={e=>setObForm(f=>({...f,regNo:e.target.value.toUpperCase()}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm font-mono focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Year</label><input value={obForm.year} onChange={e=>setObForm(f=>({...f,year:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Color</label><input value={obForm.color} onChange={e=>setObForm(f=>({...f,color:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Engine No.</label><input value={obForm.engineNo} onChange={e=>setObForm(f=>({...f,engineNo:e.target.value.toUpperCase()}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm font-mono focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Chassis No.</label><input value={obForm.chassisNo} onChange={e=>setObForm(f=>({...f,chassisNo:e.target.value.toUpperCase()}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm font-mono focus:border-orange-500 outline-none"/></div><div><label className="text-xs font-bold text-gray-600">Exchange Price (₹)</label><input type="number" value={obForm.psPrice} onChange={e=>setObForm(f=>({...f,psPrice:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-yellow-500 outline-none"/></div></div><div><label className="text-xs font-bold text-gray-600">Exchange Notes</label><input value={obForm.exchangeNotes} onChange={e=>setObForm(f=>({...f,exchangeNotes:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm focus:border-orange-500 outline-none"/></div></div>
@@ -802,6 +488,6 @@ export default function CustomerManagement({ user }) {
           )}
         </div>
       )}
-    </div>
+    </div></div>
   );
 }

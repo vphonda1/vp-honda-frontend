@@ -4,9 +4,10 @@
 // इसमें मिल गए: पुराना Dashboard (7 टैब), Reports & Analytics, और Admin पेज के आँकड़े.
 //
 //   परत 1  ऊपर: एक वाक्य में आज का हाल
-//   परत 2  ⚠️ अभी ध्यान दें: ज़रूरत के क्रम में (आज ही → इस हफ़्ते → जान लें)
-//   परत 3  विभागों के बटन: बिक्री, सर्विस, parts, ग्राहक, पैसा, मुनाफ़ा, स्टाफ़, बीमा/RTO, काम, ऐप
-//   परत 4  बटन दबाओ → वहीं पूरा ब्योरा; उसी में 📋 पूरी सूची, ⬇️ Excel और उस पेज का बटन
+//   परत 2  KPI: हर विभाग का एक बटन (दो-दो एक पंक्ति में) — आँकड़ा, पिछली बार से फ़र्क़, और 12 महीने का छोटा graph
+//          बटन दबाओ → वहीं पूरा ब्योरा; उसी में 📋 पूरी सूची, ⬇️ Excel और उस पेज का बटन
+//   परत 3  ⚠️ अभी ध्यान दें: ज़रूरत के क्रम में (आज ही → इस हफ़्ते → जान लें)
+//   परत 4  📊 पूरा ऐप एक नज़र में: सारे graph खुलते ही सामने (components/DashCharts.jsx)
 //
 // सारे आँकड़े एक ही request से: GET /api/home (server: utils/homeData.js). वही हिसाब जो हर पेज पर और "कुछ भी मदद" में है.
 // पुराने link भी चलते हैं: /dashboard?tab=profit, /reports …   सीधा कोई हिस्सा: /dashboard?open=staff
@@ -16,8 +17,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPut } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 import { openForm } from '../utils/formDock';
-import { C, btn, card, chip, fmt, BLUE, ORANGE, GOOD, BAD, small, n0, money, monL, Delta, Grid, Stat, Head, None, Months, Bars, Line, leftText, FullList, Sheet, Acts, Go, DayStrip, DayKey } from '../components/DashKit';
+import { C, btn, card, chip, fmt, BLUE, ORANGE, GOOD, BAD, small, n0, money, monL, Delta, Grid, Stat, Head, None, Months, Bars, Line, leftText, FullList, Sheet, Acts, Go, DayStrip, DayKey, Spark, Strip, GREY } from '../components/DashKit';
 
+const DashCharts = lazy(() => import('../components/DashCharts'));
 const PnlBook = lazy(() => import('../components/PnlBook'));
 
 const RANGES = [['today', 'आज'], ['yesterday', 'कल'], ['week', '7 दिन'], ['month', 'यह महीना'], ['lastmonth', 'पिछला महीना'], ['year', 'यह साल'], ['all', 'अब तक']];
@@ -289,13 +291,13 @@ function App({ d, x }) {
 const per = x => (x.label === 'अब तक' ? 'अब तक' : x.label);
 const TILES = [
   ['me', '🙋', 'मेरा हाल', Me, d => ({ v: d.in ? `आए ${d.in}` : 'हाज़िरी नहीं', s: d.m ? `इस महीने ${d.m.came} दिन · ${d.tasks.length} काम` : `${d.tasks.length} काम` })],
-  ['sales', '🏍️', 'गाड़ी बिक्री', Sales, (d, x) => ({ v: d.n, u: 'बिकीं', p: [d.n, d.prev], s: d.stock ? `स्टॉक में ${d.stock.n}` : per(x) })],
-  ['service', '🔧', 'सर्विस', Service, d => ({ v: d.n, u: 'हुईं', p: [d.n, d.prev], s: d.due ? `आज ${d.due.today} · 7 दिन में ${d.due.week}` : '' })],
-  ['money', '💰', 'पैसा', Money, d => ({ v: money(d.due.amt), u: 'लेना है', s: `रसीदें ${money(d.in.rc)}` })],
-  ['profit', '💹', 'मुनाफ़ा', Profit, d => (d.none ? { v: '—', s: 'Excel import करें' } : { v: money(d.pft), tone: d.pft < 0 ? BAD : GOOD, s: d.label.includes('|') ? `${d.count} महीने का` : `${monL(d.label)}${d.hit ? '' : ' (आख़िरी)'}` })],
-  ['staff', '👔', 'स्टाफ़', Staff, d => ({ v: `${d.here}/${d.total}`, u: 'आए', s: d.pay ? `वेतन देना ${money(d.pay.staff)}` : [d.late && `${d.late} देर से`, d.leave && `${d.leave} छुट्टी`].filter(Boolean).join(' · ') })],
-  ['parts', '🔩', 'Parts', Parts, d => ({ v: n0(d.used.q), u: 'नग लगे', p: [d.used.q, d.used.prev], s: `${d.out} ख़त्म · ${d.low} कम` })],
-  ['cust', '👥', 'ग्राहक', Cust, d => ({ v: n0(d.total), u: 'कुल', s: `${d.n} नए · ${d.enq.n} इंक्वायरी` })],
+  ['sales', '🏍️', 'गाड़ी बिक्री', Sales, (d, x) => ({ v: d.n, u: 'बिकीं', p: [d.n, d.prev], s: d.stock ? `स्टॉक में ${d.stock.n}` : per(x) }), d => <Spark data={d.months.map(m => m.n)} />],
+  ['service', '🔧', 'सर्विस', Service, d => ({ v: d.n, u: 'हुईं', p: [d.n, d.prev], s: d.due ? `आज ${d.due.today} · 7 दिन में ${d.due.week}` : '' }), d => <Spark data={d.months.map(m => m.n)} />],
+  ['money', '💰', 'पैसा', Money, d => ({ v: money(d.due.amt), u: 'लेना है', s: `रसीदें ${money(d.in.rc)}` }), d => <Spark data={(d.months || []).map(m => m.v)} />],
+  ['profit', '💹', 'मुनाफ़ा', Profit, d => (d.none ? { v: '—', s: 'Excel import करें' } : { v: money(d.pft), tone: d.pft < 0 ? BAD : GOOD, s: d.label.includes('|') ? `${d.count} महीने का` : `${monL(d.label)}${d.hit ? '' : ' (आख़िरी)'}` }), d => (d.none ? null : <Spark sign data={d.months.map(m => m.v)} />)],
+  ['staff', '👔', 'स्टाफ़', Staff, d => ({ v: `${d.here}/${d.total}`, u: 'आए', s: d.pay ? `वेतन देना ${money(d.pay.staff)}` : [d.late && `${d.late} देर से`, d.leave && `${d.leave} छुट्टी`].filter(Boolean).join(' · ') }), d => <Strip rows={[{ l: 'आए', v: d.here, c: GOOD }, { l: 'नहीं', v: d.total - d.here, c: GREY }]} />],
+  ['parts', '🔩', 'Parts', Parts, d => ({ v: n0(d.used.q), u: 'नग लगे', p: [d.used.q, d.used.prev], s: `${d.out} ख़त्म · ${d.low} कम` }), d => <Spark data={d.months.map(m => m.out)} />],
+  ['cust', '👥', 'ग्राहक', Cust, d => ({ v: n0(d.total), u: 'कुल', s: `${d.n} नए · ${d.enq.n} इंक्वायरी` }), d => (d.cars ? <Strip rows={[{ l: 'आए', v: d.six, c: GOOD }, { l: 'नहीं', v: d.cars - d.six, c: GREY }]} /> : null)],
   ['legal', '🛡️', 'बीमा, RTO, काग़ज़', Legal, d => (d.rto ? { v: d.rto.has ? d.rto.n : '—', u: 'RTO बाक़ी', s: [d.ins && `बीमा ख़त्म ${d.ins.overdue}`, d.docs && `काग़ज़ अधूरे ${d.docs.bad}`].filter(Boolean).join(' · ') } : { v: d.docs?.bad ?? '—', u: 'अधूरे', s: '' })],
   ['work', '📌', 'काम, बुकिंग', Work, d => ({ v: d.tasks ? d.tasks.n : d.book.n, u: d.tasks ? 'काम बाक़ी' : 'बुकिंग', s: `${d.tasks ? `बुकिंग ${d.book.n}` : `आज ${d.book.today}`} · pickup ${d.pick.n}` })],
   ['app', '📱', 'ऐप का हाल', App, (d, x) => { const l = d.last.map(z => z.d).filter(Boolean).sort().at(-1); return { v: '✅ चालू', s: l ? `आख़िरी entry ${l === x.today ? 'आज' : fmt(l)}` : '' }; }],
@@ -332,6 +334,7 @@ export default function Dashboard({ user }) {
 
   const pick = r => { setRange(r); try { sessionStorage.setItem('vp_home_range', r); } catch { /* */ } };
   const toggle = k => { setAllOpen(false); const n = new URLSearchParams(sp); n.delete('tab'); if (want === k && !allOpen) n.delete('open'); else n.set('open', k); setSp(n, { replace: true }); };
+  const show = k => { setAllOpen(false); const n = new URLSearchParams(sp); n.delete('tab'); n.set('open', k); setSp(n, { replace: true }); if (want === k) box.current[k]?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };        // graph दबाया → उसका पूरा ब्योरा
   const tiles = x ? TILES.filter(([k]) => x.s[k]) : [], al = x?.alerts || [], shown = more ? al : al.slice(0, 3), hot = k => al.filter(a => a.sec === k && a.lv === 1).length;
   const custom = !RANGES.some(r => r[0] === range);
 
@@ -345,6 +348,7 @@ export default function Dashboard({ user }) {
           </div>
           {x?.say && !x.stale && <p style={{ margin: '10px 0 0', fontSize: 15.5, fontWeight: 700, lineHeight: 1.5 }}>{x.say}</p>}
           <div style={{ display: 'flex', gap: 7, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {al.length > 0 && <button type="button" onClick={() => document.getElementById('dhyan')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} style={{ ...btn('#fff', '#991b1b', '#fff'), padding: '8px 12px' }}>⚠️ {al.length} पर ध्यान दें</button>}
             {[['sale', '＋ बिक्री'], ['service', '＋ सर्विस'], ['parts', '＋ Parts']].map(([k, l]) => <button key={k} type="button" onClick={() => openForm(k)} style={{ ...btn('rgba(255,255,255,.16)', '#fff', 'rgba(255,255,255,.4)'), padding: '8px 12px' }}>{l}</button>)}
           </div>
         </header>
@@ -355,8 +359,33 @@ export default function Dashboard({ user }) {
         {!x && !err && <div style={{ ...card, textAlign: 'center', padding: 40 }}><b>पूरे ऐप का हिसाब आ रहा है…</b><div style={{ ...small, marginTop: 4 }}>सर्वर सोया हो तो पहली बार आधा मिनट लग सकता है।</div></div>}
 
         {x && <>
-          {/* ── परत 2: ध्यान दें ── */}
-          <section style={card} aria-label="अभी ध्यान दें">
+          {/* ── किस समय का ── */}
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 0 6px' }} role="group" aria-label="किस समय का हिसाब">
+            {RANGES.map(([k, l]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => pick(k)} style={{ ...chip(range === k), whiteSpace: 'nowrap', flexShrink: 0 }}>{l}</button>)}
+            <label style={{ ...chip(custom), whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', gap: 6, alignItems: 'center' }}>📅 महीना<input type="month" aria-label="कोई और महीना चुनें" max={x.today.slice(0, 7)} value={/^\d{4}-\d\d$/.test(range) ? range : ''} onChange={e => e.target.value && pick(e.target.value)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', width: 104 }} /></label>
+            <label style={{ ...chip(false), ...(/-\d\d-\d\d$/.test(range) ? chip(true) : {}), whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', gap: 6, alignItems: 'center' }}>📅 एक दिन<input type="date" aria-label="कोई एक दिन चुनें" max={x.today} value={/-\d\d-\d\d$/.test(range) ? range : ''} onChange={e => e.target.value && pick(e.target.value)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', width: 112 }} /></label>
+          </div>
+          <div style={{ ...small, margin: '0 2px 8px' }}>{x.range !== range ? 'हिसाब बदल रहा है…' : <>{x.from ? `${fmt(x.from)}${x.to !== x.from ? ` – ${fmt(x.to > x.today ? x.today : x.to)}` : ''}` : 'शुरू से आज तक'}{x.prev ? ` · तुलना: ${x.prev}` : ''}</>}</div>
+
+          {/* ── परत 2: विभाग. खुला हिस्सा अपनी पंक्ति के ठीक नीचे पूरी चौड़ाई में ── */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(155px,1fr))', gridAutoFlow: 'row dense', gap: 8, opacity: x.range !== range ? .55 : 1 }}>
+            {tiles.map(([k, icon, name, Body, brief, graph]) => { const d = x.s[k], t = brief(d, x), on = open === 'all' || open === k, h = hot(k); return [
+              <button key={k} ref={el => { box.current[k] = el; }} type="button" aria-expanded={on} onClick={() => toggle(k)} style={{ background: '#fff', border: `${on ? 2 : 1}px solid ${on ? C.navy : C.line}`, borderRadius: 14, padding: on ? '10px 11px' : '11px 12px', display: 'flex', flexDirection: 'column', textAlign: 'left', cursor: 'pointer', color: C.ink, font: 'inherit', minWidth: 0, scrollMarginTop: 70, position: 'relative' }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5, fontWeight: 800, color: '#334155' }}><span>{icon}</span><span style={{ flex: 1, minWidth: 0 }}>{name}</span>{h > 0 && <span title="आज ही देखें" style={{ background: '#b91c1c', color: '#fff', borderRadius: 99, fontSize: 11, padding: '1px 7px' }}>{h}</span>}<span aria-hidden="true" style={{ color: C.sub, fontSize: 11 }}>{on ? '▲' : '▼'}</span></div>
+                <div style={{ fontSize: 23, fontWeight: 900, lineHeight: 1.35, color: t.tone || C.ink }}>{t.v} {t.u && <span style={{ fontSize: 13, fontWeight: 700, color: C.sub }}>{t.u}</span>}</div>
+                {t.p && t.p[1] !== null && <div><Delta now={t.p[0]} prev={t.p[1]} /></div>}
+                <div style={{ ...small, lineHeight: 1.35 }}>{t.s}</div>
+                {graph && <div style={{ marginTop: 'auto' }}>{graph(d)}</div>}
+              </button>,
+              on && <section key={`${k}+`} aria-label={name} style={{ ...card, gridColumn: '1 / -1', margin: 0, borderColor: C.navy, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><h2 style={{ margin: 0, flex: 1, fontSize: 17, fontWeight: 900 }}>{icon} {name}</h2>{open !== 'all' && <button type="button" onClick={() => toggle(k)} aria-label={`${name} बंद करें`} style={{ ...btn('#fff', C.ink, C.line), padding: '5px 11px' }}>✕</button>}</div>
+                <Body d={d} x={x} owner={owner} user={user} reload={load} />
+              </section>]; })}
+          </div>
+          <button type="button" onClick={() => { setAllOpen(!allOpen); if (allOpen) { const n = new URLSearchParams(sp); n.delete('open'); n.delete('tab'); setSp(n, { replace: true }); } }} style={{ ...btn('#fff', C.navy, C.line), width: '100%', margin: '10px 0' }}>{allOpen ? '▲ सब बंद करें' : '▼ सारे विभाग एक साथ खोलें'}</button>
+
+          {/* ── परत 3: ध्यान दें ── */}
+          <section id="dhyan" style={{ ...card, marginTop: 10, scrollMarginTop: 70 }} aria-label="अभी ध्यान दें">
             <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 900 }}>{al.length ? `⚠️ अभी ध्यान दें (${al.length})` : '✅ अभी कुछ अटका नहीं है'}</h2>
             {shown.map((a, i) => { const [w, c, bg] = LV[a.lv]; return (
               <div key={i}>
@@ -369,29 +398,8 @@ export default function Dashboard({ user }) {
             {owner && <button type="button" onClick={() => nav('/reports')} style={{ background: 'none', border: 'none', color: C.blue, fontWeight: 800, fontSize: 14, padding: '9px 0 0', cursor: 'pointer' }}>🩺 ऐप में क्या ख़राबी है और कैसे ठीक होगी →</button>}
           </section>
 
-          {/* ── किस समय का ── */}
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 0 6px' }} role="group" aria-label="किस समय का हिसाब">
-            {RANGES.map(([k, l]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => pick(k)} style={{ ...chip(range === k), whiteSpace: 'nowrap', flexShrink: 0 }}>{l}</button>)}
-            <label style={{ ...chip(custom), whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', gap: 6, alignItems: 'center' }}>📅 महीना<input type="month" aria-label="कोई और महीना चुनें" max={x.today.slice(0, 7)} value={/^\d{4}-\d\d$/.test(range) ? range : ''} onChange={e => e.target.value && pick(e.target.value)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', width: 104 }} /></label>
-            <label style={{ ...chip(false), ...(/-\d\d-\d\d$/.test(range) ? chip(true) : {}), whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', gap: 6, alignItems: 'center' }}>📅 एक दिन<input type="date" aria-label="कोई एक दिन चुनें" max={x.today} value={/-\d\d-\d\d$/.test(range) ? range : ''} onChange={e => e.target.value && pick(e.target.value)} style={{ border: 'none', background: 'none', color: 'inherit', font: 'inherit', width: 112 }} /></label>
-          </div>
-          <div style={{ ...small, margin: '0 2px 8px' }}>{x.range !== range ? 'हिसाब बदल रहा है…' : <>{x.from ? `${fmt(x.from)}${x.to !== x.from ? ` – ${fmt(x.to > x.today ? x.today : x.to)}` : ''}` : 'शुरू से आज तक'}{x.prev ? ` · तुलना: ${x.prev}` : ''}</>}</div>
-
-          {/* ── परत 3 और 4: विभाग. खुला हिस्सा अपनी पंक्ति के ठीक नीचे पूरी चौड़ाई में ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(155px,1fr))', gridAutoFlow: 'row dense', gap: 8, opacity: x.range !== range ? .55 : 1 }}>
-            {tiles.map(([k, icon, name, Body, brief]) => { const d = x.s[k], t = brief(d, x), on = open === 'all' || open === k, h = hot(k); return [
-              <button key={k} ref={el => { box.current[k] = el; }} type="button" aria-expanded={on} onClick={() => toggle(k)} style={{ background: '#fff', border: `${on ? 2 : 1}px solid ${on ? C.navy : C.line}`, borderRadius: 14, padding: on ? '10px 11px' : '11px 12px', display: 'flex', flexDirection: 'column', textAlign: 'left', cursor: 'pointer', color: C.ink, font: 'inherit', minWidth: 0, scrollMarginTop: 70, position: 'relative' }}>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5, fontWeight: 800, color: '#334155' }}><span>{icon}</span><span style={{ flex: 1, minWidth: 0 }}>{name}</span>{h > 0 && <span title="आज ही देखें" style={{ background: '#b91c1c', color: '#fff', borderRadius: 99, fontSize: 11, padding: '1px 7px' }}>{h}</span>}<span aria-hidden="true" style={{ color: C.sub, fontSize: 11 }}>{on ? '▲' : '▼'}</span></div>
-                <div style={{ fontSize: 23, fontWeight: 900, lineHeight: 1.35, color: t.tone || C.ink }}>{t.v} {t.u && <span style={{ fontSize: 13, fontWeight: 700, color: C.sub }}>{t.u}</span>}</div>
-                {t.p && t.p[1] !== null && <div><Delta now={t.p[0]} prev={t.p[1]} /></div>}
-                <div style={{ ...small, lineHeight: 1.35 }}>{t.s}</div>
-              </button>,
-              on && <section key={`${k}+`} aria-label={name} style={{ ...card, gridColumn: '1 / -1', margin: 0, borderColor: C.navy, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><h2 style={{ margin: 0, flex: 1, fontSize: 17, fontWeight: 900 }}>{icon} {name}</h2>{open !== 'all' && <button type="button" onClick={() => toggle(k)} aria-label={`${name} बंद करें`} style={{ ...btn('#fff', C.ink, C.line), padding: '5px 11px' }}>✕</button>}</div>
-                <Body d={d} x={x} owner={owner} user={user} reload={load} />
-              </section>]; })}
-          </div>
-          <button type="button" onClick={() => { setAllOpen(!allOpen); if (allOpen) { const n = new URLSearchParams(sp); n.delete('open'); n.delete('tab'); setSp(n, { replace: true }); } }} style={{ ...btn('#fff', C.navy, C.line), width: '100%', margin: '10px 0' }}>{allOpen ? '▲ सब बंद करें' : '▼ सारे विभाग एक साथ खोलें'}</button>
+          {/* ── परत 4: सारे graph ── */}
+          <div style={{ opacity: x.range !== range ? .55 : 1 }}><Suspense fallback={<None>📊 graph बन रहे हैं…</None>}><DashCharts x={x} open={show} /></Suspense></div>
 
           <section style={card}>
             <h2 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 900 }}>⚡ सीधे किसी पेज पर</h2>
