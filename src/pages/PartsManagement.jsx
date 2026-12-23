@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════
-// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|buy|acc|list|moves|vehicles   ?q=   ?part=
+// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|buy|acc|list|moves|vehicles   ?q=   ?part=   ?from=RAJ
 //   📊 डैशबोर्ड · 🔩 Parts ख़रीद · 🎁 Accessories · 📦 stock सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx, BuyBook.jsx)
 // ऐप में stock की एक ही संख्या है — फ़ॉर्म, जॉब कार्ड, PDF, Excel, बिक्री सब यही बदलते हैं और यहीं दिखता है.
 // ════════════════════════════════════════════════════════════════════════════
@@ -31,7 +31,7 @@ export default function PartsManagement({ user }) {
 
   const list = useMemo(() => {
     const t = q.trim().toUpperCase(), k = t.replace(/[^A-Z0-9]/g, '').replace(/O/g, '0');       // 15412K0N, 15412-KON — सब चलेगा
-    return (data?.parts || []).filter(p => (!t || p.name.toUpperCase().includes(t) || (k && p.code.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').includes(k)))
+    return (data?.parts || []).filter(p => (!t || p.name.toUpperCase().includes(t) || (t.length > 2 && p.sups?.some(x => x.startsWith(t))) || (k && p.code.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').includes(k)))
       && (cat === 'All' || p.cat === cat) && (show === 'all' || (show === 'est' ? p.est && !p.work : show === 'acc' ? p.cat === 'Accessory' : stateOf(p) === show)))
       .sort((a, b) => b.used90 - a.used90 || b.out - a.out || a.name.localeCompare(b.name));
   }, [data, q, cat, show]);
@@ -74,14 +74,14 @@ export default function PartsManagement({ user }) {
 
         {data && tab === 'board' && (data.parts.length || data.recent.length ? <InvBoard data={data} open={setOpen} show={showFrom} />
           : <section style={card}><b>अभी कोई part नहीं है।</b><p style={small}>इंपोर्ट केंद्र में Veh_Details Excel चुनें — Parts, Accessories और bill एक साथ आ जाएँगे और list अपने-आप बनेगी।</p><button onClick={() => nav('/data-import')} style={btn(C.green)}>📥 इंपोर्ट केंद्र खोलें</button></section>)}
-        {(tab === 'buy' || tab === 'acc') && <BuyBook key={tab} kind={tab === 'acc' ? 'acc' : 'parts'} open={setOpen} />}
+        {(tab === 'buy' || tab === 'acc') && <BuyBook key={tab} kind={tab === 'acc' ? 'acc' : 'parts'} open={setOpen} from={sp.get('from') || ''} pick={f => go(tab, f ? { from: f } : {})} />}
         {tab === 'moves' && <InvMoves key={dir} start={dir} />}
         {tab === 'vehicles' && <VehicleBook start={sp.get('q') || ''} />}
 
         {data && tab === 'list' && <>
           <section style={card}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 Part No या नाम" style={{ ...fld, marginTop: 0, flex: '2 1 200px', width: 'auto' }} />
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 Part No, नाम या RAJ, HONDA" style={{ ...fld, marginTop: 0, flex: '2 1 200px', width: 'auto' }} />
               <select aria-label="category" value={cat} onChange={e => setCat(e.target.value)} style={{ ...fld, marginTop: 0, flex: '1 1 130px', width: 'auto' }}><option value="All">सब category</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
               <button onClick={() => { setMsg(''); setForm(form ? null : { ...blank }); }} style={btn(C.green)}>➕ नया part</button>
             </div>
@@ -104,7 +104,7 @@ export default function PartsManagement({ user }) {
               <div key={p.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'center', borderBottom: `1px solid ${C.line}`, padding: '9px 0' }}>
                 <button onClick={() => setOpen(p.id)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: C.ink, flex: '1 1 210px', minWidth: 0 }}>
                   <span style={{ fontWeight: 800, fontSize: 14, display: 'block' }}>{p.name || p.code}</span>
-                  <span style={{ ...small, fontFamily: 'monospace' }}>{p.code}</span> <span style={small}>· {p.cat}{p.mrp ? ` · MRP ₹${p.mrp}` : ''}{p.price ? ` · Unit ₹${p.price}` : ''}</span>
+                  <span style={{ ...small, fontFamily: 'monospace' }}>{p.code}</span> <span style={small}>· {p.cat}{p.mrp ? ` · MRP ₹${p.mrp}` : ''}{p.price ? ` · Unit ₹${p.price}` : ''}{p.sup ? ` · ${p.sup} से` : ''}</span>
                 </button>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,54px) 74px auto', gap: 4, alignItems: 'center', textAlign: 'center', marginLeft: 'auto' }}>
                   {[['आया', p.in], ['लगा', p.out], [p.est ? 'बचा ≈' : 'बचा', p.stock, 1]].map(([t, v, b]) => <span key={t}><span style={{ fontSize: 11, color: C.sub, display: 'block' }}>{t}</span><b style={{ fontSize: b ? 17 : 14, fontWeight: b ? 900 : 600 }}>{p.work && t !== 'लगा' ? '—' : v}</b></span>)}

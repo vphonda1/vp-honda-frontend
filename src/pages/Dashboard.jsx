@@ -102,6 +102,7 @@ function Parts({ d, x }) {
         <Stat l="कम बचे" v={d.low} sub="15 दिन से कम चलेंगे" tone={d.low ? '#b45309' : ''} to="/parts?tab=list&show=low" />
         <Stat l="दुकान में माल" v={money(d.value)} sub="MRP पर" to="/parts" />
       </Grid>
+      {d.from?.length > 0 && <><Head right={x.label}>🏪 किससे आया</Head>{d.from.map(f => <Line key={f.k + f.name} name={f.name} sub={`${f.k === 'acc' ? '🎁 Accessories' : '🔩 Parts'} · आख़िरी ${fmt(f.d)}`} right={f.v !== undefined ? <>{money(f.v)}<span style={{ ...small, display: 'block', fontWeight: 500 }}>{n0(f.q)} नग</span></> : `${n0(f.q)} नग`} to={`/parts?tab=${f.k === 'acc' ? 'acc' : 'buy'}&from=${encodeURIComponent(f.name)}`} />)}</>}
       <Head right="नग में">📈 महीने-वार आया और लगा</Head>
       <Months data={d.months} series={[{ k: 'in', l: 'आया', c: BLUE }, { k: 'out', l: 'लगा', c: ORANGE }]} on={x.from?.slice(0, 7)} />
       {d.order.length > 0 && <><Head right="पिछले 90 दिन में लगे">🛒 मँगाने हैं</Head>{d.order.map((p, i) => <Line key={i} name={p.name} sub={`${p.no} · 90 दिन में ${n0(p.use)} लगे`} right={p.left > 0 ? `${n0(p.left)} बचे` : 'ख़त्म'} tone={p.left > 0 ? '#b45309' : BAD} to={`/parts?tab=list&q=${encodeURIComponent(p.no || p.name)}`} />)}</>}
@@ -167,7 +168,7 @@ function Profit({ d, x, user }) {
       <Head right="ऊपर मुनाफ़ा, नीचे घाटा">📈 महीने-वार</Head>
       <Months data={d.months} sign h={120} series={[{ k: 'v', l: 'मुनाफ़ा', cash: true }]} on={d.label?.slice(-7)} note={m => ` · कमाई ${money(m.inc)} · ख़र्च ${money(m.exp)}`} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: '0 18px' }}>
-        <div><Head>कमाई कहाँ से</Head><Bars rows={d.income} val={money} /></div><div><Head>ख़र्च कहाँ</Head><Bars color={ORANGE} rows={d.spend} val={money} /></div>
+        <div><Head>कमाई कहाँ से</Head><Bars rows={d.income} val={money} /></div><div><Head>ख़र्च कहाँ</Head><Bars color={ORANGE} rows={d.spend} val={money} />{d.buy?.length > 1 && <div style={{ ...small, marginTop: 4 }}>Parts ख़रीद में: {d.buy.map(b => `${b.name} ${money(b.v)}`).join(' · ')}</div>}</div>
       </div>
       <Went d={d.went} x={x} />
       <div style={{ ...small, marginTop: 8 }}>मुनाफ़ा Excel की Summary से है। "कितना गया" ऐप में दर्ज भुगतान और ख़रीद से है, इसलिए दोनों अलग हैं।</div>

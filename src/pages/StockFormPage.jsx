@@ -106,8 +106,8 @@ export default function StockFormPage({ user, kind = 'parts' }) {
     <>
       {owner && left.length > 0 && (
         <details style={{ ...card, background: '#fefce8', borderColor: '#fde68a' }}><summary style={{ fontWeight: 900, fontSize: 14.5, cursor: 'pointer' }}>📋 {left.length} ख़रीद Excel में नहीं है</summary>
-          <div style={{ fontSize: 12.5, color: C.sub, margin: '6px 0' }}>कॉपी करके laptop पर <b>{K.sheet}</b> sheet की अगली ख़ाली पंक्ति के <b>A</b> कॉलम में चिपकाएँ। अगली बार Excel import करने पर यह ख़रीद दोबारा नहीं जुड़ेगी।</div>
-          {left.map(g => <div key={g.group} style={{ borderTop: '1px dashed #fde68a', padding: '8px 0', fontSize: 13.5 }}><b>{fmt(g.date)}</b> · {g.lines.length} चीज़ें · {rs(g.total)}
+          <div style={{ fontSize: 12.5, color: C.sub, margin: '6px 0' }}>कॉपी करके laptop पर हर ख़रीद के आगे लिखी sheet की अगली ख़ाली पंक्ति के <b>A</b> कॉलम में चिपकाएँ। अगली बार Excel import करने पर यह ख़रीद दोबारा नहीं जुड़ेगी।</div>
+          {left.map(g => <div key={g.group} style={{ borderTop: '1px dashed #fde68a', padding: '8px 0', fontSize: 13.5 }}><b>{fmt(g.date)}</b> · {g.lines.length} चीज़ें · {rs(g.total)} → <b style={{ color: C.blue }}>{g.sheet || K.sheet} sheet</b>
             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}><CopyBtn text={g.text}>📋 कॉपी</CopyBtn><button onClick={() => inExcel(g)} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>✅ Excel में डाल दी</button></div></div>)}
         </details>
       )}
