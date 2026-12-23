@@ -12,6 +12,8 @@ import { Component } from 'react';
 import { api } from '../utils/apiConfig';
 
 const LOG_KEY = 'vp_crash_log';
+/** 🆕 नया version चढ़ा है और App.jsx अभी पेज ताज़ा कर रहा है → यह crash नहीं, 2 सेकंड का इंतज़ार है */
+const swapping = err => { try { return Date.now() - Number(sessionStorage.getItem('vpChunkReload') || 0) < 8000 && /reading 'default'|dynamically imported|module script|Loading chunk|preload/i.test(String(err?.message || err)); } catch { return false; } };
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -20,10 +22,11 @@ export default class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+    return { hasError: true, error, swap: swapping(error) };
   }
 
   componentDidCatch(error, info) {
+    if (swapping(error)) { setTimeout(() => this.setState({ swap: false }), 7000); return; }      // 🆕 reload न हुआ तो 7 सेकंड बाद असली ब्यौरा दिखे
     console.error('[ErrorBoundary]', error, info);
     this.setState({ info });
     // आख़िरी 10 crash सुरक्षित रखो — बाद में भी देखे जा सकें
@@ -62,6 +65,7 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.hasError) return this.props.children;
+    if (this.state.swap) return <div role="status" style={{ padding: 40, textAlign: 'center', color: '#0f172a', fontSize: 16, fontWeight: 700 }}>⏳ नया version आ रहा है…</div>;
 
     const txt = this.report();
     const box = {
