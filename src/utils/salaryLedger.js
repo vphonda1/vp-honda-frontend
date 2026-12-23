@@ -12,6 +12,11 @@
 //   • देर से आना (दुकान की सेटिंग "lateAfter", जैसे 09:30) = हर बार जुर्माना (latePenalty, जैसे ₹50)
 //   • ये कटौतियाँ सिर्फ़ "attendanceRulesStartDate" वाले महीने से — पहले के महीने पूरा वेतन
 //   • मालिक किसी महीने की छुट्टी/देरी गिनती बदल या माफ़ कर सकते हैं (leaves['YYYY-MM'])
+//   🆕 छुट्टी का आवेदन (छुट्टी पेज, /api/leaves):
+//     - मालिक की अंतिम मंज़ूरी + "वेतन नहीं कटेगा" → उस दिन कुछ नहीं कटता
+//     - मालिक की अंतिम मंज़ूरी + "वेतन कटेगा"      → सिर्फ़ उस दिन का वेतन, जुर्माना नहीं
+//     - आवेदन नहीं / मंज़ूर नहीं                    → उस दिन का वेतन + जुर्माना (leavePenalty, ₹50)
+//     - जुर्माना "leaveRulesStartDate" से (ख़ाली = 1 जनवरी 2027), और आज का दिन पूरा होने के बाद ही
 // भुगतान के प्रकार (Staff पेज और यह पेज — दोनों /api/salaries में):
 //   वेतन, एडवांस            = दिया
 //   इंसेंटिव, बोनस          = बना में जुड़ता है (उस महीने का — forMonth/forYear)
@@ -80,16 +85,31 @@ function overrideOf(leaves, mk) {
   if (v === undefined) { const k = Object.keys(L).find(x => x.length === 10 && x.slice(0, 7) === mk); if (k) v = L[k]; }
   if (v === undefined || v === null) return {};
   if (typeof v === 'number') return { absent: v };
-  return { absent: v.absent ?? undefined, late: v.late ?? undefined };
+  return { absent: v.absent ?? undefined, late: v.late ?? undefined, pen: v.pen ?? undefined };
+}
+
+/** 🆕 छुट्टी के आवेदन → तारीख़ वार. एक दिन पर कई हों तो मंज़ूर वाला मान्य */
+const LEAVE_RANK = { approved: 3, manager_ok: 2, pending: 2, rejected: 1 };
+export const LEAVE_RULES_FROM = '2027-01-01';
+export const leavesOf = (e, list) => (list || []).filter(l => (l.staffId && e.staffRef && String(l.staffId) === String(e.staffRef)) || norm(l.staffName) === norm(e.name));
+function leaveDays(e, list) {
+  const by = {};
+  for (const l of leavesOf(e, list)) {
+    const r = LEAVE_RANK[l.status];
+    if (!r || !isDay(l.from) || !isDay(l.to)) continue;
+    for (let d = l.from, i = 0; d <= l.to && i < 400; d = addDays(d, 1), i++) if (!by[d] || r > LEAVE_RANK[by[d].status]) by[d] = l;
+  }
+  return by;
 }
 
 /**
  * @param e          SalaryEntity
  * @param payments   सारे /api/salaries
  * @param attendance सारे /api/attendance
- * @param shop       /api/attendance/shop/settings — { attendanceRulesStartDate, latePenalty, lateAfter }
+ * @param shop       /api/attendance/shop/settings — { attendanceRulesStartDate, latePenalty, lateAfter, leavePenalty, leaveRulesStartDate }
+ * @param leaves     सारे /api/leaves (छुट्टी के आवेदन)
  */
-export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
+export function ledger(e, payments, attendance, today = istToday(), shop = {}, leaves = []) {
   const hist = historyOf(e);
   const isStaff = e.type !== 'rent';
   const pays = paymentsOf(e, payments).map(p => ({ ...p, day: dayOf(p.paymentDate) || dayOf(p.createdAt) })).sort((a, b) => a.day.localeCompare(b.day));
@@ -104,6 +124,9 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
   }
   const rulesFrom = isDay(shop.attendanceRulesStartDate) ? shop.attendanceRulesStartDate.slice(0, 7) : null;
   const latePenalty = Number(shop.latePenalty ?? 50) || 0;
+  const leavePenalty = Number(shop.leavePenalty ?? 50) || 0;
+  const leaveFrom = isDay(shop.leaveRulesStartDate) ? shop.leaveRulesStartDate : LEAVE_RULES_FROM;
+  const lvByDay = isStaff ? leaveDays(e, leaves) : {};
   const start = isDay(e.startDate) ? e.startDate : today;
   const stopAt = e.endDate && isDay(e.endDate) && e.endDate < today ? e.endDate : today;
 
@@ -122,34 +145,53 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
     // हाज़िरी — आज तक (चालू महीना) / सक्रिय अवधि में
     const attTo = to < today ? to : today;
     const elapsed = from <= attTo ? countWork(from, attTo) : 0;
+    const rulesOn = isStaff && !!rulesFrom && mk >= rulesFrom;
     let present = 0, half = 0, late = 0;
+    let leavePaid = 0, leaveCut = 0, noLeave = 0, autoPen = 0;      // 🆕 मंज़ूर (बिना कटौती) · मंज़ूर (वेतन कटेगा) · बिना मंज़ूरी · जुर्माने के दिन
     const days = [];
     if (isStaff && from <= attTo) {
       for (let d = from; d <= attTo; d = addDays(d, 1)) {
         const a = attByDay[d];
         if (a) { present += a.v; if (a.v === 0.5) half++; if (a.late && a.v > 0) late++; }
-        days.push({ d, sun: isSunday(d), a: a || null });
+        const sun = isSunday(d), row = { d, sun, a: a || null };
+        const miss = sun ? 0 : 1 - (a ? a.v : 0);
+        if (miss > 0) {
+          const lv = lvByDay[d] || null, ok = !!lv && lv.status === 'approved';
+          const cover = ok ? Math.min(miss, lv.half ? 0.5 : 1) : 0, rest = miss - cover;
+          if (cover && lv.pay === 'paid') leavePaid += cover; else leaveCut += cover;
+          noLeave += rest;
+          // आधा दिन बिना बताए = सिर्फ़ आधे दिन का वेतन; पूरा दिन = जुर्माना भी. आज का दिन अभी बाक़ी है.
+          const pen = d < today && d >= leaveFrom && (rest === 1 ? rulesOn || !!lv : ok && !!lv.penalty);
+          if (pen) autoPen++;
+          Object.assign(row, { miss, lv, pen, st: ok ? (lv.pay === 'paid' ? 'paid' : 'cut') : lv ? lv.status : 'none',
+            cut: rulesOn ? (ok && lv.pay === 'paid' ? rest : miss) : ok ? (lv.pay === 'paid' ? 0 : cover) : lv && d >= leaveFrom && d < today ? miss : 0 });
+        }
+        days.push(row);
       }
     }
-    const rulesOn = isStaff && !!rulesFrom && mk >= rulesFrom;
     const ov = overrideOf(e.leaves, mk);
-    const autoAbsent = Math.max(0, elapsed - present);
-    const absent = ov.absent !== undefined ? Number(ov.absent) || 0 : rulesOn ? autoAbsent : 0;
+    const autoAbsent = Math.max(0, elapsed - present);                       // कुल दिन नहीं आए (छुट्टी मंज़ूर हो या नहीं)
+    // कटने वाले दिन: नियम लागू हों तो "मंज़ूर + वेतन नहीं कटेगा" छोड़कर सब; नियम लागू न हों तो सिर्फ़ आवेदन वाले
+    const cutAuto = rulesOn ? Math.max(0, autoAbsent - leavePaid) : days.reduce((t, x) => t + (x.cut || 0), 0);
+    const absent = ov.absent !== undefined ? Number(ov.absent) || 0 : cutAuto;
+    const penCount = ov.pen !== undefined ? Number(ov.pen) || 0 : ov.absent !== undefined ? Math.min(autoPen, Math.ceil(absent)) : autoPen;
     const lateCount = ov.late !== undefined ? Number(ov.late) || 0 : rulesOn ? late : 0;
     // कटौती उस महीने के वेतन से ज़्यादा नहीं — तभी पर्ची का जोड़ मिलता है
     const absentCut = Math.min(base, Math.round(absent * perDay));
     const lateCut = Math.min(base - absentCut, lateCount * latePenalty);
+    const penCut = Math.min(base - absentCut - lateCut, penCount * leavePenalty);     // 🆕 बिना मंज़ूरी छुट्टी का जुर्माना
     months.push({
       mk, start: from, end: to, monthEnd: me, running, rate, base, dim, active, partial: active < dim,
       workMonth, perDay, elapsed, present, half, late, autoAbsent, absent, lateCount, absentCut, lateCut,
-      rulesOn, overridden: ov.absent !== undefined || ov.late !== undefined, days,
+      leavePaid, leaveCut, noLeave, cutAuto, autoPen, penCount, penCut,
+      rulesOn, overridden: ov.absent !== undefined || ov.late !== undefined || ov.pen !== undefined, days,
       incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, depGiven: 0, depBack: 0, depAdjust: 0, items: [], extras: [],
     });
   }
   if (!months.length) {
     const mk = start.slice(0, 7);
     months.push({ mk, start, end: monthEnd(mk), monthEnd: monthEnd(mk), running: true, notStarted: true, rate: rateForMonth(hist, mk), base: 0, dim: 30, active: 0,
-      workMonth: 0, perDay: 0, elapsed: 0, present: 0, half: 0, late: 0, autoAbsent: 0, absent: 0, lateCount: 0, absentCut: 0, lateCut: 0, rulesOn: false, days: [],
+      workMonth: 0, perDay: 0, elapsed: 0, present: 0, half: 0, late: 0, autoAbsent: 0, absent: 0, lateCount: 0, absentCut: 0, lateCut: 0, leavePaid: 0, leaveCut: 0, noLeave: 0, cutAuto: 0, autoPen: 0, penCount: 0, penCut: 0, rulesOn: false, days: [],
       incentive: 0, bonus: 0, insurance: 0, fine: 0, paySalary: 0, payAdvance: 0, tds: 0, depGiven: 0, depBack: 0, depAdjust: 0, items: [], extras: [] });
   }
   const byMk = Object.fromEntries(months.map(m => [m.mk, m]));
@@ -195,17 +237,18 @@ export function ledger(e, payments, attendance, today = istToday(), shop = {}) {
   if (live) {
     live.daysTill = Math.max(0, daysBetween(live.start, today < live.end ? today : live.end) + 1);
     const part = live.active ? live.daysTill / live.active : 0;
-    live.earnedTill = Math.max(0, Math.round(live.base * part) - live.absentCut - live.lateCut) + live.incentive + live.bonus - live.insurance - live.fine - Math.round(live.statutory * part);
+    live.earnedTill = Math.max(0, Math.round(live.base * part) - live.absentCut - live.lateCut - live.penCut) + live.incentive + live.bonus - live.insurance - live.fine - Math.round(live.statutory * part);
   }
   const held = S(months, 'depGiven') - S(months, 'depBack') - S(months, 'depAdjust');
   const dueToday = due + (live ? live.earnedTill : 0);
   const dueMonthEnd = due + (live ? live.earned : 0);
   return {
+    src: { attendance, shop, leaves }, leavePenalty, leaveFrom,
     e, hist, months, cycles: months, run, pays, rateNow: rateOn(hist, today), rulesFrom, latePenalty,
     totals: {
       earnedDone, paid, due, dueWithRun: due + (run && !run.notStarted ? run.earned : 0), runEarned: run && !run.notStarted ? run.earned : 0,
       salaryPaid: S(months, 'paySalary'), advance: S(months, 'payAdvance'), tds: S(months, 'tds'),
-      incentive: S(months, 'incentive') + S(months, 'bonus'), cuts: S(done, 'absentCut') + S(done, 'lateCut') + S(months, 'insurance') + S(months, 'fine'),
+      incentive: S(months, 'incentive') + S(months, 'bonus'), cuts: S(done, 'absentCut') + S(done, 'lateCut') + S(done, 'penCut') + S(months, 'insurance') + S(months, 'fine'),
       months: done.length, lastPay: pays.length ? pays[pays.length - 1].day : '',
       // 🔐 जमा (security deposit): दी − वापस मिली − किराये में काटी = अभी सामने वाले के पास
       pf: S(months, 'pf'), pfEr: S(months, 'pfEr'), esi: S(months, 'esi'), esiEr: S(months, 'esiEr'), pt: S(months, 'pt'),
@@ -264,7 +307,7 @@ function applyStructure(m, S, isStaff) {
   const comp = { basic: Math.round(b * r.basic), da: Math.round(b * r.da), hra: Math.round(b * r.hra), other: 0 };
   comp.other = b - comp.basic - comp.da - comp.hra;                         // गोलाई का फ़र्क़ आख़िरी में
   m.comp = comp;
-  m.fixed = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut);
+  m.fixed = m.notStarted ? 0 : Math.max(0, m.base - m.absentCut - m.lateCut - m.penCut);
   m.pf = m.pfEr = m.esi = m.esiEr = m.pt = 0;
   if (isStaff && S && m.fixed > 0 && m.mk >= S.from) {
     // PF की मज़दूरी = Basic+DA, पर कुल वेतन के 50% से कम नहीं (नए Labour Code) · छुट्टी के अनुपात में
@@ -289,7 +332,7 @@ export function yearSummary(L, fyStart /* जैसे 2025 = अप्रैल
   const taxable = Math.max(0, gross - STD_DEDUCTION);     // नई व्यवस्था: PT / PF की छूट नहीं
   const C = k => rows.reduce((t, m) => t + (m && m.comp ? m.comp[k] : 0), 0);
   return { keys, rows, gross, base: S('base'), basic: C('basic'), da: C('da'), hra: C('hra'), other: C('other'),
-    lop: S('base') - S('fixed'), partialYear, from: got.length ? got[0].start : '', to: got.length ? got[got.length - 1].end : '', pf: S('pf'), pfEr: S('pfEr'), esi: S('esi'), pt: S('pt'), net: S('earned'), cuts: S('absentCut') + S('lateCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
+    lop: S('base') - S('fixed'), partialYear, from: got.length ? got[0].start : '', to: got.length ? got[got.length - 1].end : '', pf: S('pf'), pfEr: S('pfEr'), esi: S('esi'), pt: S('pt'), net: S('earned'), cuts: S('absentCut') + S('lateCut') + S('penCut') + S('insurance') + S('fine'), incentive: S('incentive') + S('bonus'),
     paid: S('paySalary') + S('payAdvance'), tds: S('tds'), taxable, tax: taxNewRegime(taxable),
     formName: fyStart >= 2026 ? 'Form 130' : 'Form 16', part: fyStart >= 2026 ? 'Part C' : 'Part B', yearWord: fyStart >= 2026 ? 'Tax Year' : 'वित्त-वर्ष', label: `${fyStart}-${String(fyStart + 1).slice(2)}` };
 }
@@ -328,8 +371,9 @@ export function switchRow(L) {
   const days = daysBetween(from, dec.end) + 1;
   const amount = Math.round(dec.rate * days / 31);
   const total = dec.closing;                                    // 31 दिसंबर तक कुल बना − 31 दिसंबर तक दिया
+  const cut = dec.absentCut + dec.lateCut + dec.penCut;         // 🆕 दिसंबर की छुट्टी/देरी — "पहले का ज़्यादा दिया" में न छिपे
   const jan = months.find(m => m.mk === '2027-01');
   const paidAfter = jan ? jan.paid : 0;                         // जनवरी में दिया — पहले इसी में से चुकेगा
-  return { e, from, to: dec.end, days, rate: dec.rate, amount, before: total - amount, beforeTo: addDays(from, -1), total, paidAfter, left: total - paidAfter,
+  return { e, from, to: dec.end, days, rate: dec.rate, amount, cut, before: total - amount + cut, beforeTo: addDays(from, -1), total, paidAfter, left: total - paidAfter,
     oldCycle: startDay === 1 ? '' : `${startDay} से ${startDay - 1} तारीख़` };
 }

@@ -141,6 +141,7 @@ export function readCostDetl(XLSX, wb) {
 
 /** Vehicle Sales पंक्ति → server का Customer */
 export const costDetlToCustomer = v => ({
+  sNo: v.sNo === undefined || v.sNo === null ? '' : String(v.sNo).trim(),      // 🆕 Excel का S No = गाड़ी के bill का नंबर (SMH/25-26 257)
   customerName: v.customerName, fatherName: v.fatherName, phone: v.mobileNo,
   aadhar: v.aadharNo || '', pan: v.panNo || '', address: v.address, district: v.dist,
   pinCode: v.pinCode || '', state: 'M.P.', dob: v.dob || '', nomineeName: v.nomineeName || '',

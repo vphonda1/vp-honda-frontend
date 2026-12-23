@@ -16,6 +16,8 @@
 //   await apiWrite(api('/api/visitors'), 'POST', formData);
 // ════════════════════════════════════════════════════════════════════════════
 
+import { getAssistSession } from './assistantSession';
+
 const DB_NAME = 'vp-honda-offline';
 const STORE   = 'writeQueue';
 const DB_VER  = 1;
@@ -82,6 +84,7 @@ export async function apiWrite(url, method = 'POST', body = null, opts = {}) {
     try {
       const res = await fetch(url, { method, headers, body: payload });
       if (res.ok) return { ok: true, queued: false, data: await res.json().catch(() => null) };
+      if (res.status === 401) throw new Error('login');            // 🆕 login के बाद भेजेंगे — कतार में रखो
       // 4xx = हमारी गलती, दोबारा भेजने से भी नहीं सुधरेगी — कतार में मत डालो
       if (res.status >= 400 && res.status < 500) {
         return { ok: false, queued: false, status: res.status,
@@ -90,9 +93,11 @@ export async function apiWrite(url, method = 'POST', body = null, opts = {}) {
     } catch { /* network बीच में गया — नीचे कतार में डालेंगे */ }
   }
 
-  await enqueue({ url, method, headers, body: payload, createdAt: Date.now(), tries: 0 });
+  // 🆕 ऐप बंद हो तब service worker भेजता है — उसे भी पहचान चाहिए
+  const token = getAssistSession()?.token;
+  await enqueue({ url, method, headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers, body: payload, createdAt: Date.now(), tries: 0 });
   await notify();
-  await requestSync();
+  requestSync();                 // 🆕 इंतज़ार नहीं — service worker तैयार न हो तो form अटक जाता था
   return { ok: true, queued: true, data: null };
 }
 
@@ -114,7 +119,9 @@ export async function flushQueue() {
   let sent = 0;
   for (const it of items.sort((a, b) => a.createdAt - b.createdAt)) {
     try {
-      const res = await fetch(it.url, { method: it.method, headers: it.headers, body: it.body });
+      const { Authorization, ...headers } = it.headers || {};      // 🆕 पुराना token नहीं — अभी वाला (apiGuard लगाता है)
+      const res = await fetch(it.url, { method: it.method, headers, body: it.body });
+      if (res.status === 401) break;                               // 🆕 login नहीं है — काम मिटाओ मत, login के बाद जाएगा
       if (res.ok || (res.status >= 400 && res.status < 500)) {
         // ठीक गया, या ऐसी गलती जो दोबारा भेजने से नहीं सुधरेगी — हटा दो
         await removeItem(it.id); sent++;

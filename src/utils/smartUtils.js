@@ -354,18 +354,21 @@ export const universalSearch = (query, dataSets = {}) => {
       const matchScore = scoreMatch(q, [
         i.invoiceNumber,
         i.customerName,
-        i.vehicleModel,
-        i.chassisNo,
+        i.customerPhone,
+        i.vehicle || i.vehicleModel,
+        i.regNo,
+        i.frameNo || i.chassisNo,
       ]);
       if (matchScore > 0) {
         results.push({
           type: 'invoice',
           icon: '📄',
-          title: `Invoice ${i.invoiceNumber || '-'}`,
-          subtitle: `${i.customerName} | ₹${(i.price || 0).toLocaleString('en-IN')}`,
+          // गाड़ी और पार्ट्स के bill अलग पहचान में आएँ (दोनों में एक ही नंबर हो सकता है)
+          title: `${/vehicle|sales/i.test(i.invoiceType || '') ? '🏍️ गाड़ी' : '🔧 पार्ट्स'} bill ${i.invoiceNumber || '-'}`,
+          subtitle: `${i.customerName || '-'} | ₹${Number(i.totals?.totalAmount || i.totalAmount || i.amount || i.price || 0).toLocaleString('en-IN')}${i.invoiceDate ? ` | ${String(i.invoiceDate).slice(0, 10)}` : ''}`,
           data: i,
           score: matchScore,
-          link: `/invoice-management`,
+          link: i._id ? `/invoice/${i._id}` : '/invoice-management',
         });
       }
     });
@@ -375,16 +378,16 @@ export const universalSearch = (query, dataSets = {}) => {
   if (dataSets.parts) {
     dataSets.parts.forEach(p => {
       const matchScore = scoreMatch(q, [
-        p.partName,
-        p.partNumber,
+        p.description || p.partName,         // Parts पेज 'description' / 'partNo' में रखता है
+        p.partNo || p.partNumber,
         p.category,
       ]);
       if (matchScore > 0) {
         results.push({
           type: 'part',
           icon: '🔧',
-          title: p.partName || 'Part',
-          subtitle: `#${p.partNumber || '-'} | Stock: ${p.stock || 0}`,
+          title: p.description || p.partName || 'Part',
+          subtitle: `#${p.partNo || p.partNumber || '-'} | Stock: ${p.stock ?? p.quantity ?? 0}`,
           data: p,
           score: matchScore,
           link: `/parts`,

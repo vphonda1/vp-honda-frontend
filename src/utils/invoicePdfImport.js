@@ -1,19 +1,21 @@
 // ════════════════════════════════════════════════════════════════════════════
-// invoicePdfImport.js — Vehicle / Service Tax Invoice PDF import 🆕 (जगह बदली, नियम वही)
+// invoicePdfImport.js — 🏍️ गाड़ी और 🔧 पार्ट्स/सर्विस Tax Invoice PDF import
 //
-// यह पूरा code पहले InvoiceManagementDashboard.jsx के अंदर था (Import Vehicle Tax
-// Invoice / Import Service PDFs बटन). अब import सिर्फ़ "📥 इंपोर्ट केंद्र" से होता है,
-// इसलिए code यहाँ ले आया — parser और सारे नियम अक्षरशः वही हैं:
-//   • PDF का text backend (/api/invoices/parse-pdf) से
-//   • parseVPHondaInvoice — VP Honda bill का पूरा parser
-//   • FIX 2: Vehicle बटन → invoiceType 'vehicle'; Service → parser का पहचाना type
-//   • FIX 3: पहले से मौजूद invoice number छोड़ो (उसी batch में भी)
-//   • FIX 4: part का total / GST 0 हो तो दोबारा जोड़ो, invoice total भी
-//   • गलती वाली PDF भी बचा कर रखो (importError के साथ)
-//   • localStorage 'invoices' + MongoDB, Reminders के लिए customerServiceData,
-//     partsInventory में parts की गिनती
+// import सिर्फ़ "📥 इंपोर्ट केंद्र" से होता है. नियम:
+//   • पहचान = type + नंबर. वही bill दोबारा चुनें तो नया नहीं बनता — server (सब फ़ोन का
+//     एक ही रिकॉर्ड) जाँचता है. गाड़ी #5 और पार्ट्स #5 अलग-अलग bill हैं.
+//   • type PDF के अंदर से पहचाना जाता है; ग़लत बटन दब जाए तो भी सही जगह जाता है.
+//   • नंबर न पढ़ा जाए या PDF न खुले → कुछ सेव नहीं होता, सूची में दिखता है.
+//     (पहले यहाँ random नंबर का bill बन जाता था — हर import पर नया. यही "डबल" की जड़ थी:
+//      गाड़ी के bill का नंबर "SMH/25-26 257" है और पुराना code सिर्फ़ अंक ढूँढता था.)
+//   • पुराने import में ग़लत/अधूरा पढ़ा bill वही PDF दोबारा चुनने पर अपने आप ठीक होता है.
+//   • parts का stock और गिनती server पर, एक bill की एक ही बार (backend utils/partStock.js)
 // ════════════════════════════════════════════════════════════════════════════
 import { api } from './apiConfig';
+import { mergeInvoices, cacheInvoices } from './invoiceKey';
+
+/** PDF पढ़ने के तरीके का नंबर — बढ़ाने पर पुराने तरीके से पढ़े bill दोबारा import पर सुधरते हैं */
+const PARSER_V = 2;
 
 // ── NO pdfjs-dist needed! PDF parsing happens on backend (Node.js) ──────────
 // Backend route: POST /api/invoices/parse-pdf
@@ -39,15 +41,141 @@ const extractPDFText = async (file) => {
   if (!data.text) throw new Error(data.error || 'No text extracted');
 
   console.log('📄 PDF extracted via backend, length:', data.text.length);
-  return data.text;
+  return { text: data.text, cells: Array.isArray(data.cells) ? data.cells : [] };
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 🆕 PDF का नक़्शा — server हर शब्द की जगह (x, y) भी भेजता है. उससे पंक्तियाँ वैसी ही
+// बनती हैं जैसी काग़ज़ पर दिखती हैं; दो लाइन में टूटा part no या नाम भी सही जुड़ता है.
+// ═══════════════════════════════════════════════════════════════════════════
+const joinCells = (list) => {
+  let out = '', end = null;
+  for (const c of [...list].sort((a, b) => a.x - b.x)) {
+    out += (end !== null && c.x - end > 0.8 ? ' ' : '') + c.s.trim();
+    end = c.x + c.w;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+};
+const toLines = (cells) => {
+  const lines = [];
+  for (const c of [...cells].sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x)) {
+    const l = lines[lines.length - 1];
+    if (l && l.p === c.p && Math.abs(l.y - c.y) <= 2.5) l.items.push(c); else lines.push({ p: c.p, y: c.y, items: [c] });
+  }
+  lines.forEach(l => { l.items.sort((a, b) => a.x - b.x); l.text = joinCells(l.items); });
+  return lines;
+};
+
+const NUM = '([\\d,]+(?:\\.\\d+)?)';
+// … HSN  MRP  छूट%  दाम  मात्रा  इकाई  जोड़  छूट%  छूट₹  taxable
+const TAIL = new RegExp(`^(.*?)(?:(?:^|\\s)(\\d{4,10}|NA|N/A|0))?\\s+${NUM}\\s+${NUM}\\s+${NUM}\\s+(\\d+(?:\\.\\d+)?)\\s+(?:([A-Za-z][A-Za-z,.'’\u0060]{0,6})\\s+)?${NUM}\\s+${NUM}\\s+${NUM}\\s+${NUM}$`, 'i');
+const n = (v) => parseFloat(String(v ?? '').replace(/,/g, '')) || 0;
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+/** पंक्ति का गणित जाँचो: दाम × मात्रा = जोड़, जोड़ − छूट = taxable. न मिले तो यह part की पंक्ति नहीं */
+const rowFrom = (m) => {
+  const r = { hsn: (m[2] || '').toUpperCase(), mrp: n(m[3]), unitPrice: n(m[5]), quantity: n(m[6]), uom: m[7] || '', gross: n(m[8]), discPct: n(m[9]), discAmt: n(m[10]), taxable: n(m[11]) };
+  if (!(r.quantity > 0) || !near(r.unitPrice * r.quantity, r.gross, 0.02 * r.quantity + r.gross * 0.005 + 0.05)) return null;
+  if (!near(r.gross - r.discAmt, r.taxable, 0.06)) return null;
+  return r;
+};
+const plain = (t) => t.replace(/[₹%]/g, ' ').replace(/\bRs\.?\s*(?=\d)/gi, ' ').replace(/\s+/g, ' ').trim();
+
+/** parts की तालिका — पंक्ति की जगह देखकर */
+const rowsFromLayout = (lines) => {
+  const rows = [];
+  // कॉलम कहाँ से कहाँ तक: "Part No" शीर्षक के दाएँ किनारे से पहले = part no, बाद = नाम
+  // (शीर्षक दो लाइन में टूटा हो सकता है, इसलिए दोनों शब्द आस-पास की लाइनों में खोजो)
+  let head = null;
+  const cellsIn = (re) => lines.flatMap(l => l.items.filter(c => re.test(c.s.trim())).map(c => ({ ...c, y: l.y })));
+  const descs = cellsIn(/^Desc?ri?ption/i);
+  for (const pn of cellsIn(/^Part\s*No/i)) {
+    const ds = descs.find(d => d.p === pn.p && Math.abs(d.y - pn.y) < 14 && d.x > pn.x);
+    if (ds) { head = { p: pn.p, y: Math.min(pn.y, ds.y), cut: Math.min(pn.x + pn.w, ds.x - 1) }; break; }
+  }
+  if (!head) return rows;
+  const anchors = [];
+  lines.forEach((l, idx) => {
+    if (l.p === head.p && l.y >= head.y) return;
+    const m = plain(l.text).match(TAIL);
+    const r = m && rowFrom(m);
+    if (!r) return;
+    // पंक्ति में HSN (या उसकी जगह पहली रक़म) कहाँ है — उसके बाएँ वाला सब part no + नाम
+    const words = l.items.filter(c => c.x > head.cut);
+    const hs = words.find(c => r.hsn && c.s.trim().toUpperCase() === r.hsn) || words.find(c => n(c.s.replace(/[₹\s]/g, '')) === r.mrp && /^[₹\d.,\s]+$/.test(c.s));
+    anchors.push({ l, idx, r, right: hs ? hs.x : Infinity, bits: [] });
+  });
+  if (!anchors.length) return rows;
+  const used = new Set(anchors.map(a => a.idx));
+  lines.forEach((l, idx) => {
+    if (!used.has(idx) && /\b(Total|TAX\s*SUMMARY|Sr\s*No|HSN|Terms|Payment|Amount|SGST|CGST)\b/i.test(l.text)) return;
+    if (l.p === head.p && l.y >= head.y) return;
+    // टूटी हुई लाइन सबसे पास वाली पंक्ति की है (ज़्यादा से ज़्यादा 14pt दूर)
+    let best = null;
+    for (const a of anchors) { const d = a.idx === idx ? -1 : a.l.p === l.p ? Math.abs(a.l.y - l.y) : 99; if (d < 14 && (!best || d < best.d)) best = { a, d }; }
+    if (!best || (used.has(idx) && best.a.idx !== idx)) return;
+    for (const c of l.items) if (c.x < best.a.right - 0.5) best.a.bits.push({ ...c, y: l.y });
+  });
+  for (const a of anchors) {
+    let bits = a.bits;
+    const sr = bits.filter(c => c.y === a.l.y).sort((x, y) => x.x - y.x)[0];
+    if (sr && /^\d{1,3}$/.test(sr.s.trim()) && sr.x < head.cut) bits = bits.filter(c => c !== sr);
+    const glue = (list) => {
+      const ys = [...new Set(list.map(c => c.y))].sort((x, y) => y - x);
+      return ys.map(y => joinCells(list.filter(c => c.y === y))).reduce((t, x) => (t ? t + (t.endsWith('-') ? '' : ' ') + x : x), '');
+    };
+    const partNo = glue(bits.filter(c => c.x < head.cut)), description = glue(bits.filter(c => c.x >= head.cut));
+    if (partNo || description) rows.push({ ...a.r, partNo: partNo || description, description });
+  }
+  return rows;
+};
+
+/** जगह की जानकारी न हो (पुराना backend / OCR) → एक ही लंबी लाइन में से पंक्तियाँ */
+const rowsFromText = (flat) => {
+  const rows = [], t = plain(flat);
+  const re = new RegExp(`(?:^|\\s)(\\d{1,2})\\s+((?=[\\w-]*\\d)(?:[A-Z0-9][\\w-]{0,17}-\\s[A-Z0-9]{2,10}|[A-Z0-9][\\w-]{1,18}(?:\\s?\\([A-Z]\\))?)|[A-Z]{2,8}(?:\\s?\\([A-Z]\\))?)\\s+(?:([A-Z][A-Z0-9 .,&'/*()-]{2,48}?)\\s+)?(\\d{4,10}|NA|0)\\s+${NUM}\\s+${NUM}\\s+${NUM}\\s+(\\d+(?:\\.\\d+)?)\\s+(?:([A-Za-z][A-Za-z,.'’]{0,6})\\s+)?${NUM}\\s+${NUM}\\s+${NUM}\\s+${NUM}(?=\\s|$)`, 'gi');
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const r = rowFrom([null, null, m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13]]);
+    if (!r) { re.lastIndex = m.index + 2; continue; }
+    rows.push({ ...r, partNo: m[2].replace(/-\s+/, '-').trim(), description: (m[3] || '').trim() });
+  }
+  return rows;
+};
+
+const SHOP_PHONES = ['9713394738', '9340985435', '8103476883'];      // दुकान के अपने नंबर — ग्राहक के नहीं
+const MON = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+/** 24-11-2026 · 24/11/26 · 24-Nov-2026 → 2026-11-24 (भारतीय क्रम; महीना 12 से बड़ा निकले या तारीख़ आगे की हो तो उलटकर) */
+const readDate = (raw) => {
+  const m = String(raw || '').match(/(\d{1,2})[-/. ]([A-Za-z]{3,9}|\d{1,2})[-/. ](\d{2,4})/);
+  if (!m) return '';
+  const y = +(m[3].length === 2 ? '20' + m[3] : m[3]);
+  let d = +m[1], mo = /\d/.test(m[2]) ? +m[2] : MON[m[2].slice(0, 3).toLowerCase()] || 0;
+  const iso = (dd, mm) => (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 ? `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}` : '');
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const a = iso(d, mo), b = /\d/.test(m[2]) ? iso(mo, d) : '';
+  if (a && a <= tomorrow) return a;
+  return b && b <= tomorrow ? b : a || b;
+};
+
+const INV_NO = '((?:[A-Z]{2,6}\\s*/\\s*)?\\d{2,4}\\s*-\\s*\\d{2}\\s*[/ -]\\s*\\d{1,5}|[A-Z]{2,6}\\s*[/-]\\s*\\d{1,6}|\\d{1,6})(?![\\d/-])';
+
+/** PDF के अंदर देखकर: गाड़ी का bill है या पार्ट्स का? (पता न चले तो '') */
+const detectType = (t) => {
+  const veh  = /Ex-?\s*Showroom\s*Price|Sold\s*To|Bill\s*book\s*No|Financer\s*Name/i.test(t) && /Chassis\s*No/i.test(t);
+  const part = /Total\s*Parts\s*Amount|Part\s*No|HSN\s*\/\s*SAC|Job\s*card|Supplier\s*Details|Service\s*Type/i.test(t);
+  return veh && !part ? 'vehicle' : part && !veh ? 'service' : '';
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // VP HONDA INVOICE PARSER
 // ═══════════════════════════════════════════════════════════════════════════
-export const parseVPHondaInvoice = (text, filename) => {
+export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'service') => {
+  const layout = toLines(cells);
+  const text = layout.length ? layout.map(l => l.text).join('\n') : rawText;
   const flat = text.replace(/\n/g,' ').replace(/\s+/g,' ');
-  const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+  const seenType = detectType(flat);
+  const type = seenType || button;
+  const warnings = [];
 
   const find = (patterns, fb='') => {
     for (const p of patterns) {
@@ -57,57 +185,52 @@ export const parseVPHondaInvoice = (text, filename) => {
     return fb;
   };
 
-  // Invoice No
-  const invoiceNumber = find([
-    /Invoice\s*No\s*[:-]+\s*(\d+)/i,
-    /Invoice\s*#\s*(\d+)/i,
-    /INV[- ](\d+)/i,
-  ], String(Math.floor(Math.random()*900000+100000)));
+  // Invoice No — "876" या "SMH/25-26 257". ⚠️ न मिले तो random नंबर नहीं — खाली छोड़ो (import रुकेगा)
+  const fileNo = filename.match(/^[_\s]*(\d{1,5})(?=[_\s-])/);
+  const invoiceNumber = (find([
+    new RegExp(`Invoice\\s*No\\.?[\\s:-]*${INV_NO}`, 'i'),
+    new RegExp(`Invoice\\s*#\\s*${INV_NO}`, 'i'),
+    new RegExp(`Bill\\s*No\\.?[\\s:-]*${INV_NO}`, 'i'),
+  ]) || (type === 'service' && fileNo ? fileNo[1] : '')).toUpperCase().replace(/\s*([/-])\s*/g, '$1').replace(/\s+/g, ' ');
 
   // Date
-  const rawDate = find([
-    /Invoice\s*Date\s*[:-]*\s*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
-    /Date\s*[:-]\s*(\d{2}-\d{2}-\d{4})/i,
+  const found = readDate(find([
+    /Invoice\s*Date\s*[:-]*\s*(\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/. ]\d{2,4})/i,
+    /Date\s*[:-]\s*(\d{1,2}[-/]\d{1,2}[-/]\d{4})/i,
     /(\d{2}-\d{2}-\d{4})/,
-  ]);
-  let invoiceDate = new Date().toISOString().split('T')[0];
-  if (rawDate) {
-    try {
-      const pts = rawDate.split(/[-\/]/);
-      if (pts.length===3) {
-        const yr = pts[2].length===2 ? '20'+pts[2] : pts[2];
-        const d = new Date(`${yr}-${pts[1].padStart(2,'0')}-${pts[0].padStart(2,'0')}`);
-        if (!isNaN(d)) invoiceDate = d.toISOString().split('T')[0];
-      }
-    } catch {}
-  }
+  ]));
+  const invoiceDate = found || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  if (!found) warnings.push('तारीख़ नहीं पढ़ी गई — आज की डाली');
 
-  // Customer name — filename is most reliable (e.g. _522_SANJAY_JATAV.pdf)
-  let customerName = '';
-  // Step 1: Extract from filename (remove invoice number, underscores, .pdf)
-  const fnClean = filename.replace(/\.pdf$/i,'').replace(/^[_\d]+/,'').replace(/[_]+/g,' ').trim();
-  if (fnClean && fnClean.length > 2 && !/^unknown$/i.test(fnClean)) {
-    customerName = fnClean.toUpperCase();
+  // Customer name — पहले PDF के अंदर का नाम, न मिले तो file का नाम (जैसे _522_SANJAY_JATAV.pdf)
+  let customerName = '', fatherName = '';
+  const sold = flat.match(/Sold\s*To\s*:?\s*(.+?)\s+([SDWFC]\/O)\s*(.*?)\s*(?=Invoice\s*Date|Mobile|IRN|Address)/i);
+  if (type === 'vehicle') {
+    if (sold) { customerName = sold[1]; fatherName = sold[3]; }
+    else customerName = find([/Sold\s*To\s*:?\s*([A-Z][A-Z .]{2,50}?)(?=\s+(?:Invoice|Mobile|IRN|Address))/i]);
   }
-  // Step 2: If filename didn't work, try Leagal Name from PDF (skip V P HONDA / Dealer Name)
   if (!customerName) {
     const allLN = [];
-    const lnRe = /Leagal\s*Name\s*[:-]*\s*([A-Z][A-Z ]{2,50}?)(?=\s+(?:Address|Father|Phone|Dist|City|State|PIN|Email|Aadhar|PAN|GSTIN|Customer))/gi;
+    const lnRe = /Le(?:a)?gal\s*Name\s*[:-]*\s*([A-Z][A-Z .]{2,50}?)(?=\s+(?:Address|Father|Phone|Dist|City|State|PIN|Email|Aadhar|PAN|GSTIN|Customer|Narsing))/gi;
     let lnM;
     while ((lnM = lnRe.exec(flat)) !== null) allLN.push(lnM[1].trim());
-    customerName = allLN.find(n => !/V\s*P\s*HONDA|DEALER|VPHONDA/i.test(n)) || '';
+    customerName = allLN.find(x => !/V\s*P\s*HONDA|DEALER|VPHONDA/i.test(x)) || '';
   }
-  if (!customerName) customerName = 'Unknown';
+  if (!customerName) {
+    const fnClean = filename.replace(/\.pdf$/i,'').replace(/\s*\(\d+\)$/,'').replace(/^[_\d]+/,'').replace(/[_]+/g,' ').trim();
+    if (fnClean.length > 2 && !/^(unknown|tax invoice|invoice|bill|document|scan)/i.test(fnClean)) customerName = fnClean;
+  }
+  customerName = customerName.replace(/^[\s:.-]+/, '').toUpperCase() || 'Unknown';
 
   // Phone
-  const customerPhone = find([
-    /Phone\s*\(M\)\s*[:-]?\s*([6-9]\d{9})/i,
-    /\b([6-9]\d{9})\b/,
-  ]);
+  // ⚠️ bill में पहला नंबर दुकान का अपना होता है — उसे छोड़कर ग्राहक वाला लो
+  const customerPhone = [...flat.matchAll(/(?:Phone\s*\(M\)|Mobile|Mob\s*No)\s*[:-]*\s*([6-9]\d{9})/gi), ...flat.matchAll(/(?:^|\D)([6-9]\d{9})(?!\d)/g)]
+    .map(x => x[1]).find(x => !SHOP_PHONES.includes(x)) || '';
 
   // Vehicle model — "Model No : SP125 DLX DISK"
   const vehicle = find([
-    /Model\s*No\s*[:-]*\s*([A-Z][A-Z0-9 ]{3,30}?)(?=\s+(?:Colour|Color|Engine|Frame|Jobcard|Service|Sale|Model\s*Code))/i,
+    /Model\s*No\s*[:-]*\s*([A-Z][A-Z0-9 .+/-]{2,30}?)(?=\s+(?:Colour|Color|Engine|Frame|Job\s*card|Service|Sale|Model\s*Code|YES|NO)\b)/i,
+    /Vehicle\s*Name\s*[:-]*\s*([A-Z][A-Z0-9 .+/-]{2,30}?)(?=\s+(?:Service|Colour|Menu)\b)/i,
     /(?:Activa|Shine|Hornet|SP\s*125|CB\d|NXR|Dio|Grazia|Unicorn|Livo|Dream)\s*[A-Z0-9 ]{0,20}/i,
   ]);
 
@@ -117,8 +240,8 @@ export const parseVPHondaInvoice = (text, filename) => {
     /\b([A-Z]{2}\d{2}[A-Z]{1,3}\d{4})\b/,
   ]);
 
-  const frameNo  = find([/Frame\s*No\s*[:-]*\s*([A-Z0-9]{10,})/i]);
-  const engineNo = find([/Engine\s*No\s*[:-]*\s*([A-Z0-9]{10,})/i]);
+  const frameNo  = find([/(?:Frame|Chassis)\s*No\s*[:-]*\s*(?=[A-Z0-9]*\d)([A-Z0-9]{14,20})\b/i, /\b(ME4[A-Z0-9]{14})\b/]).toUpperCase();
+  const engineNo = find([/Engine\s*No\s*[:-]*\s*(?=[A-Z0-9]*\d)([A-Z0-9]{10,16})\b/i, /\b([A-Z]{2}\d{2}[A-Z]{1,2}\d{6,8})\b/]).toUpperCase();
   const paymentMode = find([/Payment\s*Mode\s*[:-]*\s*(CASH|FINANCE|CHEQUE|UPI|NEFT|DD)/i], 'CASH');
   
   // Service details
@@ -127,10 +250,11 @@ export const parseVPHondaInvoice = (text, filename) => {
   let serviceNumber = '';
   const svcM = flat.match(/(\d+)\s*(?:st|nd|rd|th)\s*Service/i);
   if (svcM) serviceNumber = svcM[1];
-  if (!serviceNumber) { const smh = flat.match(/SMH\s*\/\s*(\d+)/i); if (smh) serviceNumber = smh[1]; }
+  // (पहले यहाँ ग्राहक ID "SMH/2" से 2nd service मान ली जाती थी — ग़लत सर्विस-तारीख़ बनती थी. हटाया)
 
   // Total — "Total Invoice Value(In Figure) ₹ 861.00"
-  const rawTotal = find([
+  const veh = type !== 'vehicle' ? '' : find([/Invoice\s*Total\s*[₹Rs.\s]*([\d,]+(?:\.\d+)?)/i, /Ex-?\s*Showroom\s*Price\s*[₹Rs.\s]*([\d,]+(?:\.\d+)?)/i]);
+  const rawTotal = veh || find([
     /Total\s*Invoice\s*Value\s*\([Ii]n\s*[Ff]igure\)\s*[₹Rs.\s]*([\d,]+\.\d{2})/i,
     /Total\s*Invoice\s*Value[^₹]*[₹]\s*([\d,]+\.\d{2})/i,
     /Invoice\s*Value\(?[Ii]n\s*[Ff]igure\)?[₹Rs.\s]*([\d,]+\.\d{2})/i,
@@ -146,7 +270,8 @@ export const parseVPHondaInvoice = (text, filename) => {
     /Total\s*Tax\s*Amount\s*[:-]?\s*[₹Rs.\s]*([\d,]+\.\d{2})/i,
     
   ]);
-  const taxAmount = parseFloat((rawTax||'0').replace(/,/g,'')) || 0;
+  const gst2 = (k) => n(find([new RegExp(`${k}\\s*@?\\s*[\\d.]*\\s*%\\s*[₹Rs.\\s]*([\\d,]+\\.\\d{1,2})`, 'i')]));
+  const taxAmount = type === 'vehicle' ? Math.round((gst2('SGST') + gst2('CGST')) * 100) / 100 : parseFloat((rawTax||'0').replace(/,/g,'')) || 0;
 
   // ── Parts extraction — VP Honda Invoice format ───────────────────────────────
   // PDF table: SrNo PartNo HSN MRP MRPdisc% ₹UnitPrice Qty UoM ₹TotalAmt Disc% ₹DiscAmt ₹TaxableAmt
@@ -317,28 +442,20 @@ export const parseVPHondaInvoice = (text, filename) => {
     return partNo; // fallback to part number
   };
 
-  // PRIMARY STRATEGY: rowPat runs FIRST — exact taxable from PDF columns
-  // Part number allows optional space+digits for split parts: "32213850- 764007020"
-  const rowPat = /\b(\d{1,2})\s+([\w\-()]{3,19}(?:\s+\d{5,10})?)\s+(\d{4,10}|NA)\s+(\d{1,6})\s+(\d{1,3})\s+[₹Rs.\s]*([\d,]+\.\d{2})\s+(\d+)\s+(?:No|Nos|Pc|Pcs|Set)[,'\.\s]?\w*\s+[₹Rs.\s]*([\d,]+\.\d{2})\s+(\d{1,3})\s+[₹Rs.\s]*([\d,]+\.\d{2})\s+[₹Rs.\s]*([\d,]+\.\d{2})/g;
-
-  let m;
-  while ((m = rowPat.exec(flat)) !== null) {
-    const partNo = m[2].replace(/\s+/g,'').trim();
-    if (NOISE.test(partNo)) continue;
-    if (items.find(i => i.partNo === partNo)) continue;
-    const taxableAmt = parseFloat(m[11].replace(/,/g,'')) || 0;
-    items.push({
-      partNo, description: findDescription(partNo), hsn: m[3],
-      mrp: parseFloat(m[4])||0, unitPrice: parseFloat(m[6].replace(/,/g,''))||0,
-      quantity: parseInt(m[7])||1,
-      total: taxableAmt, taxableAmt,
-      discPct: parseFloat(m[9])||0, discAmt: parseFloat(m[10].replace(/,/g,''))||0,
-    });
+  // PRIMARY: पहले काग़ज़ की जगह देखकर, फिर text से. हर पंक्ति का गणित जाँचा जाता है.
+  // ⚠️ एक ही part दो पंक्तियों में हो तो दोनों रखो — पहले दूसरी छूट जाती थी, इसलिए गिनती कम आती थी
+  if (type !== 'vehicle') {
+    const fromLayout = rowsFromLayout(layout), fromText = fromLayout.length ? [] : rowsFromText(rawText);
+    for (const r of [...fromLayout, ...fromText]) {
+      if (NOISE.test(r.partNo)) continue;
+      const known = r.description || findDescription(r.partNo);
+      items.push({ srNo: items.length + 1, partNo: r.partNo, description: known, hsn: r.hsn, hsnCode: r.hsn, mrp: r.mrp, unitPrice: r.unitPrice,
+        quantity: r.quantity, qty: r.quantity, total: r.taxable, taxableAmount: r.taxable, discPct: r.discPct, discount: r.discPct, discAmt: r.discAmt });
+    }
   }
-  if (items.length > 0) console.log('📦 rowPat:', items.length, items.map(i=>i.partNo+':₹'+i.total));
 
   // STRATEGY B: fallback — only if rowPat found nothing
-  if (items.length === 0) {
+  if (items.length === 0 && type !== 'vehicle') {
     const KNOWN_PARTS = Object.keys(DESC_MAP).filter(k => k !== 'P05' && k !== 'P05 (B)' && k !== 'CONSUM' && k !== 'LABOUR' && k !== 'CEAT-90/100-10');
     
     const allLines = text.split('\n').map(l => l.trim()).filter(Boolean);
@@ -433,9 +550,8 @@ export const parseVPHondaInvoice = (text, filename) => {
       }
       
       // Detect quantity from line
-      let qty = 1;
-      const qtyMatch = line.match(/(\d+)\s*(?:No|Nos|Pc|Pcs|Set)[,]?/i);
-      if (qtyMatch) qty = parseInt(qtyMatch[1]) || 1;
+      // ⚠️ पहले यहाँ "Service KM : 7648 … NO" वाला 7648 मात्रा बन जाता था. अब मात्रा = जोड़ ÷ दाम
+      const qty = unitPrice > 0 && amounts.length >= 3 ? Math.max(1, Math.round(amounts[1] / unitPrice)) : 1;
       
       // Determine GST: CONSUM has 20% disc = 0% GST, others have 5% disc = 18% GST (9+9)
       // From TAX SUMMARY: items with HSN "NA" have 0% GST rate
@@ -445,25 +561,13 @@ export const parseVPHondaInvoice = (text, filename) => {
       const desc = findDescription(partNo);
       items.push({
         srNo: items.length + 1, partNo, hsn: '', description: desc,
-        mrp, unitPrice, quantity: qty,
-        total: taxableAmt, gstRate, gstAmount: isZeroGST ? 0 : +(taxableAmt * 0.18).toFixed(2),
+        mrp, unitPrice, quantity: qty, qty,
+        total: taxableAmt, taxableAmount: taxableAmt, gstRate, gstAmount: isZeroGST ? 0 : +(taxableAmt * 0.18).toFixed(2),
       });
     }
     
     if (items.length > 0) console.log('📦 Strategy B:', items.length, items.map(i => i.partNo + ':₹' + i.total));
   }
-
-  // Deduplicate by partNo
-  const seen = new Set();
-  const uniqueItems = [];
-  for (const item of items) {
-    const key = item.partNo.replace(/\s+/g,'').toUpperCase();
-    if (!seen.has(key)) { seen.add(key); uniqueItems.push(item); }
-  }
-  items.length = 0;
-  items.push(...uniqueItems);
-
-  console.log('📦 Parts extracted:', items.length, items.map(i => `${i.partNo}: MRP=${i.mrp}, Taxable=${i.total}`));
 
   // ── Per-item GST: HSN=NA or CONSUM/P05 → 0% GST, others → 18% ────────────
   // VP Honda rule: items with HSN "NA" or discount ≥20% have 0% GST
@@ -479,6 +583,7 @@ export const parseVPHondaInvoice = (text, filename) => {
       item.gstRate = 18;
       item.gstAmount = Math.round(item.total * 18 / 100 * 100) / 100;
     }
+    item.sgst = item.cgst = Math.round(item.gstAmount / 2 * 100) / 100;
   }
 
   const itemsTotal = items.reduce((s,i) => s + (i.total||0), 0);
@@ -523,195 +628,134 @@ export const parseVPHondaInvoice = (text, filename) => {
 
   console.log('📊 Totals:', { itemsTotal, pdfTotal, taxAmount, itemsGst, subtotal, gstRate: gstRate+'%', gstAmount, finalTotal });
 
-  // Invoice type — compute before return (no IIFE)
-  const _isService = /Service\s*Type|Jobcard|1st\s*Service|2nd\s*Service|3rd\s*Service|SMH\/|AMC\s*NO|Service\s*KM|FREE\s*SERVICE/i.test(flat);
-  const _isVehicle = /Sale\s*Date|Selling\s*Dealer|HMSI/i.test(flat) || (finalTotal > 50000 && !_isService);
-  const invoiceType = _isService ? 'service' : _isVehicle ? 'vehicle' : finalTotal > 50000 ? 'vehicle' : 'service';
+  // ── जाँच: parts का जोड़ bill में छपे जोड़ से मिलता है? ─────────────────────────
+  if (type === 'service') {
+    const printed = n(find([/Total\s*Parts\s*Amount\s*[:-]?\s*[₹Rs.\s]*([\d,]+\.\d{2})/i]));
+    if (!items.length) warnings.push('parts की पंक्तियाँ नहीं पढ़ी गईं');
+    else if (printed > 0 && Math.abs(printed - itemsTotal) > 1) warnings.push(`parts का जोड़ ₹${itemsTotal.toFixed(2)}, bill में ₹${printed.toFixed(2)} — bill खोलकर मिलाएँ`);
+  }
+  if (!(finalTotal > 0)) warnings.push('रक़म नहीं पढ़ी गई');
+
+  // गाड़ी वाले bill की पंक्ति: 1 | मॉडल | (variant) | रंग | HSN | Chassis | Engine | रक़म
+  let model = vehicle ? vehicle.trim() : '', color = '';
+  if (type === 'vehicle') {
+    const row = layout.find(l => frameNo && l.items.some(c => c.s.trim().toUpperCase() === frameNo));
+    const h = row ? row.items.findIndex(c => /^8711\d{0,4}$/.test(c.s.trim())) : -1;
+    const left = h > 0 ? row.items.slice(0, h).map(c => c.s.trim()).filter((x, i) => !(i === 0 && /^\d{1,2}$/.test(x)) && !/^[\d.]+\s*CC$/i.test(x)) : [];
+    if (left.length) { model = left[0]; color = left.length > 1 ? left[left.length - 1] : ''; }
+    else { const m1 = flat.match(/\b1\s+([A-Z][A-Z0-9 .+-]{2,30}?)\s+(?:[\d.]+\s*CC\s+)?([A-Z][A-Z /]{2,25}?)\s+8711\d+/i); if (m1) { model = m1[1].trim(); color = m1[2].trim(); } }
+  }
 
   return {
     invoiceNumber,
     invoiceDate,
     customerName:  customerName.replace(/\s+/g,' ').slice(0,60),
     customerPhone,
-    vehicle:       vehicle ? vehicle.trim() : '',
-    regNo,
+    vehicle:       model,
+    regNo:         regNo.toUpperCase().replace(/\s+/g, ''),
     frameNo,
     engineNo,
     paymentMode,
     serviceKm: serviceKm ? parseInt(serviceKm) : null,
     serviceType: serviceType || '',
     serviceNumber: serviceNumber ? parseInt(serviceNumber) : null,
-    items,
-    parts: items,
+    items,                                   // (पहले यही सूची 'parts' नाम से दोबारा भी सेव होती थी — जगह दुगनी)
+    ...(color ? { color } : {}), ...(fatherName ? { fatherName: fatherName.trim() } : {}),
     totals: {
       subtotal,
       gstRate,
       gstAmount,
       totalAmount: finalTotal,
     },
-    invoiceType,
+    invoiceType:   type,
     importedFrom:  filename,
     importedAt:    new Date().toISOString(),
-    customerId:    'imported-'+Date.now(),
+    parserV:       PARSER_V,
+    dateGuessed:   !found,
     status:        'Active',
-    rawText:       null, // not stored — saves localStorage space
+    _seenType: seenType, _warnings: warnings,          // सिर्फ़ screen के लिए — सेव नहीं होते
   };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PDFs → invoices (पहले InvoiceManagementDashboard का processPDFFiles)
-// onProgress(अभी, कुल)
+// PDFs → invoices.  onProgress(अभी, कुल)
+// लौटाता है: added / updated / skipped / conflicts / errors / warnings / retyped / stock
 // ═══════════════════════════════════════════════════════════════════════════
 export async function importInvoicePDFs(files, importType = 'service', onProgress) {
-  if (!files.length) return { added: [], errors: [], skipped: [], dbSaved: 0, message: 'कोई PDF नहीं चुनी' };
-  onProgress?.(0, files.length);
-  const existing = getLS('invoices',[]);
-  const added = [], errors = [], skipped = [];
+  const out = { added: [], updated: [], skipped: [], conflicts: [], errors: [], failedFiles: [], warnings: [], retyped: 0,
+    stock: { cut: 0, oldBill: 0, zero: [], short: [], notFound: [] }, dbSaved: 0, message: 'कोई PDF नहीं चुनी' };
+  // कुछ फ़ोन PDF का type ख़ाली भेजते हैं — पहले ऐसी file चुपचाप छूट जाती थी
+  const list = Array.from(files || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+  if (!list.length) return out;
+  onProgress?.(0, list.length);
 
-  // ✅ FIX 3: duplicate check — existing invoice numbers (don't overwrite)
-  const existingNos = new Set(existing.map(i => String(i.invoiceNumber || i.id || '')));
-
-  for (let i=0; i<files.length; i++) {
-    const file = files[i];
-    onProgress?.(i + 1, files.length);
-    if (file.type !== 'application/pdf') continue;
+  const saved = [];
+  for (let i = 0; i < list.length; i++) {
+    const file = list[i];
+    onProgress?.(i + 1, list.length);
     try {
-      const text = await extractPDFText(file);
-      console.log(`📄 ${file.name} — Extracted text (first 500):`, text.slice(0,500));
-      const parsed = parseVPHondaInvoice(text, file.name);
-      console.log(`✅ ${file.name} — Parsed:`, { 
-        invoiceNo: parsed.invoiceNumber, 
-        customer: parsed.customerName, 
-        items: parsed.items.length, 
-        total: parsed.totals.totalAmount 
+      const { text, cells } = await extractPDFText(file);
+      const { _seenType, _warnings, ...inv } = parseVPHondaInvoice(text, file.name, cells, importType);
+      if (!inv.invoiceNumber) throw new Error(_seenType ? 'invoice नंबर नहीं पढ़ा गया' : 'यह VP Honda की Tax Invoice नहीं लगती');
+      const r = await fetch(api('/api/invoices/import'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoice: inv }),
       });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(r.status === 404 ? 'server पुराना है — पहले Render पर नया backend डालें' : d.error || `server ने नहीं लिया (${r.status})`);
 
-      // ✅ FIX 3: skip if already exists
-      const invNo = String(parsed.invoiceNumber || '');
-      if (invNo && existingNos.has(invNo)) {
-        skipped.push(file.name);
-        console.log(`⏭️ Skip duplicate: ${invNo}`);
-        continue;
+      const line = { file: file.name, number: d.number || inv.invoiceNumber, type: d.type || inv.invoiceType, customer: inv.customerName, total: inv.totals?.totalAmount || 0, items: inv.items.length, was: d.was || '' };
+      if (d.status === 'conflict') { out.conflicts.push({ ...line, existing: d.existing, why: d.why || '' }); continue; }
+      if (d.status === 'exists') out.skipped.push(line);
+      else { out[d.status === 'updated' ? 'updated' : 'added'].push(line); saved.push(inv); out.dbSaved++; }
+      if (_seenType && _seenType !== importType) out.retyped++;
+      if (d.status !== 'exists') _warnings.forEach(w => out.warnings.push(`#${line.number} ${line.customer}: ${w}`));
+      if (d.stock) {
+        out.stock.cut += (d.stock.deducted || []).reduce((s, x) => s + (x.stockBefore - x.stockAfter), 0);
+        out.stock.oldBill += d.stock.oldBill || 0;
+        // धुलाई / मज़दूरी का stock होता ही नहीं — उस पर चेतावनी मत दो
+        const work = new Set(inv.items.filter(x => /WASH|LABOU?R|CONSUM|CHARGE/i.test(`${x.partNo} ${x.description}`)).map(x => x.partNo));
+        if (d.status !== 'exists') for (const k of ['zeroStock', 'short', 'notFound']) out.stock[k === 'zeroStock' ? 'zero' : k].push(...(d.stock[k] || []).filter(x => !work.has(x)));
       }
-
-      // ✅ FIX 2: force invoiceType from import button (vehicle or service)
-      // Only override if parser couldn't determine type clearly
-      if (importType === 'vehicle') {
-        parsed.invoiceType = 'vehicle';
-      }
-      // For service: keep parser's detected type (it knows 1st Service, 2nd Service etc.)
-
-      // ✅ FIX 4: ensure parts price not missing — recalculate if 0
-      parsed.items = (parsed.items || []).map(item => {
-        if (!item.totalAmount && item.unitPrice && item.quantity) {
-          item.totalAmount = +(item.unitPrice * item.quantity).toFixed(2);
-        }
-        if (!item.gstAmount && item.totalAmount && item.gstRate) {
-          item.gstAmount = +(item.totalAmount * item.gstRate / 100).toFixed(2);
-        }
-        return item;
-      });
-
-      // Recalculate totals if items were fixed
-      if (parsed.items.length > 0 && parsed.totals.totalAmount === 0) {
-        const subtotal = parsed.items.reduce((s, it) => s + (it.totalAmount || 0), 0);
-        const gstAmount = parsed.items.reduce((s, it) => s + (it.gstAmount || 0), 0);
-        parsed.totals.subtotal = +subtotal.toFixed(2);
-        parsed.totals.gstAmount = +gstAmount.toFixed(2);
-        parsed.totals.totalAmount = +(subtotal + gstAmount).toFixed(2);
-      }
-
-      existingNos.add(invNo); // prevent duplicate within same batch
-      added.push(parsed);
     } catch (err) {
-      console.error(`❌ ${file.name} Error:`, err);
-      errors.push(file.name + ': ' + err.message);
-      added.push({
-        invoiceNumber: Math.floor(Math.random()*900000+100000),
-        customerName: file.name.replace(/[_\-\d]+/g,' ').replace(/\.pdf$/i,'').trim().slice(0,40)||'Unknown',
-        customerPhone:'', vehicle:'', regNo:'', items:[], parts:[],
-        invoiceDate:new Date().toISOString().split('T')[0],
-        totals:{subtotal:0,gstRate:18,gstAmount:0,totalAmount:0},
-        importedFrom:file.name, importedAt:new Date().toISOString(),
-        customerId:'imported-'+Date.now(), status:'Active',
-        invoiceType: importType, // ✅ FIX 2: type even on error fallback
-        importError: err.message,
-      });
+      // ⚠️ पहले यहाँ फ़र्ज़ी bill सेव हो जाता था. अब कुछ सेव नहीं — सिर्फ़ बताओ, दोबारा का मौक़ा दो
+      out.errors.push(`${file.name}: ${err.message}`);
+      out.failedFiles.push(file);
     }
   }
+  for (const k of ['zero', 'short', 'notFound']) out.stock[k] = [...new Set(out.stock[k])];
 
-  localStorage.setItem('invoices', JSON.stringify([...added, ...existing]));
+  // इस फ़ोन की सूची = server वाली (पुरानी दोहरी copy यहीं साफ़ हो जाती हैं)
+  try {
+    const r = await fetch(api('/api/invoices'));
+    if (r.ok) cacheInvoices(mergeInvoices(await r.json(), getLS('invoices', [])));
+  } catch { /* net गया — अगली बार पेज खुलते ही हो जाएगा */ }
 
-  // ── Save to MongoDB backend (cross-device sync) ──────────────────────────
-  let dbSaved = 0;
-  for (const inv of added) {
-    try {
-      const r = await fetch(api('/api/invoices'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({...inv, customerId: undefined, _id: undefined}),
-      });
-      if (r.ok) dbSaved++;
-      else console.log('DB save error:', r.status, await r.text().catch(()=>''));
-    } catch(e) { console.log('DB offline for', inv.invoiceNumber); }
-  }
-  console.log(`✅ ${dbSaved}/${added.length} invoices saved to MongoDB`);
-  
-  // ── Sync service data for Reminders ──────────────────────────────────────
+  // ── Reminders की सर्विस-तारीख़ें — सिर्फ़ पार्ट्स/सर्विस bill से, गाड़ी नंबर पर (एक गाड़ी = एक record) ──
   const svcData = getLS('customerServiceData', {});
-  for (const inv of added) {
-    const cid = inv.customerId;
-    if (!svcData[cid]) svcData[cid] = {};
-    const s = svcData[cid];
-    s.customerName = inv.customerName; s.phone = inv.customerPhone;
-    s.vehicle = inv.vehicle; s.regNo = inv.regNo;
+  let svcChanged = false;
+  for (const inv of saved) {
+    if (inv.invoiceType !== 'service') continue;
+    const cid = inv.regNo || (inv.frameNo && `IMPORTED-${inv.frameNo}`) || (inv.customerPhone && `IMPORTED-${inv.customerPhone}`);
+    if (!cid) continue;
+    svcChanged = true;
+    const s = svcData[cid] = svcData[cid] || {};
+    s.customerName = inv.customerName;
+    if (inv.customerPhone) s.phone = inv.customerPhone;
+    if (inv.vehicle) s.vehicle = inv.vehicle;
+    s.regNo = inv.regNo || s.regNo || '';
     const sn = inv.serviceNumber;
-    if (sn === 1) { s.firstServiceDate = inv.invoiceDate; s.firstServiceKm = inv.serviceKm; }
-    if (sn === 2) { s.secondServiceDate = inv.invoiceDate; s.secondServiceKm = inv.serviceKm; }
-    if (sn === 3) { s.thirdServiceDate = inv.invoiceDate; s.thirdServiceKm = inv.serviceKm; }
-    if (sn === 4) { s.fourthServiceDate = inv.invoiceDate; s.fourthServiceKm = inv.serviceKm; }
-    if (sn === 5) { s.fifthServiceDate = inv.invoiceDate; s.fifthServiceKm = inv.serviceKm; }
-    if (sn) { s.lastServiceDate = inv.invoiceDate; s.lastServiceKm = inv.serviceKm; s.lastServiceNumber = sn; }
-    if (!s.serviceHistory) s.serviceHistory = [];
-    s.serviceHistory.push({ number: sn, date: inv.invoiceDate, km: inv.serviceKm, type: inv.serviceType, invoiceNo: inv.invoiceNumber, parts: (inv.items||[]).length, total: inv.totals?.totalAmount||0 });
+    const f = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth' }[sn];
+    if (f && (!s[`${f}ServiceDate`] || inv.invoiceDate >= s[`${f}ServiceDate`])) { s[`${f}ServiceDate`] = inv.invoiceDate; s[`${f}ServiceKm`] = inv.serviceKm; }
+    if (sn && (!s.lastServiceDate || inv.invoiceDate >= s.lastServiceDate)) { s.lastServiceDate = inv.invoiceDate; s.lastServiceKm = inv.serviceKm; s.lastServiceNumber = sn; }
+    s.serviceHistory = (s.serviceHistory || []).filter(h => String(h.invoiceNo) !== String(inv.invoiceNumber));   // वही bill दोबारा नहीं
+    s.serviceHistory.push({ number: sn, date: inv.invoiceDate, km: inv.serviceKm, type: inv.serviceType, invoiceNo: inv.invoiceNumber, parts: inv.items.length, total: inv.totals?.totalAmount || 0 });
   }
-  localStorage.setItem('customerServiceData', JSON.stringify(svcData));
-  
-  // ── Sync parts to inventory (partsInventory localStorage key) ────────────
-  const partsInv = getLS('partsInventory', []);
-  for (const inv of added) {
-    for (const item of (inv.items || [])) {
-      const existIdx = partsInv.findIndex(p => p.partNo === item.partNo);
-      if (existIdx >= 0) {
-        // Update existing — increment usage count
-        partsInv[existIdx].usedCount = (partsInv[existIdx].usedCount || 0) + (item.quantity || 1);
-        partsInv[existIdx].lastUsedInvoice = inv.invoiceNumber;
-        partsInv[existIdx].lastUsedDate = inv.invoiceDate;
-        if (item.mrp > 0) partsInv[existIdx].mrp = item.mrp;
-      } else {
-        // Add new part to inventory
-        partsInv.push({
-          partNo:      item.partNo,
-          description: item.description || item.partNo,
-          hsn:         item.hsn || '',
-          mrp:         item.mrp || 0,
-          unitPrice:   item.unitPrice || 0,
-          category:    '', // will be auto-detected in PartsManagement
-          stock:       0,  // unknown — user updates manually
-          usedCount:   item.quantity || 1,
-          lastUsedInvoice: inv.invoiceNumber,
-          lastUsedDate:    inv.invoiceDate,
-          addedAt:     new Date().toISOString(),
-        });
-      }
-    }
-  }
-  localStorage.setItem('partsInventory', JSON.stringify(partsInv));
-  
+  if (svcChanged) { try { localStorage.setItem('customerServiceData', JSON.stringify(svcData)); } catch { /* जगह नहीं */ } }
+
   window.dispatchEvent(new Event('storage'));
-  const skipMsg = skipped.length ? ` | ⏭️ ${skipped.length} already exist (skipped)` : '';
-  const message = errors.length
-    ? `✅ ${added.length-errors.length} import हुए | ⚠️ ${errors.length} errors${skipMsg}`
-    : `✅ ${added.length} PDFs import! Customer, Parts, Amount, Vehicle सब extract हो गया।${skipMsg}`;
-  return { added, errors, skipped, dbSaved, message };
+  out.message = [
+    `✅ ${out.added.length} नए`, out.updated.length && `🔧 ${out.updated.length} पुराने ठीक हुए`, out.skipped.length && `⏭️ ${out.skipped.length} पहले से थे`,
+    out.conflicts.length && `⚠️ ${out.conflicts.length} में नंबर टकराया`, out.errors.length && `❌ ${out.errors.length} नहीं पढ़ी गईं`,
+  ].filter(Boolean).join(' · ');
+  return out;
 }

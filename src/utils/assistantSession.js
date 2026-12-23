@@ -18,13 +18,38 @@ export function getAssistSession() {
   } catch { return null; }
 }
 
+/** 🆕 login / password बदलने पर सर्वर से मिली पहचान सेव */
+export function saveAssistSession(data) {
+  const s = { token: data.token, tier: data.tier, name: data.name, allowed: data.allowed || [], at: Date.now() };
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+  return s;
+}
+
+/** 🆕 इस फ़ोन/ब्राउज़र की अपनी गुप्त पहचान — "जुड़ा हुआ फ़ोन" इसी से पहचाना जाता है */
+export function devId() {
+  try {
+    let d = localStorage.getItem('vpDev');
+    if (!d) {
+      d = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('vpDev', d);
+    }
+    return d;
+  } catch { return ''; }
+}
+
+/** 🆕 फ़ोन पर लिखी भूमिका और सर्वर की पहचान अलग-अलग? (किसी ने फ़ोन में role बदला) → दोबारा login */
+export function wrongRole(role) {
+  const s = getAssistSession();
+  return !!s?.tier && (s.tier === 'owner') !== (role === 'admin');
+}
+
 export function clearAssistSession() {
   try { localStorage.removeItem(KEY); } catch {}
 }
 
 /**
  * PIN/password से token लो.
- *   requestAssistSession({ mode:'staff', staffId, pin })
+ *   requestAssistSession({ mode:'staff', staffId, pin })      pin = login password (या पुराना PIN)
  *   requestAssistSession({ mode:'admin', password })
  * गड़बड़ी पर हिंदी संदेश वाला Error.
  */
@@ -34,14 +59,12 @@ export async function requestAssistSession(body) {
     res = await fetch(api('/api/assistant/session'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body || {}),
+      body: JSON.stringify({ dev: devId(), ...body }),
     });
   } catch {
     throw new Error('Server से connection नहीं हुआ — थोड़ी देर बाद फिर कोशिश करें।');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.token) throw new Error(data.error || 'पहचान नहीं हो सकी।');
-  const s = { token: data.token, tier: data.tier, name: data.name, allowed: data.allowed || [], at: Date.now() };
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
-  return s;
+  return saveAssistSession(data);
 }
