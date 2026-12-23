@@ -23,6 +23,8 @@ export const invType = (i) => {
 };
 
 /** "005" = "5" · "SMH/25-26 063" = "SMH/25-26 63" */
+/** 📅 bill किस दिन गिनें: सर्विस की असली तारीख़ (Record sheet से), नहीं तो bill पर छपी तारीख़ — backend utils/billKey.js countDay() वाला ही नियम */
+export const countDay = (i) => i?.svcDate || i?.invoiceDate || '';
 export const noKey = (no) => {
   let s = String(no ?? '').toUpperCase().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim().replace(/^#\s*/, '');
   if (!s) return '';

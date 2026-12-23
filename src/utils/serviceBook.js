@@ -35,6 +35,21 @@ export const family = v => {
   return (/^(UNICORN|HORNET|LIVO|DREAM|NAVI|CBR?\d+|XBLADE|CLIQ|AVIATOR|GRAZIA|TWISTER)/.exec(s) || [s.slice(0, 5)])[0];
 };
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+/**
+ * 📗 Record sheet की पंक्ति ↔ उसका bill (Map: bill → पंक्ति). Excel में bill अक्सर महीने भर के एक साथ चढ़ते हैं (24-11 को 49 bill), इसलिए सर्विस
+ * की असली तारीख़ Record sheet वाली है, bill वाली नहीं. Record में लिखा नंबर ज़्यादातर असली bill से एक आगे होता है (876 = bill 875).
+ * यही जोड़ server पर bill की "गिनती की तारीख़" भी तय करता है (backend utils/billDates.js)
+ */
+export function linkRecords(invoices, records) {
+  const byNo = new Map(), recOf = new Map(); for (const b of invoices) if (b.invoiceType !== 'vehicle') { const k = up(b.invoiceNumber), l = byNo.get(k); if (l) l.push(b); else byNo.set(k, [b]); }
+  for (const r of records) {
+    const k = parseInt(r.inv, 10); if (!(k > 0) || !day(r.date)) continue; const nm = nameKey(r.name), ph = phones(r.phone); let best = null;
+    [0, -1, 1, -2].forEach((o, i) => { for (const b of byNo.get(String(k + o)) || []) { const bn = nameKey(b.customerName), g = Math.abs(num(day(b.invoiceDate) || day(r.date)) - num(day(r.date))); if (recOf.has(b) || g > 120 || !((nm && bn && nm.slice(0, 4) === bn.slice(0, 4)) || phones(b.customerPhone).some(p => ph.includes(p)))) continue; const s = g + i * 3; if (!best || s < best.s) best = { b, s }; } });
+    if (best) recOf.set(best.b, r);
+  }
+  return recOf;
+}
+
 /** सिर्फ़ KM पता हो तो कौन-सी सर्विस? (आपकी Record sheet: 1st ~900, 2nd ~4,700, 3rd ~10,000, 4th ~15,700, 5th ~26,000) */
 const nByKm = km => (km <= 2200 ? 1 : km <= 7300 ? 2 : km <= 12800 ? 3 : km <= 20800 ? 4 : km <= 30500 ? 5 : km <= 43000 ? 6 : 7);
 export const nthName = n => (n >= 1 && n <= 20 ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}` : '');
@@ -42,7 +57,10 @@ const NOT_PART = /^(CONSUM|SERVICE|WS\b|WS ?\(|LABOU?R|P-?\d+|COAT)/i;
 const isOil = i => /^0823[234]/.test(i.partNo || '') || /ENGINE ?OIL/i.test(i.description || '');
 const itemsOf = b => (b.items?.length ? b.items : b.parts || []);
 
-export function buildBook({ sd = [], customers = [], rto = [], invoices = [], records = [], parts = [] }, today) {
+/** मालिक की सेटिंग (⚙️ सेटिंग्स → सर्विस). ख़ाली या बेतुका हो तो ऊपर वाले ही */
+const gapsOf = g => { const n = (v, d, lo, hi) => (Number(v) >= lo && Number(v) <= hi ? Math.round(Number(v)) : d); return { GAP_DAYS: n(g?.gapDays, GAP_DAYS, 45, 365), GAP_KM: n(g?.gapKm, GAP_KM, 1000, 15000), FIRST_DAYS: n(g?.firstDays, FIRST_DAYS, 7, 120), FIRST_KM: n(g?.firstKm, FIRST_KM, 300, 5000) }; };
+export function buildBook({ sd = [], customers = [], rto = [], invoices = [], records = [], parts = [], gaps = null }, today) {
+  const { GAP_DAYS, GAP_KM, FIRST_DAYS, FIRST_KM } = gapsOf(gaps);
   const kitRows = [], cars = [], byReg = new Map(), byCh = new Map(), byPh = new Map(), byCust = new Map();
   const put = (v, o) => {
     if (o.reg && !v.reg) { v.reg = o.reg; if (!byReg.has(o.reg)) byReg.set(o.reg, v); } if (o.ch && !v.ch) { v.ch = o.ch; if (!byCh.has(o.ch)) byCh.set(o.ch, v); }
@@ -96,14 +114,7 @@ export function buildBook({ sd = [], customers = [], rto = [], invoices = [], re
     NTH.forEach((w, i) => { const t = day(d[`${w}ServiceDate`]); if (t) v.visits.push({ date: t, km: Number(d[`${w}ServiceKm`]) || 0, n: i + 1, src: 'app' }); });
     (d.services || []).forEach(s => { if (!s.undone && day(s.date)) v.visits.push({ date: day(s.date), km: Number(s.km) || 0, n: Number(s.n) || 0, type: s.type || '', src: 'app', sure: true }); });
   }
-  // 📗 Record sheet की पंक्ति ↔ उसका bill. Excel में bill अक्सर महीने भर के एक साथ चढ़ते हैं (24-11 को 49 bill), इसलिए सर्विस की असली
-  //    तारीख़ Record sheet वाली है, bill वाली नहीं. Record में लिखा नंबर ज़्यादातर असली bill से एक आगे होता है (876 = bill 875).
-  const byNo = new Map(), recOf = new Map(), used0 = new Set(); for (const b of invoices) if (b.invoiceType !== 'vehicle') { const k = up(b.invoiceNumber), l = byNo.get(k); if (l) l.push(b); else byNo.set(k, [b]); }
-  for (const r of records) {
-    const k = parseInt(r.inv, 10); if (!(k > 0) || !day(r.date)) continue; const nm = nameKey(r.name), ph = phones(r.phone); let best = null;
-    [0, -1, 1, -2].forEach((o, i) => { for (const b of byNo.get(String(k + o)) || []) { const bn = nameKey(b.customerName), g = Math.abs(num(day(b.invoiceDate) || day(r.date)) - num(day(r.date))); if (recOf.has(b) || g > 120 || !((nm && bn && nm.slice(0, 4) === bn.slice(0, 4)) || phones(b.customerPhone).some(p => ph.includes(p)))) continue; const s = g + i * 3; if (!best || s < best.s) best = { b, s }; } });
-    if (best) { recOf.set(best.b, r); used0.add(r); }
-  }
+  const recOf = linkRecords(invoices, records), used0 = new Set(recOf.values());
   for (const b of invoices) {
     if (b.invoiceType === 'vehicle') continue; const R = recOf.get(b), t = day(R?.date) || day(b.invoiceDate); if (!t || t > today) continue;
     const V = b.vehicleDetails || {}, S = b.serviceDetails || {}, items = itemsOf(b), reg = realReg(b.regNo || V.regNo) ? b.regNo || V.regNo : R?.regNo;
@@ -181,7 +192,8 @@ export function bookToMap(book) {
     const set = (k, x) => { if (x && !r[k]) r[k] = x; };
     r.regNo = v.key; r.reminderState = state; set('customerName', v.name); set('phone', v.ph[0]); set('vehicle', v.model); set('customerId', v.cust); set('purchaseDate', v.sale); if (v.ins && !r.insuranceStartDate) r.insuranceStartDate = v.ins;
     for (const x of v.visits) { const w = NTH[x.n - 1]; if (!w) continue; set(`${w}ServiceDate`, x.date); if (x.km && r[`${w}ServiceDate`] === x.date) set(`${w}ServiceKm`, String(x.km)); }
-    r.ours = !!v.ours; r.next = v.next; r.lastVisit = v.next?.last || null; r.reg = v.reg; r.chassis = v.ch; r.visitCount = v.visits.length; r.olds = v.olds; if (v.rto) r.rto = v.rto;
+    r.ours = !!v.ours; r.next = v.next; r.lastVisit = v.next?.last || null; r.reg = v.reg; r.chassis = v.ch; r.visitCount = v.visits.length; r.vd = v.visits.map(x => [x.date, x.n || 0, x.type || '']);      // vd = हर बार की असली तारीख़ (Dashboard)
+    r.olds = v.olds; if (v.rto) r.rto = v.rto;
     map[v.key] = r;
   }
   return map;

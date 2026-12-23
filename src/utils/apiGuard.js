@@ -42,6 +42,8 @@ window.fetch = (input, init) => {
   }
   return realFetch(input, { ...init, headers }).then(res => {
     if (res.status === 401 && !url.includes('/api/auth/')) window.dispatchEvent(new Event('vp-401'));
+    // 🆕 कुछ भी सेव हुआ (फ़ॉर्म, import, रसीद, हाज़िरी…) → खुला हुआ Dashboard तुरंत ताज़ा
+    if (res.ok && !/^(GET|HEAD)$/i.test(init?.method || input?.method || 'GET') && !/\/api\/(assistant|auth|push|messages|reminder-push|home)/.test(url)) window.dispatchEvent(new Event('vp-saved'));
     return res;
   });
 };
@@ -58,6 +60,7 @@ export function purgePrivate(force, all) {
     if (!force && (role === 'admin' || localStorage.getItem('vpPurge') === '1')) return;
     ['staffPayments', 'staffIncentives', 'staffAttendance', 'staffData'].forEach(k => localStorage.removeItem(k));
     if (all) ['sharedCustomerData', 'invoices', 'partsInventory', 'customerServiceData', 'followUpLog', 'vpCustomers', 'vp_customers'].forEach(k => localStorage.removeItem(k));
+    if (force) Object.keys(localStorage).filter(k => k.startsWith('vp_home_')).forEach(k => localStorage.removeItem(k));      // Dashboard का याद रखा हिसाब
     localStorage.setItem('vpPurge', '1');
   } catch { /* storage बंद */ }
 }
