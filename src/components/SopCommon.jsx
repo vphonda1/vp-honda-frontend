@@ -59,10 +59,10 @@ export function PinCard({ user, onDone }) {
   return (
     <form onSubmit={submit} style={{ ...card, maxWidth: 420, margin: '20px auto' }}>
       <div style={{ fontWeight: 900, fontSize: 15 }}>🔐 एक बार पहचान</div>
-      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login PIN डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
+      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login password (या पुराना PIN) डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
       <div style={{ display: 'flex', gap: 6 }}>
-        <input type="password" inputMode={isAdmin ? 'text' : 'numeric'} value={val} onChange={(e) => setVal(e.target.value)} placeholder={isAdmin ? 'Password' : 'PIN'}
-          aria-label={isAdmin ? 'Password' : 'PIN'} autoComplete="current-password" style={{ ...fld, flex: 1 }} />
+        <input type="password" value={val} onChange={(e) => setVal(e.target.value)} placeholder="Password"
+          aria-label="Password" autoComplete="current-password" style={{ ...fld, flex: 1 }} />
         <button type="submit" disabled={busy} style={btn(C.blue)}>{busy ? '⏳' : 'खोलें'}</button>
       </div>
       {err && <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 5 }}>{err}</div>}

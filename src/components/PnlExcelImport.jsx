@@ -28,7 +28,8 @@ const fld = {
   padding:'7px 9px', color:'#fff', fontSize:12, outline:'none', width:'100%', boxSizing:'border-box',
 };
 
-export default function PnlExcelImport({ onDone, onClose }) {
+// file = इंपोर्ट केंद्र से पहले से चुनी हुई file (तब "file चुनें" वाला क़दम नहीं आता)
+export default function PnlExcelImport({ onDone, onClose, file }) {
   const [step,    setStep]    = useState('pick');   // pick | map | done
   const [sheets,  setSheets]  = useState([]);
   const [sheet,   setSheet]   = useState('');
@@ -50,9 +51,13 @@ export default function PnlExcelImport({ onDone, onClose }) {
   }, [step]);
 
   // ── file पढ़ो ────────────────────────────────────────────────────────────
-  const onFile = async (e) => {
-    const f = e.target.files?.[0];
+  const fileObj = useRef(null);
+  useEffect(() => { if (file) readFile(file); }, [file]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onFile = (e) => readFile(e.target.files?.[0]);
+  const readFile = async (f) => {
     if (!f) return;
+    fileObj.current = f;
     setErr(''); setBusy(true); setFileName(f.name);
     try {
       const XLSX = await import('xlsx');
@@ -85,7 +90,7 @@ export default function PnlExcelImport({ onDone, onClose }) {
     setBusy(true);
     try {
       const XLSX = await import('xlsx');
-      const f = inputRef.current?.files?.[0];
+      const f = fileObj.current || inputRef.current?.files?.[0];
       if (!f) return;
       const wb = XLSX.read(await f.arrayBuffer(), { type:'array', cellDates:true });
       loadSheet(wb, name, XLSX);

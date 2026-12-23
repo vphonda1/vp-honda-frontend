@@ -195,14 +195,14 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
   const doReport = useCallback(async (rep, signal, acc) => {
     if (!acc) return { role: 'bot', kind: 'unlock' };
     if (!acc.allowed?.includes(rep.type)) return { role: 'bot', kind: 'locked', say: '🔒 यह जानकारी आपकी भूमिका में नहीं है।' };
-    const data = await aFetch(`/api/assistant/report?${qs({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color })}`, { signal });
+    const data = await aFetch(`/api/assistant/report?${qs({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color, q: rep.part, no: rep.no })}`, { signal });
     return { role: 'bot', kind: 'report', data, say: data.say };
   }, []);
 
   const doLookup = useCallback(async (d, signal, acc) => {
     if (!acc) return { role: 'bot', kind: 'unlock' };
-    const intents = (d.intents || []).filter(i => ['vehicle', 'phone', 'due', 'payment', 'service', 'insurance', 'rto', 'docs', 'photo', 'signature', 'salary'].includes(i));
-    const data = await aFetch(`/api/assistant/lookup?${qs({ q: d.name, digits: d.digits, reg: d.regNo, intents: intents.join(','), pick: d.pick })}`, { signal });
+    const intents = (d.intents || []).filter(i => ['vehicle', 'phone', 'due', 'payment', 'service', 'insurance', 'rto', 'docs', 'photo', 'signature', 'salary', 'attendance'].includes(i));
+    const data = await aFetch(`/api/assistant/lookup?${qs({ q: d.name, digits: d.digits, reg: d.regNo, intents: intents.join(','), pick: d.pick, range: d.range })}`, { signal });
     if (data.status === 'one') return { role: 'bot', kind: 'card', data: data.card, say: data.say };
     if (data.status === 'many') return { role: 'bot', kind: 'choose', options: data.options, intents, say: data.say };
     if (data.status === 'report') return { role: 'bot', kind: 'report', data: data.report, say: data.report.say };
@@ -239,7 +239,7 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
             // नियमों से नहीं समझा — सिर्फ़ सवाल का पाठ सर्वर के AI को
             const u = await aFetch('/api/assistant/understand', { method: 'POST', body: { q: text }, signal: ctrl.signal });
             const x = u.result;
-            if (x?.action === 'report' && x.type) out = await doReport({ type: x.type, range: x.range }, ctrl.signal, acc);
+            if (x?.action === 'report' && x.type) out = await doReport({ type: x.type, range: x.range, part: x.type === 'parts' ? x.name : '' }, ctrl.signal, acc);
             else if (x?.action === 'lookup' && x.name) out = await doLookup({ name: x.name, intents: x.intents }, ctrl.signal, acc);
             else if (x?.guide && GUIDE_BY_KEY[x.guide] && guideAllowed(x.guide)) {
               const g = GUIDE_BY_KEY[x.guide];
@@ -670,11 +670,11 @@ function UnlockCard({ user, onDone }) {
     <Bubble>
       <div style={{ fontWeight: 800, fontSize: 13.5 }}>🔐 डेटा देखने के लिए एक बार पहचान</div>
       <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
-        {isAdmin ? 'मालिक का password डालें।' : 'अपना login PIN डालें।'} यह फ़ोन 30 दिन तक याद रखेगा। "कैसे करें" वाले सवाल बिना पहचान भी चलते हैं।
+        {isAdmin ? 'मालिक का password डालें।' : 'अपना login password (या पुराना PIN) डालें।'} यह फ़ोन 30 दिन तक याद रखेगा। "कैसे करें" वाले सवाल बिना पहचान भी चलते हैं।
       </div>
       <form onSubmit={submit} style={{ display: 'flex', gap: 6, marginTop: 7 }}>
-        <input type="password" inputMode={isAdmin ? 'text' : 'numeric'} value={val} onChange={(e) => setVal(e.target.value)}
-          placeholder={isAdmin ? 'Password' : 'PIN'} aria-label={isAdmin ? 'Password' : 'PIN'} autoComplete="current-password"
+        <input type="password" value={val} onChange={(e) => setVal(e.target.value)}
+          placeholder="Password" aria-label="Password" autoComplete="current-password"
           style={{ flex: 1, minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 10, padding: '0 10px', height: 38, fontSize: 14 }} />
         <button type="submit" disabled={busy} style={{ ...chip(C.blue, '#fff', C.blue), borderRadius: 10, height: 38 }}>{busy ? '⏳' : 'खोलें'}</button>
       </form>

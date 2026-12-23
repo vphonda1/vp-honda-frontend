@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 
 // ✨ "कुछ भी मदद" सहायक — भारी हिस्सा सिर्फ़ बटन दबाने पर download होता है
 const HelpAssistant = lazy(() => import('./HelpAssistant'));
+// 🆕 🔑 मेरा login — username / password बदलना (नाम पर दबाने से; तभी download)
+const AccountModal = lazy(() => import('./AccountModal'));
 
 /** बटन का लोगो: सफ़ेद बातचीत-बुलबुला, अंदर VP Honda लोगो (पहले से cache वाला /logo.png), कोने में सुनहरा तारा */
 function HelpBubbleLogo() {
@@ -47,6 +49,12 @@ export default function Navbar({ user, onLogout }) {
   const [activeDropdown, setActiveDropdown] = useState(null); // track which dropdown is open
   // ✨ सहायक — खुला/बंद यहीं (किसी दूसरी file के event पर निर्भर नहीं)
   const [helpOpen, setHelpOpen] = useState(false);
+  const [accOpen, setAccOpen] = useState(false);
+  useEffect(() => {                                       // Admin पन्ने का बटन भी यही खोलता है
+    const f = () => setAccOpen(true);
+    window.addEventListener('vp-account', f);
+    return () => window.removeEventListener('vp-account', f);
+  }, []);
   const navRef = useRef(null);
   const location = useLocation();
   // ⚠️ अब कुछ links में ?tab= भी है (Dashboard के tabs), इसलिए pathname + search दोनों देखें
@@ -88,8 +96,9 @@ export default function Navbar({ user, onLogout }) {
   // ── Manage group ──────────────────────────────────────────────────────────
   const manageItems = [
     { label:'Staff Mgmt',      path:'/staff-management',    show: isStaff, icon:'👥' },
+    { label:'छुट्टी',           path:'/leave',               show: isStaff, icon:'🌴' },   // 🆕 आवेदन, मंज़ूरी, रिकॉर्ड
     { label:'हाज़िरी डैशबोर्ड', path:'/attendance-dashboard', show: isAdmin, icon:'📊' },   // 🆕
-    { label:'सैलरी व किराया',  path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
+    { label:'सैलरी, किराया, ख़र्च', path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
     { label:'Invoice Mgmt',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
@@ -290,10 +299,10 @@ function SyncStatus() {
               className={`p-2 rounded-lg transition-all ${isActive('/meeting') ? 'bg-white text-purple-600' : 'text-white hover:bg-white/20'}`}>
               <Video size={16} />
             </Link>
-            <div className="bg-white/15 px-2.5 py-1 rounded-lg text-xs border border-white/20">
-              <span className="font-bold text-white">{user?.name?.split(' ')[0] || 'User'}</span>
+            <button type="button" onClick={() => setAccOpen(true)} title="मेरा login — username, password" className="bg-white/15 px-2.5 py-1 rounded-lg text-xs border border-white/20">
+              <span className="font-bold text-white">🔑 {user?.name?.split(' ')[0] || 'User'}</span>
               <span className="ml-1 text-white/60 uppercase text-[9px]">{user?.role}</span>
-            </div>
+            </button>
             <Button onClick={onLogout} className="bg-red-700 hover:bg-red-800 text-white h-7 px-2.5 text-xs">
               <LogOut size={12} className="mr-1" /> Logout
             </Button>
@@ -359,6 +368,7 @@ function SyncStatus() {
               <div className="bg-white/15 px-3 py-2 rounded-lg mb-2">
                 <span className="font-bold text-white text-sm">{user?.name}</span>
                 <span className="ml-2 text-white/60 text-xs uppercase">{user?.role}</span>
+                <button type="button" onClick={() => { setAccOpen(true); setOpen(false); }} className="block w-full text-left text-white font-bold text-sm mt-2 pt-2 border-t border-white/20">🔑 मेरा login — password बदलें</button>
               </div>
               <Button onClick={() => { onLogout(); setOpen(false); }} className="w-full bg-red-700 hover:bg-red-800 text-white">
                 <LogOut size={15} className="mr-2" /> Logout
@@ -374,6 +384,10 @@ function SyncStatus() {
         <Suspense fallback={null}>
           <HelpAssistant open onClose={() => setHelpOpen(false)} user={user} anchorRef={navRef} />
         </Suspense>,
+        document.body
+      )}
+      {accOpen && createPortal(
+        <Suspense fallback={null}><AccountModal onClose={() => setAccOpen(false)} /></Suspense>,
         document.body
       )}
     </nav>

@@ -45,7 +45,7 @@ export default function UniversalSearch() {
     Promise.all([
       fetch(api('/api/customers')).then(r => r.ok ? r.json() : []).catch(() => []),
       fetch(api('/api/parts')).then(r => r.ok ? r.json() : []).catch(() => []),
-      fetch(api('/api/invoices')).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(api('/api/invoices?lite=1')).then(r => r.ok ? r.json() : []).catch(() => []),
     ]).then(([customers, parts, invoices]) => {
       setData({
         customers: customers || [],

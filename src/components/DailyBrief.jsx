@@ -107,10 +107,12 @@ export default function DailyBrief({ user, onClose }) {
 // 👷 स्टाफ़ — 1 हाज़िरी → 2 आज का काम → 3 फ़ीडबैक
 // ════════════════════════════════════════════════════════════════════════════
 function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }) {
+  const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const steps = [[1, '🕘 हाज़िरी'], [2, '📘 SOP'], [3, '📋 काम'], [4, '📝 रिपोर्ट']];
   return (
     <>
+      <LeaveBox leave={brief?.leave} go={(to) => { close(); navigate(to); }} />
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {steps.map(([n, l]) => (
           <button key={n} onClick={() => setStep(n)} style={{
@@ -125,6 +127,29 @@ function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }
       {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} close={close} />)}
       {step === 4 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
     </>
+  );
+}
+
+// ── 🆕 🌴 छुट्टी — मालिक/मैनेजर: किस पर फ़ैसला बाक़ी; स्टाफ़: अपने आवेदन की स्थिति ─────────
+const LV_ST = { pending: '⏳ मैनेजर के पास', manager_ok: '⏳ मालिक के पास', approved: '✅ मंज़ूर', rejected: '❌ मंज़ूर नहीं — न आए तो वेतन और जुर्माना कटेगा' };
+function LeaveBox({ leave, owner, go }) {
+  const todo = leave?.todo || [], mine = leave?.mine || [];
+  if (!todo.length && !mine.length) return null;
+  const when = l => (l.from === l.to ? fmtDay(l.from) : `${fmtDay(l.from)} – ${fmtDay(l.to)}`) + (l.half ? ' (आधा दिन)' : '');
+  return (
+    <div style={{ border: '1px solid #bbf7d0', background: '#f0fdf4', borderRadius: 12, padding: 10, marginBottom: 12, fontSize: 13 }}>
+      {todo.length > 0 && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <b style={{ fontSize: 14 }}>🌴 छुट्टी की मंज़ूरी बाक़ी ({todo.length})</b>
+            <button onClick={() => go('/leave?tab=todo')} style={{ ...btn(C.green), padding: '5px 10px', fontSize: 12 }}>फ़ैसला दें →</button>
+          </div>
+          {todo.slice(0, 4).map(l => <div key={l.id} style={{ marginTop: 4 }}>{l.kind === 'emergency' ? '🚨 ' : ''}<b>{l.name}</b> · {when(l)} · {l.category}{owner && l.status === 'pending' ? <span style={{ color: C.sub }}> (मैनेजर ने नहीं देखा)</span> : ''}</div>)}
+          {todo.length > 4 && <div style={{ color: C.sub }}>+{todo.length - 4} और</div>}
+        </>
+      )}
+      {mine.map(l => <button key={l.id} onClick={() => go('/leave?tab=mine')} style={{ display: 'block', background: 'none', border: 'none', padding: '3px 0', textAlign: 'left', cursor: 'pointer', fontSize: 13, color: C.ink }}>🌴 मेरी छुट्टी {when(l)}: <b>{LV_ST[l.status]}</b>{l.status === 'approved' ? ` · ${l.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'वेतन कटेगा'}` : ''}</button>)}
+    </div>
   );
 }
 
@@ -366,7 +391,7 @@ function FeedbackStep({ brief, close }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState('');
-  const quick = ['सारे काम हो गए', 'ग्राहक ने बाद में बुलाया', 'पार्ट नहीं है', 'आज कोई दिक़्क़त नहीं', 'छुट्टी चाहिए'];
+  const quick = ['सारे काम हो गए', 'ग्राहक ने बाद में बुलाया', 'पार्ट नहीं है', 'आज कोई दिक़्क़त नहीं'];       // छुट्टी का आवेदन अब /leave पर
   const send = async () => {
     if (!text.trim()) return;
     setBusy(true); setErr('');
@@ -399,6 +424,7 @@ function FeedbackStep({ brief, close }) {
         <button onClick={send} disabled={busy || !text.trim()} style={{ ...btn(C.green), flex: 1 }}>{busy ? '⏳ भेज रहे हैं…' : '📤 मालिक को भेजें'}</button>
         <button onClick={close} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>बंद करें</button>
       </div>
+      <button onClick={() => { close(); navigate('/leave?tab=new'); }} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 8 }}>🌴 छुट्टी चाहिए? आवेदन करें</button>
     </>
   );
 }
@@ -436,10 +462,13 @@ function OwnerBrief({ brief, needPin, user, reload, close }) {
       <Section title={`🕘 हाज़िरी — ${attendance.present.length} आए, ${attendance.absent.length} नहीं`} action={['पूरा देखें', () => go('/staff-management')]}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
           {attendance.present.map((p, i) => <span key={i} style={pill('#f0fdf4', '#166534')}>✅ {p.name} · {hhmm(p.in)}{p.late ? ' ⚠️' : ''}</span>)}
-          {attendance.absent.map((p, i) => <span key={`a${i}`} style={pill('#fef2f2', '#b91c1c')}>❌ {p.name}</span>)}
+          {attendance.absent.map((p, i) => <span key={`a${i}`} style={p.leave ? pill('#fce7f3', '#9d174d') : pill('#fef2f2', '#b91c1c')}>{p.leave ? '🌴' : '❌'} {p.name}{p.leave ? ' · छुट्टी' : ''}</span>)}
           {!attendance.present.length && !attendance.absent.length && <span style={{ fontSize: 12.5, color: C.sub }}>स्टाफ़ सूची ख़ाली है।</span>}
         </div>
       </Section>
+
+      {/* 🆕 🌴 छुट्टी — मंज़ूरी बाक़ी */}
+      <LeaveBox leave={brief.leave} owner go={go} />
 
       {/* 🆕 🚗 RTO की याद */}
       <RtoDue list={brief.rto} go={() => go('/rto')} />
@@ -578,10 +607,10 @@ function PinCard({ user, onDone }) {
   return (
     <form onSubmit={submit} style={{ background: C.soft, borderRadius: 12, padding: 12 }}>
       <div style={{ fontWeight: 900, fontSize: 14 }}>🔐 एक बार पहचान</div>
-      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login PIN डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
+      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login password (या पुराना PIN) डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
       <div style={{ display: 'flex', gap: 6 }}>
-        <input type="password" inputMode={isAdmin ? 'text' : 'numeric'} value={val} onChange={(e) => setVal(e.target.value)} placeholder={isAdmin ? 'Password' : 'PIN'}
-          aria-label={isAdmin ? 'Password' : 'PIN'} autoComplete="current-password" style={{ ...fld, flex: 1, minWidth: 0 }} />
+        <input type="password" value={val} onChange={(e) => setVal(e.target.value)} placeholder="Password"
+          aria-label="Password" autoComplete="current-password" style={{ ...fld, flex: 1, minWidth: 0 }} />
         <button type="submit" disabled={busy} style={btn(C.blue)}>{busy ? '⏳' : 'खोलें'}</button>
       </div>
       {err && <div style={{ fontSize: 12.5, color: '#b91c1c', marginTop: 5 }}>{err}</div>}
