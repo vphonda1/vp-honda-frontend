@@ -22,7 +22,8 @@ import { readServiceRecords } from './serviceExcel';
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(out.error || `server ${r.status}`); e.status = r.status; throw e; }
+  // 🆕 सर्वर असली कारण भी भेजे (सिर्फ़ मालिक को) तो वही दिखाओ
+  if (!r.ok) { const e = new Error([out.error || `server ${r.status}`, out.why, out.tech && `[${out.tech}]`].filter(Boolean).join(' ')); e.status = r.status; throw e; }
   return out;
 };
 const ymd = d => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
