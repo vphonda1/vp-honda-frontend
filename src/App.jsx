@@ -69,13 +69,7 @@ import { wrongRole } from './utils/assistantSession';
 // ── बाक़ी सारे पन्ने — सिर्फ़ खोलने पर download होते हैं ─────────────────────
 const VehDashboard               = lazy(() => import('./pages/VehDashboard'));
 const CustomerManagement         = lazy(() => import('./pages/CustomerManagement'));
-const SmartCustomerHub           = lazy(() => import('./pages/SmartCustomerHub'));
-const NewCustomersPage           = lazy(() => import('./pages/NewCustomersPage'));
-const ServiceCustomerListPage    = lazy(() => import('./pages/ServiceCustomerListPage'));
-const AddServiceCustomerPage     = lazy(() => import('./pages/AddServiceCustomerPage'));
-const CustomerServiceDataManager = lazy(() => import('./pages/CustomerServiceDataManager'));
 const CustomerServiceProfile     = lazy(() => import('./pages/CustomerServiceProfile'));
-const CustomerDashboard          = lazy(() => import('./pages/Dashboardwebpage'));
 const RemindersPage              = lazy(() => import('./pages/RemindersPage'));
 const JobCardPage                = lazy(() => import('./pages/JobCardPage'));
 const PartsManagement            = lazy(() => import('./pages/PartsManagement'));
@@ -86,18 +80,14 @@ const PaymentTracker             = lazy(() => import('./pages/PaymentTracker'));
 const ReceivedPaymentPage        = lazy(() => import('./pages/ReceivedPaymentPage'));
 const InvoiceManagementDashboard = lazy(() => import('./pages/InvoiceManagementDashboard'));
 const InvoiceDetailsPage         = lazy(() => import('./pages/InvoiceDetailsPage'));
-const ManualInvoiceEntryPage     = lazy(() => import('./pages/ManualInvoiceEntryPage'));
 const QuotationPage              = lazy(() => import('./pages/QuotationPage'));
 const PriceListPage              = lazy(() => import('./pages/PriceListPage'));
 const DocumentVault              = lazy(() => import('./pages/DocumentVault'));
-const AdvancedPDFImporter        = lazy(() => import('./pages/AdvancedPDFImporter'));
 const StaffManagementPage        = lazy(() => import('./pages/StaffManagementPage'));
 const SalaryKhataPage            = lazy(() => import('./pages/SalaryKhataPage'));        // 🆕 सरल सैलरी खाता
 const AttendanceDashboardPage    = lazy(() => import('./pages/AttendanceDashboardPage')); // 🆕 हाज़िरी डैशबोर्ड
 const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
-const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));
-const DataManagement             = lazy(() => import('./pages/DataManagement'));
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
@@ -340,14 +330,14 @@ export default function App() {
 
               {/* ग्राहक */}
               <Route path="/customers"                    element={<CustomerManagement user={user} />} />
-              <Route path="/customer-hub"                 element={<SmartCustomerHub user={user} />} />
-              <Route path="/new-customers"                element={<NewCustomersPage />} />
-              <Route path="/service-customers"            element={<ServiceCustomerListPage />} />
-              <Route path="/add-service-customer"         element={<AddServiceCustomerPage />} />
-              <Route path="/customer-data-manager"        element={<CustomerServiceDataManager />} />
+              <Route path="/customer-hub" element={<Navigate to="/customers" replace />} />      {/* 🆕 रिमाइंडर, जन्मदिन और इतिहास अब Reminders, Calendar और ग्राहक के पन्ने में */}
+              <Route path="/new-customers" element={<Navigate to="/customers?tab=outside" replace />} />      {/* 🆕 ये तीनों एक हो गए: ग्राहक → "बाहर की गाड़ियाँ" */}
+              <Route path="/service-customers" element={<Navigate to="/customers?tab=outside" replace />} />
+              <Route path="/add-service-customer" element={<Navigate to="/customers?tab=outside" replace />} />
+              <Route path="/customer-data-manager" element={<Navigate to="/customers?tab=customers" replace />} />      {/* 🆕 सर्विस की तारीख़ें अब ग्राहक के पन्ने पर */}
               <Route path="/customer-profile/:customerId" element={<CustomerServiceProfile />} />
               <Route path="/customer-service-profile/:customerId" element={<CustomerServiceProfile />} />
-              <Route path="/customer-dashboard"           element={<CustomerDashboard />} />
+              <Route path="/customer-dashboard" element={<Navigate to="/dashboard" replace />} />
 
               {/* रिमाइंडर व अलर्ट */}
               <Route path="/reminders" element={<RemindersPage user={user} />} />
@@ -364,7 +354,7 @@ export default function App() {
               <Route path="/received-payments"  element={<ReceivedPaymentPage />} />
               <Route path="/invoice-management" element={<InvoiceManagementDashboard />} />
               <Route path="/invoice/:invoiceNo" element={<InvoiceDetailsPage user={user} />} />
-              <Route path="/invoice-entry"      element={<ManualInvoiceEntryPage />} />
+              <Route path="/invoice-entry" element={<Navigate to="/service-form" replace />} />
               <Route path="/quotation"          element={<QuotationPage user={user} />} />
               {/* 🏷️ Honda Price List — Excel की Rate List sheet से import */}
               <Route path="/price-list"         element={<PriceListPage user={user} />} />
@@ -372,7 +362,7 @@ export default function App() {
 
               {/* दस्तावेज़ */}
               <Route path="/documents"  element={<DocumentVault />} />
-              <Route path="/pdf-import" element={<AdvancedPDFImporter />} />
+              <Route path="/pdf-import" element={<Navigate to="/data-import" replace />} />
 
               {/* स्टाफ़ */}
               <Route path="/staff-management"  element={<StaffManagementPage />} />
@@ -383,12 +373,12 @@ export default function App() {
 
               {/* बातचीत */}
               <Route path="/chat"    element={<TeamChat user={user} />} />
-              <Route path="/meeting" element={<MeetingRoom user={user} />} />
+              <Route path="/meeting" element={<Navigate to="/dashboard" replace />} />
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsPage user={user} /></AdminOnly>} />
               <Route path="/settings"        element={<Navigate to="/reports?tab=set" replace />} />
-              <Route path="/data-management" element={<AdminOnly user={user}><DataManagement /></AdminOnly>} />
+              <Route path="/data-management" element={<Navigate to="/reports?tab=tools" replace />} />
               <Route path="/data-import"     element={<DataImportCenter user={user} />} />   {/* मालिक: सब; staff: बिल PDF + Parts */}
               <Route path="/admin"           element={<Navigate to="/reports?tab=tools" replace />} />
               <Route path="/admin-panel"     element={<Navigate to="/reports?tab=tools" replace />} />
