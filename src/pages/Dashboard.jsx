@@ -237,11 +237,11 @@ function Legal({ d }) {
       <Grid>
         {r && <><Stat l="RTO बाक़ी" v={r.has ? r.n : '—'} sub={r.has ? `${r.last} जल्दी कराने हैं` : 'Excel import करें'} to="/rto" /><Stat l="RTO पेनल्टी" v={r.penalty} tone={r.penalty ? BAD : ''} to="/rto" /></>}
         {i && <><Stat l="बीमा ख़त्म" v={i.overdue} sub={`30 दिन में ${i.month}`} tone={i.overdue ? BAD : ''} to="/reminders?type=insurance-renewal" /><Stat l="7 दिन में बीमा" v={i.week} to="/reminders?type=insurance-renewal" /></>}
-        {f && <><Stat l="काग़ज़ अधूरे" v={f.bad} sub={`${f.folders} ग्राहकों के folder`} tone={f.bad ? '#b45309' : ''} to="/documents" /><Stat l="कुल काग़ज़" v={n0(f.files)} to="/documents" /></>}
+        {f && <><Stat l="काग़ज़ अधूरे" v={f.bad} sub={`${f.folders} ग्राहकों के folder`} tone={f.bad ? '#b45309' : ''} to="/documents?show=bad" /><Stat l="कुल काग़ज़" v={n0(f.files)} to="/documents" /></>}
       </Grid>
       {r?.top.length > 0 && <><Head>🚗 RTO: सबसे पहले ये</Head>{r.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} right={p.stage === 'penalty' ? 'पेनल्टी' : p.left === null ? 'तारीख़ नहीं' : p.left <= 0 ? 'आज ही' : `${p.left} दिन बचे`} tone={p.stage === 'penalty' ? BAD : ''} phone={p.phone} to="/rto" />)}</>}
       {i?.top.length > 0 && <><Head>🛡️ बीमा: इन्हें याद करें</Head>{i.top.map(p => <Line key={p.id} name={p.name} sub={p.vehicle} right={leftText(p.left)} tone={p.left < 0 ? BAD : ''} phone={p.phone} to="/reminders?type=insurance-renewal" />)}</>}
-      {f?.top.length > 0 && <><Head>📂 काग़ज़ अधूरे</Head>{f.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} phone={p.phone} to="/documents" />)}</>}
+      {f?.top.length > 0 && <><Head>📂 काग़ज़ अधूरे</Head>{f.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} phone={p.phone} to={`/documents?q=${encodeURIComponent(p.phone || p.name)}`} />)}</>}
       <Acts>{r && <FullList type="rto" range="all" label="📋 RTO सूची" />}{i && <FullList type="insurance" range="month" label="🛡️ 30 दिन में बीमा" />}{f && <FullList type="docs" range="all" label="📂 अधूरे काग़ज़" />}{r && <Go to="/rto">RTO →</Go>}</Acts>
     </>
   );

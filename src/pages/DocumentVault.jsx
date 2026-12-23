@@ -1,5 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// 🆕🆕🆕 DocumentVault.jsx — VERSION-2026-08-18-CLEAN-NAMES 🆕🆕🆕
+// 🆕🆕🆕 DocumentVault.jsx — VERSION-2026-12-23-WALLET-CHECK 🆕🆕🆕
+// ✅ folder के नियम utils/docFolders.js में, देखने की खिड़की और 🩺 जाँच components/DocTools.jsx में
+//    /documents?q=नाम या मोबाइल → सीधे वही ग्राहक · ?show=bad|ins|rto|su → वही सूची
 // ✅ 💾 Laptop save + file नाम बिल्कुल साफ (NASIMAadharCard.pdf)
 // ═══════════════════════════════════════════════════════════════════════════
 // 📌 अगर toast में "v5 [NEW CODE]" दिखे = सही file deploy हुई
@@ -7,10 +9,13 @@
 // 📌 अगर पुराने messages दिखें = पुरानी file deploy हुई है
 // ═══════════════════════════════════════════════════════════════════════════
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FolderOpen, Camera, X, AlertTriangle, Search, Image, ChevronRight, FileText, Video, Share2, Trash2, Eye, RefreshCw } from 'lucide-react';
 import { checkExpiry, showInAppToast, sendWhatsApp } from '../utils/smartUtils';
 import ScanTrimModal from '../components/ScanTrimModal';
 import { api, apiFetch } from '../utils/apiConfig';
+import { NEED, folderKey, buildFolders, matches } from '../utils/docFolders';
+import { DocView, DocCheck, thumbOf, openFile } from '../components/DocTools';
 
 // ── Document types ─────────────────────────────────────────────────────────────
 const DOC_TYPES = [
@@ -38,19 +43,11 @@ const DOC_TYPES = [
 ];
 
 // ✅ Insurance: सिर्फ 4 docs (Challan हटाया) + Nominee/Hypothecation manual entry
-const INSURANCE_REQUIRED_KEYS = ['vp_tax_invoice', 'aadhar', 'pan', 'chassis_trace'];
+const INSURANCE_REQUIRED_KEYS = NEED.ins;
 // RTO/Pal: SU Tax Invoice, Insurance, Aadhar, PAN, Chassis Trace, Chassis Photo
-const RTO_REQUIRED_KEYS = ['su_tax_invoice', 'insurance', 'aadhar', 'pan', 'chassis_trace', 'chassis_photo'];
+const RTO_REQUIRED_KEYS = NEED.rto;
 // ✅ NEW: SU Tax Invoice ke liye — Challan, Aadhar, PAN, Chassis Trace
-const SU_TAX_REQUIRED_KEYS = ['challan', 'aadhar', 'pan', 'chassis_trace'];
-
-// ✅ FIX: Aggressive normalize — lowercase + trim + space hata
-// साथ ही पुराने date-based d.folder field को IGNORE करें (always recompute)
-const folderKey = (name, phone) => {
-  const cleanName  = (name || 'unknown').toString().trim().toLowerCase().replace(/\s+/g, '');
-  const cleanPhone = (phone || '').toString().replace(/\D/g, '');
-  return cleanPhone ? `${cleanName}_${cleanPhone}` : cleanName;
-};
+const SU_TAX_REQUIRED_KEYS = NEED.su;
 
 // ── Image compression — Aggressive (1000px max, 0.7 quality) ─────────────────
 // Documents जैसे Aadhar/PAN के लिए optimized — readable रहेगा लेकिन छोटी size
@@ -935,7 +932,7 @@ async function replaceWithCompressed(d, file) {
 // ⚠️ पुराना बग: click के बाद fetch + clipboard + 2.5 सेकंड wait करते थे,
 //    तब तक browser का "user gesture" खत्म हो जाता था → navigator.share fail
 //    → "Multi-share fail" toast। अब files पहले बनती हैं, share अलग tap पर होता है।
-async function buildShareFiles(docs, onStatus) {
+async function buildShareFiles(docs, onStatus, onSmall) {
   const valid = docs.filter(d => d.fileData || d.fileUrl);
   const files = [], fileLabels = [], failReasons = [];
 
@@ -953,7 +950,7 @@ async function buildShareFiles(docs, onStatus) {
         //    अगली बार तुरंत भेजी जाएगी, दोबारा compress नहीं करनी पड़ेगी
         if (pdfFiles.length === 1 && pdfFiles[0].size < bytes.length * 0.8) {
           onStatus?.(`${idx}/${valid.length} · ${d.docTypeLabel} — छोटी file save कर रहे हैं`);
-          try { await replaceWithCompressed(d, pdfFiles[0]); }
+          try { const u = await replaceWithCompressed(d, pdfFiles[0]); if (u) onSmall?.(d._id || d.id, u); }
           catch (e) { console.warn('[replace fail]', e?.message); }
         }
         // ✅ Plan C में एक doc की कई files बन सकती हैं
@@ -998,7 +995,7 @@ export default function DocumentVault() {
   const [docs,         setDocs]         = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState(null);
-  const [search,       setSearch]       = useState('');
+  const [search,       setSearch]       = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [showForm,     setShowForm]     = useState(false);
   const [form,         setForm]         = useState({
     customerName: '', customerPhone: '', aadharNo: '',
@@ -1013,6 +1010,12 @@ export default function DocumentVault() {
   const [saving,       setSaving]       = useState(false);
   const [viewDoc,      setViewDoc]      = useState(null);
   const [viewDocData,  setViewDocData]  = useState(null);
+  const [viewErr,      setViewErr]      = useState('');
+  const [checking,     setChecking]     = useState(false);
+  const [more,         setMore]         = useState(1);          // कितनी टुकड़ियाँ दिखें (एक साथ सब बनाने से फ़ोन अटकता था)
+  const [allExp,       setAllExp]       = useState(false);
+  const [sp] = useSearchParams(), [show, setShow] = useState(() => (['bad', 'ins', 'rto', 'su'].includes(sp.get('show')) ? sp.get('show') : ''));
+  const isOwner = useMemo(() => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}')?.role === 'admin'; } catch { return false; } }, []);
   const [activeFolder, setActiveFolder] = useState(null);
   const [view,         setView]         = useState('folders');
   const [customers,    setCustomers]    = useState([]);
@@ -1079,7 +1082,12 @@ export default function DocumentVault() {
       saveSentLocal(merged);
     } catch (e) { console.warn('[sent-log] load fail:', e?.message); }
   };
-  const sentInfo = (fKey, kind) => sentLog[`${fKey}|${kind}`] || null;
+  // 🆕 एक ग्राहक के दो folder जुड़कर एक हुए हों तो दोनों का रिकॉर्ड साथ दिखे
+  const sentInfo = (fKey, kind) => {
+    const l = (folders[fKey]?.keys || [fKey]).map(k => sentLog[`${k}|${kind}`]).filter(x => x && (x.count || x.last));
+    if (l.length < 2) return l[0] || null;
+    return { count: l.reduce((s, x) => s + (x.count || 0), 0), files: Math.max(...l.map(x => x.files || 0)), last: l.map(x => x.last).filter(Boolean).sort().pop(), history: l.flatMap(x => x.history || []).sort() };
+  };
   // हर बार की तारीख़ — एक ही तारीख़ में एक से ज़्यादा बार हुआ हो तो उन सबके साथ समय भी
   const sentDay  = (iso) => {
     try { const d = new Date(iso); const same = d.getFullYear() === new Date().getFullYear();
@@ -1305,29 +1313,12 @@ export default function DocumentVault() {
   };
 
   // ── Folders ─────────────────────────────────────────────────────────────────
-  // ✅ FIX: Always recompute key (ignore old d.folder) — पुराने duplicate folders merge हो जाएंगे
-  const folders = docs.reduce((acc, d) => {
-    const key = folderKey(d.customerName, d.customerPhone);
-    if (!acc[key]) acc[key] = { name: d.customerName, phone: d.customerPhone, docs: [], date: d.savedAt, nomineeName: '', hypothecation: '', aadharNo: '', vehicleModel: '', chassisNo: '' };
-    acc[key].docs.push(d);
-    // Latest non-empty values रखें (अगर किसी एक doc में हैं)
-    if (d.nomineeName)   acc[key].nomineeName   = d.nomineeName;
-    if (d.hypothecation) acc[key].hypothecation = d.hypothecation;
-    if (d.aadharNo)      acc[key].aadharNo      = d.aadharNo;
-    if (d.vehicleModel)  acc[key].vehicleModel  = d.vehicleModel;
-    if (d.chassisNo)     acc[key].chassisNo     = d.chassisNo;
-    // Latest date
-    if (new Date(d.savedAt) > new Date(acc[key].date)) acc[key].date = d.savedAt;
-    return acc;
-  }, {});
-  const folderList = Object.entries(folders).sort((a, b) => new Date(b[1].date) - new Date(a[1].date));
-  // ✅ Filter folders by search query
-  const visibleFolders = search.trim()
-    ? folderList.filter(([_, f]) => {
-        const q = search.toLowerCase();
-        return (f.name || '').toLowerCase().includes(q) || (f.phone || '').includes(q);
-      })
-    : folderList;
+  // 🆕 नियम utils/docFolders.js में (Dashboard और सहायक भी उसी से गिनते हैं). सिर्फ़ काग़ज़ बदलने पर दोबारा बनते हैं, हर अक्षर लिखने पर नहीं
+  const folders = useMemo(() => buildFolders(docs), [docs]);
+  const folderList = useMemo(() => Object.entries(folders).sort((a, b) => (+new Date(b[1].date || 0) || 0) - (+new Date(a[1].date || 0) || 0)), [folders]);
+  const isFull = (f, kind) => f.ready[kind] === NEED[kind].length;
+  const inShow = (f, k) => (k === 'bad' ? !isFull(f, 'ins') : isFull(f, k) && !sentInfo(f.key, k));        // अधूरे · तैयार पर भेजे नहीं
+  const visibleFolders = folderList.filter(([, f]) => (search.trim() ? matches(f, search) : !show || inShow(f, show)));
   // ✅ Auto-open folder if search matches exactly 1
   useEffect(() => {
     if (search.trim() && visibleFolders.length === 1 && view === 'folders' && !activeFolder) {
@@ -1335,6 +1326,16 @@ export default function DocumentVault() {
       setView('folder_detail');
     }
   }, [search, visibleFolders.length]);
+  // 🆕 काग़ज़ हटने या जुड़ने से folder की चाबी बदल सकती है (दो मोबाइल वाला काग़ज़) → उसी ग्राहक पर रहो, पन्ना ख़ाली न हो
+  const openIds = useRef([]);
+  useEffect(() => {
+    if (!activeFolder || !docs.length) return;
+    const f = folders[activeFolder]; if (f) { openIds.current = f.docs.map(d => d._id || d.id); return; }
+    const ids = new Set(openIds.current), g = folderList.find(([, x]) => x.docs.some(d => ids.has(d._id || d.id)));
+    if (g) setActiveFolder(g[0]); else { setActiveFolder(null); setView('folders'); }
+  }, [folders, activeFolder]);                                             // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMore(1); }, [search, show, view]);
+  useEffect(() => { if (activeFolder) window.scrollTo(0, 0); }, [activeFolder]);       // folder ऊपर से खुले, सूची जहाँ थी वहाँ से नहीं
 
   // ── Save document ────────────────────────────────────────────────────────────
   // ── Upload to Cloudinary (free 25GB) — base64 MongoDB में save नहीं होगा ──
@@ -1435,30 +1436,33 @@ export default function DocumentVault() {
         setFileData(null);
         setForm(f => ({ ...f, docType: 'aadhar', expiryDate: '', notes: '' }));
       }
-    } catch { showInAppToast('❌ Save error', 'Retry करें', 'error'); }
+    } catch (e) { showInAppToast('❌ सेव नहीं हुआ', `${e?.message || ''} फ़ॉर्म वैसा ही है, दोबारा सेव दबाएँ।`, 'error'); }
     setSaving(false);
   };
 
   // ── Delete ──────────────────────────────────────────────────────────────────
   const deleteDoc = async (id) => {
-    if (!id || !window.confirm('Delete करें?')) return;
-    await apiFetch(`/api/documents/${id}`, { method: 'DELETE' }).catch(() => {});
+    const d = docs.find(x => x._id === id || x.id === id);
+    if (!id || !window.confirm(`${d?.customerName || ''} का "${d?.docTypeLabel || 'काग़ज़'}" हमेशा के लिए हटाएँ?\n\nयह वापस नहीं आएगा।`)) return;
+    // 🆕 server ने न हटाया हो तो सूची से भी मत हटाओ (पहले हटा दिखता था और अगली बार वापस आ जाता था)
+    try { await apiFetch(`/api/documents/${id}`, { method: 'DELETE' }); } catch (e) { if (e?.status !== 404) { showInAppToast('❌ नहीं हटा', e?.message || 'internet देखकर दोबारा करें', 'error'); return; } }
     setDocs(prev => prev.filter(d => d.id !== id && d._id !== id));
   };
 
   // ── Open doc (load fileData — Cloudinary URL या MongoDB base64) ────────────
   const openDoc = async (doc) => {
-    setViewDoc(doc); setViewDocData(null);
+    setViewDoc(doc); setViewDocData(null); setViewErr('');
     try {
       // ✅ Cloudinary URL directly use करें (no MongoDB fetch needed)
-      if (doc.fileUrl) {
+      if (isHttpUrl(doc.fileUrl)) {
         setViewDocData(doc.fileUrl);
         return;
       }
       // Legacy: MongoDB base64 fetch
       const full = await apiFetch(`/api/documents/${doc._id || doc.id}`);
-      setViewDocData(full.fileUrl || full.fileData || null);
-    } catch {}
+      const src = full.fileUrl || full.fileData || null;
+      setViewDocData(src); if (!src) setViewErr('इस काग़ज़ में कोई फ़ाइल नहीं है। हटाकर दोबारा डालें।');
+    } catch (e) { setViewErr(`फ़ाइल नहीं आई: ${e?.message || 'internet देखें'}`); }
   };
 
   // ── File pickers ─────────────────────────────────────────────────────────────
@@ -1512,6 +1516,16 @@ export default function DocumentVault() {
     input.click();
   };
 
+  // 🆕 पता सूची में ही हो तो server से दोबारा मत माँगो; पुरानी (database वाली) फ़ाइल हो तभी लाओ
+  const fullDoc = async (d) => {
+    if (isHttpUrl(d.fileUrl)) return { ...d, fileData: d.fileUrl };
+    const f = await apiFetch(`/api/documents/${d._id || d.id}`), src = f?.fileUrl || f?.fileData;
+    if (!src) throw new Error('फ़ाइल नहीं मिली');
+    return { ...d, fileData: src, fileUrl: isHttpUrl(src) ? src : null };
+  };
+  // भेजते समय PDF छोटी हुई → सूची में नया पता रखो (पहले पूरी सूची, क़रीब 1 MB, फिर उतरती थी)
+  const gotSmall = (id, url) => setDocs(l => l.map(x => ((x._id || x.id) === id ? { ...x, fileUrl: url, storageType: 'cloudinary' } : x)));
+
   // ── STEP 1: तैयारी (slow काम — download + PDF बनाना) ───────────────────────
   const prepareShare = async (validDocs, textMsg, title, meta) => {
     setPreparing(true);
@@ -1519,7 +1533,7 @@ export default function DocumentVault() {
     setPrepStatus('');
     showInAppToast('⏳', `${validDocs.length} documents तैयार हो रहे हैं...`, 'info');
     try {
-      const { files, fileLabels, failReasons, totalKB } = await buildShareFiles(validDocs, setPrepStatus);
+      const { files, fileLabels, failReasons, totalKB } = await buildShareFiles(validDocs, setPrepStatus, gotSmall);
       if (files.length === 0) {
         alert(`❌ कोई भी document तैयार नहीं हो पाया।\n\n${failReasons.slice(0, 6).join('\n')}\n\nInternet check करके दोबारा try करें।`);
         setPreparing(false);
@@ -1527,8 +1541,6 @@ export default function DocumentVault() {
       }
       setSharePack({ files, fileLabels, failReasons, totalKB, textMsg, title, docs: validDocs,
         meta: meta ? { ...meta, packId: meta.packId || `${Date.now()}-${Math.random().toString(36).slice(2,7)}` } : null });
-      // छोटी हुई files record में update हो चुकी हैं — list ताज़ा कर लें
-      apiFetch('/api/documents').then(dd => setDocs(Array.isArray(dd) ? dd : [])).catch(() => {});
       showInAppToast('✅ तैयार!', `${files.length} PDFs · ${totalKB} KB — अब भेजें दबाएं`, 'success');
     } catch (e) {
       alert(`❌ तैयारी में error: ${e?.message || 'unknown'}`);
@@ -1584,8 +1596,7 @@ export default function DocumentVault() {
 
   // ── 💾 Laptop / फोन में save करना ────────────────────────────────────────────
   const openSavePicker = (folderDocs, folder) => {
-    const withFile = folderDocs.filter(d => d.fileData || d.fileUrl);
-    if (!withFile.length) { alert('इस folder में कोई file वाला document नहीं है।'); return; }
+    const withFile = folderDocs;                           // 🆕 पुराने (database वाले) काग़ज़ भी — पहले वे छूट जाते थे
     setSavePick({ folder, docs: withFile });
     setSavePickSel(withFile.map(d => d._id || d.id));   // शुरू में सब चुने हुए
   };
@@ -1616,7 +1627,7 @@ export default function DocumentVault() {
     setPreparing(true); setPrepStatus('');
     try {
       // वही pipeline — PDFs अपने-आप 200KB के अंदर आ जाएंगी
-      const { files, failReasons } = await buildShareFiles(chosen, setPrepStatus);
+      const { files, failReasons } = await buildShareFiles((await Promise.all(chosen.map(d => fullDoc(d).catch(() => null)))).filter(Boolean), setPrepStatus, gotSmall);
       if (!files.length) {
         alert(`❌ कोई file तैयार नहीं हुई।\n\n${failReasons.slice(0, 5).join('\n')}`);
         return;
@@ -1660,7 +1671,6 @@ export default function DocumentVault() {
       if (failReasons.length) {
         showInAppToast('⚠️', `${failReasons.length} document छूट गए`, 'warning');
       }
-      apiFetch('/api/documents').then(dd => setDocs(Array.isArray(dd) ? dd : [])).catch(() => {});
     } catch (e) {
       console.warn('[saveToDisk]', e?.message);
       alert(`❌ Save में दिक्कत: ${e?.message || 'unknown'}`);
@@ -1678,9 +1688,7 @@ export default function DocumentVault() {
     let failedCount = 0;
     const withData = await Promise.all(needed.map(async d => {
       try {
-        const full = await apiFetch(`/api/documents/${d._id || d.id}`);
-        if (full && (full.fileUrl || full.fileData)) { loadedCount++; return { ...d, fileData: full.fileUrl || full.fileData, fileUrl: full.fileUrl || null }; }
-        failedCount++; return null;
+        const full = await fullDoc(d); loadedCount++; return full;
       } catch { failedCount++; return null; }
     }));
     const valid = withData.filter(Boolean);
@@ -1710,9 +1718,7 @@ export default function DocumentVault() {
     let failedCount = 0;
     const withData = await Promise.all(needed.map(async d => {
       try {
-        const full = await apiFetch(`/api/documents/${d._id || d.id}`);
-        if (full && (full.fileUrl || full.fileData)) return { ...d, fileData: full.fileUrl || full.fileData, fileUrl: full.fileUrl || null };
-        failedCount++; return null;
+        const full = await fullDoc(d); return full;
       } catch { failedCount++; return null; }
     }));
     const valid = withData.filter(Boolean);
@@ -1743,9 +1749,7 @@ export default function DocumentVault() {
     let failedCount = 0;
     const withData = await Promise.all(needed.map(async d => {
       try {
-        const full = await apiFetch(`/api/documents/${d._id || d.id}`);
-        if (full && (full.fileUrl || full.fileData)) return { ...d, fileData: full.fileUrl || full.fileData, fileUrl: full.fileUrl || null };
-        failedCount++; return null;
+        const full = await fullDoc(d); return full;
       } catch { failedCount++; return null; }
     }));
     const valid = withData.filter(Boolean);
@@ -1771,26 +1775,25 @@ export default function DocumentVault() {
 
   // ── Single doc share ─────────────────────────────────────────────────────────
   const shareSingleDoc = async (doc) => {
-    let fileDataUrl = doc.fileData;
-    if (!fileDataUrl) {
-      try { const full = await apiFetch(`/api/documents/${doc._id || doc.id}`); fileDataUrl = full.fileUrl || full.fileData; }
-      catch {}
-    }
-    if (!fileDataUrl) { alert('File load नहीं हुई'); return; }
+    let one; try { one = await fullDoc(doc); } catch (e) { alert(`❌ फ़ाइल नहीं आई: ${e?.message || ''}`); return; }
 
     const msg = `📄 *VP Honda Document*\n👤 ${doc.customerName}\n📂 ${doc.docTypeLabel}\n📅 ${new Date(doc.savedAt).toLocaleDateString('en-IN')}\n\n🏍️ VP Honda, Bhopal · 📞 9713394738`;
-    await prepareShare([{ ...doc, fileData: fileDataUrl, fileUrl: isHttpUrl(fileDataUrl) ? fileDataUrl : null }], msg, `${doc.docTypeLabel} - ${doc.customerName}`);
+    await prepareShare([one], msg, `${doc.docTypeLabel} - ${doc.customerName}`);
   };
 
   // ── Derived data ─────────────────────────────────────────────────────────────
-  const filtered = view === 'all'
-    ? docs.filter(d => !search || d.customerName.toLowerCase().includes(search.toLowerCase()))
-    : docs.filter(d => folderKey(d.customerName, d.customerPhone) === activeFolder);
+  const filtered = view === 'all' ? docs.filter(d => !search || String(d.customerName || '').toLowerCase().includes(search.toLowerCase())) : [];
 
-  const expiringSoon = docs.filter(d => d.expiryDate && checkExpiry(d.expiryDate, d.docTypeLabel)?.status !== 'ok');
+  // 🆕 ग्राहक ने नई policy डाल दी हो तो पुरानी की चेतावनी नहीं — हर तरह के काग़ज़ की सबसे आगे की तारीख़ ही देखो
+  const expiringSoon = useMemo(() => Object.values(folders).flatMap(f => { const m = {}; f.docs.forEach(d => { if (d.expiryDate && (!m[d.docType] || d.expiryDate > m[d.docType].expiryDate)) m[d.docType] = d; }); return Object.values(m).filter(d => checkExpiry(d.expiryDate, d.docTypeLabel)?.status !== 'ok').map(d => ({ ...d, fk: f.key })); })
+    .sort((a, b) => Math.abs(new Date(a.expiryDate) - Date.now()) - Math.abs(new Date(b.expiryDate) - Date.now())), [folders]);
+  const expMsg = d => { const c = checkExpiry(d.expiryDate, d.docTypeLabel); return c?.status === 'expired' ? `${c.days} दिन पहले ख़त्म` : c?.days === 0 ? 'आज ख़त्म' : `${c?.days} दिन में ख़त्म`; };
+  const openFolder = k => { setSearch(''); setActiveFolder(k); setView('folder_detail'); };
+  const STEP = view === 'all' ? 60 : 40;
+  const SHOWS = [['', `सब ${folderList.length}`], ...[['bad', '❌ काग़ज़ अधूरे'], ['ins', '🛡️ बीमा भेजें'], ['rto', '🚗 RTO भेजें'], ['su', '📄 SU Tax भेजें']].map(([k, l]) => [k, `${l} ${folderList.filter(([, f]) => inShow(f, k)).length}`])];
 
   // ── RENDER ────────────────────────────────────────────────────────────────────
-  if (loading) return <div style={{ padding:20, color:'#fff', textAlign:'center', background:'#020617', minHeight:'100vh' }}>☁️ Loading from MongoDB...</div>;
+  if (loading) return <div style={{ padding:20, color:'#fff', textAlign:'center', background:'#020617', minHeight:'100vh' }}>⏳ काग़ज़ों की सूची आ रही है…</div>;
 
   if (error) return (
     <div style={{ padding:20, background:'#020617', minHeight:'100vh' }}>
@@ -1805,36 +1808,40 @@ export default function DocumentVault() {
     <div style={{ padding:14, background:'#020617', minHeight:'100vh', color:'#fff' }}>
 
       {/* Header */}
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14, flexWrap:'wrap', gap:8 }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14, flexWrap:'wrap', gap:8, paddingRight:60 }}>
         <div>
           <h1 style={{ fontSize:20, fontWeight:800, margin:0, display:'flex', alignItems:'center', gap:8 }}>
-            <FolderOpen size={20}/> Document Vault
+            <FolderOpen size={20}/> Document Wallet
           </h1>
           <p style={{ color:'#94a3b8', fontSize:11, margin:'3px 0 0' }}>
-            {docs.length} documents · {folderList.length} customers · ☁️ MongoDB sync
+            {docs.length.toLocaleString('en-IN')} काग़ज़ · {folderList.length} ग्राहक
           </p>
         </div>
         <div style={{ display:'flex', gap:8 }}>
           <button onClick={loadDocuments} style={{ background:'#1e293b', border:'1px solid #334155', color:'#94a3b8', padding:'8px 12px', borderRadius:8, cursor:'pointer' }}>
             <RefreshCw size={14}/>
           </button>
+          {isOwner && <button onClick={() => setChecking(true)} disabled={checking} style={{ background:'#1e293b', border:'1px solid #334155', color:'#fff', padding:'8px 12px', borderRadius:8, cursor:'pointer', fontSize:12, fontWeight:700 }}>🩺 जाँचें</button>}
           <button onClick={() => setShowForm(true)} style={{ background:'#DC0000', color:'#fff', border:'none', padding:'9px 16px', borderRadius:8, fontWeight:700, fontSize:12, cursor:'pointer' }}>
-            + Add Document
+            ➕ काग़ज़ डालें
           </button>
         </div>
       </div>
+
+      {checking && <DocCheck total={docs.length} onClose={() => setChecking(false)} onOpen={b => { const f = folderList.find(([, x]) => x.docs.some(d => d._id === b.id)); if (f) openFolder(f[0]); }} />}
 
       {/* Expiry alerts */}
       {expiringSoon.length > 0 && (
         <div style={{ background:'#7c2d1222', border:'1px solid #ea580c', borderRadius:10, padding:'10px 14px', marginBottom:12 }}>
           <p style={{ color:'#fdba74', fontWeight:700, fontSize:12, margin:'0 0 5px', display:'flex', alignItems:'center', gap:5 }}>
-            <AlertTriangle size={13}/> {expiringSoon.length} Documents Expire Soon!
+            <AlertTriangle size={13}/> {expiringSoon.length} काग़ज़ की तारीख़ ख़त्म या 30 दिन में ख़त्म
           </p>
-          {expiringSoon.map((d,i) => (
-            <p key={i} style={{ color:'#fed7aa', fontSize:11, margin:'3px 0 0' }}>
-              {d.docIcon} {d.customerName} · {d.docTypeLabel} · {checkExpiry(d.expiryDate, d.docTypeLabel)?.msg}
-            </p>
+          {expiringSoon.slice(0, allExp ? 200 : 3).map((d,i) => (
+            <button key={i} type="button" onClick={() => openFolder(d.fk)} style={{ display:'block', width:'100%', textAlign:'left', background:'none', border:'none', color:'#fed7aa', fontSize:13, padding:'5px 0', cursor:'pointer' }}>
+              {d.docIcon} <b>{d.customerName}</b> · {d.docTypeLabel} · {expMsg(d)}
+            </button>
           ))}
+          {expiringSoon.length > 3 && <button type="button" onClick={() => setAllExp(v => !v)} style={{ background:'none', border:'none', color:'#fdba74', fontWeight:700, fontSize:13, padding:'6px 0 0', cursor:'pointer' }}>{allExp ? '▲ कम दिखाएँ' : `▼ बाक़ी ${expiringSoon.length - 3} भी देखें`}</button>}
         </div>
       )}
 
@@ -1846,26 +1853,30 @@ export default function DocumentVault() {
           if (!e.target.value) { setView('folders'); setActiveFolder(null); }
           else setView('folders');
         }}
-          placeholder="Customer name/phone search..."
-          style={{ flex:1, background:'#1e293b', color:'#fff', border:'1px solid #334155', borderRadius:8, padding:'9px 12px', fontSize:13, outline:'none' }}/>
+          placeholder="नाम, मोबाइल या चेसिस से खोजें"
+          style={{ flex:'1 1 100%', minWidth:0, background:'#1e293b', color:'#fff', border:'1px solid #334155', borderRadius:8, padding:'9px 12px', fontSize:13, outline:'none' }}/>
         <button onClick={() => { setView('folders'); setSearch(''); setActiveFolder(null); }}
-          style={{ background:view==='folders'?'#DC0000':'#1e293b', color:'#fff', border:'none', padding:'8px 14px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>📁 Folders</button>
+          style={{ background:view==='folders'?'#DC0000':'#1e293b', color:'#fff', border:'none', padding:'8px 14px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>📁 ग्राहक-वार</button>
         <button onClick={() => { setView('all'); setActiveFolder(null); }}
-          style={{ background:view==='all'?'#DC0000':'#1e293b', color:'#fff', border:'none', padding:'8px 14px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>📋 All</button>
+          style={{ background:view==='all'?'#DC0000':'#1e293b', color:'#fff', border:'none', padding:'8px 14px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>📋 सारे काग़ज़</button>
       </div>
+
+      {view === 'folders' && !activeFolder && !search.trim() && (
+        <div style={{ display:'flex', gap:6, overflowX:'auto', marginBottom:10, paddingBottom:4 }}>
+          {SHOWS.map(([k, l]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} style={{ background: show === k ? '#fff' : '#1e293b', color: show === k ? '#0f172a' : '#e2e8f0', border:'1px solid #334155', borderRadius:999, padding:'8px 12px', fontSize:13, fontWeight:700, whiteSpace:'nowrap', cursor:'pointer', flexShrink:0 }}>{l}</button>)}
+        </div>
+      )}
 
       {/* FOLDER LIST */}
       {view === 'folders' && !activeFolder && (
         <div>
-          <style>{`.vp3d{transition:transform .06s, box-shadow .06s} .vp3d:active{transform:translateY(2px);box-shadow:0 1px 2px rgba(0,0,0,.5)}`}</style>
+          <style>{`.vp3d{transition:transform .06s, box-shadow .06s} .vp3d:active{transform:translateY(2px);box-shadow:0 1px 2px rgba(0,0,0,.5)} @media(max-width:640px){.vpGo{display:none}}`}</style>
           {visibleFolders.length === 0 ? (
             <div style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:12, padding:40, textAlign:'center', color:'#64748b' }}>
-              {search ? '❌ कोई customer नहीं मिला' : '+ Add Document से शुरू करें'}
+              {search ? 'इस नाम या नंबर का कोई folder नहीं मिला' : show ? '✅ इस सूची में कोई नहीं बचा' : '"➕ काग़ज़ डालें" से शुरू करें'}
             </div>
-          ) : visibleFolders.map(([key, folder]) => {
-            const insCount = folder.docs.filter(d => INSURANCE_REQUIRED_KEYS.includes(d.docType)).length;
-            const rtoCount = folder.docs.filter(d => RTO_REQUIRED_KEYS.includes(d.docType)).length;
-            const suCount  = folder.docs.filter(d => SU_TAX_REQUIRED_KEYS.includes(d.docType)).length;
+          ) : visibleFolders.slice(0, more * 40).map(([key, folder]) => {
+            const { ins: insCount, rto: rtoCount, su: suCount } = folder.ready;      // 🆕 दो आधार = एक ही गिनती
             return (
               <div key={key} style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:10, padding:'7px 10px', marginBottom:6 }}>
                 <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
@@ -1877,19 +1888,19 @@ export default function DocumentVault() {
                   </button>
                   <div style={{ flex:1, minWidth:0 }}/>
                   <div style={{ display:'flex', gap:6, alignItems:'stretch', flexWrap:'wrap' }}>
-                    {(() => { const si = sentInfo(key, 'ins'); const c = si ? SENT3D : (insCount>=5 ? ['#22c55e','#15803d','#14532d'] : ['#64748b','#475569','#1e293b']); return (
+                    {(() => { const si = sentInfo(key, 'ins'); const c = si ? SENT3D : (insCount>=INSURANCE_REQUIRED_KEYS.length ? ['#22c55e','#15803d','#14532d'] : ['#64748b','#475569','#1e293b']); return (
                     <button className="vp3d" onClick={() => sendInsurance(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
                       style={btn3d(c[0], c[1], c[2])}>
                       {si ? `✅ Insurance ×${si.count}` : `🛡️ Insurance ${insCount}/${INSURANCE_REQUIRED_KEYS.length}`}
                       {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
-                    {(() => { const si = sentInfo(key, 'rto'); const c = si ? SENT3D : (rtoCount>=6 ? ['#8b5cf6','#6d28d9','#4c1d95'] : ['#64748b','#475569','#1e293b']); return (
+                    {(() => { const si = sentInfo(key, 'rto'); const c = si ? SENT3D : (rtoCount>=RTO_REQUIRED_KEYS.length ? ['#8b5cf6','#6d28d9','#4c1d95'] : ['#64748b','#475569','#1e293b']); return (
                     <button className="vp3d" onClick={() => sendRTO(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
                       style={btn3d(c[0], c[1], c[2])}>
                       {si ? `✅ RTO ×${si.count}` : `🚗 RTO ${rtoCount}/${RTO_REQUIRED_KEYS.length}`}
                       {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
-                    {(() => { const si = sentInfo(key, 'su'); const c = si ? SENT3D : (suCount>=4 ? ['#fbbf24','#d97706','#92400e'] : ['#64748b','#475569','#1e293b']); return (
+                    {(() => { const si = sentInfo(key, 'su'); const c = si ? SENT3D : (suCount>=SU_TAX_REQUIRED_KEYS.length ? ['#fbbf24','#d97706','#92400e'] : ['#64748b','#475569','#1e293b']); return (
                     <button className="vp3d" onClick={() => sendSUTax(folder.docs, folder)} title={si ? sentLines(si, 10).join('\n') : ''}
                       style={btn3d(c[0], c[1], c[2])}>
                       {si ? `✅ SU Tax ×${si.count}` : `📄 SU Tax ${suCount}/${SU_TAX_REQUIRED_KEYS.length}`}
@@ -1902,12 +1913,12 @@ export default function DocumentVault() {
                       {si && <div style={{ fontSize:9, fontWeight:600, opacity:0.9 }}>{sentLast(si)}</div>}
                     </button>); })()}
                   </div>
-                  <ChevronRight size={16} color="#475569" style={{ cursor:'pointer', flexShrink:0 }} onClick={() => { setActiveFolder(key); setView('folder_detail'); }}/>
+                  <ChevronRight className="vpGo" size={16} color="#475569" style={{ cursor:'pointer', flexShrink:0 }} onClick={() => { setActiveFolder(key); setView('folder_detail'); }}/>
                 </div>
                 {/* सारी जानकारी — पहले की तरह दिखती रहे (अलग-अलग छोटे डिब्बे, एक ही पंक्ति में, जगह कम पड़े तो नीचे उतर जाएँ) */}
                 <div onClick={() => { setActiveFolder(key); setView('folder_detail'); }}
                   style={{ display:'flex', alignItems:'center', gap:6, flexWrap:'wrap', marginTop:6, cursor:'pointer' }}>
-                  <span style={{ fontSize:11, color:'#94a3b8', background:'#1e293b', borderRadius:6, padding:'2px 8px' }}>📞 {folder.phone || '—'} · {folder.docs.length} docs</span>
+                  <span style={{ fontSize:11, color:'#94a3b8', background:'#1e293b', borderRadius:6, padding:'2px 8px' }}>📞 {folder.phone || '—'} · {folder.docs.length} काग़ज़</span>
                   {folder.vehicleModel  && <span style={{ fontSize:11, color:'#7dd3fc', background:'#0c4a6e55', borderRadius:6, padding:'2px 8px' }}>🏍️ {folder.vehicleModel}</span>}
                   {folder.nomineeName   && <span style={{ fontSize:11, color:'#c084fc', background:'#581c8755', borderRadius:6, padding:'2px 8px' }}>👤 Nominee: {folder.nomineeName}</span>}
                   {folder.hypothecation && <span style={{ fontSize:11, color:'#fbbf24', background:'#78350f55', borderRadius:6, padding:'2px 8px' }}>🏦 Bank: {folder.hypothecation}</span>}
@@ -1922,12 +1933,14 @@ export default function DocumentVault() {
         </div>
       )}
 
+      {view === 'folders' && !activeFolder && visibleFolders.length > more * STEP && (
+        <button type="button" onClick={() => setMore(n => n + 1)} style={moreBtn}>▼ और दिखाएँ ({visibleFolders.length - more * STEP} बाक़ी)</button>
+      )}
+
       {/* FOLDER DETAIL */}
       {view === 'folder_detail' && activeFolder && (() => {
         const folder = folders[activeFolder]; if (!folder) return null;
-        const insCount = folder.docs.filter(d => INSURANCE_REQUIRED_KEYS.includes(d.docType)).length;
-        const rtoCount = folder.docs.filter(d => RTO_REQUIRED_KEYS.includes(d.docType)).length;
-        const suCount  = folder.docs.filter(d => SU_TAX_REQUIRED_KEYS.includes(d.docType)).length;
+        const { ins: insCount, rto: rtoCount, su: suCount } = folder.ready;
         return (
           <div>
             <button onClick={() => { setActiveFolder(null); setView('folders'); }}
@@ -1936,33 +1949,33 @@ export default function DocumentVault() {
             </button>
             <div style={{ background:'#0f172a', border:'1px solid #334155', borderRadius:12, padding:14, marginBottom:14 }}>
               <h2 style={{ fontSize:15, fontWeight:800, margin:'0 0 4px' }}>📁 {folder.name}</h2>
-              <p style={{ color:'#94a3b8', fontSize:12, margin:'0 0 8px' }}>📞 {folder.phone||'—'} · {folder.docs.length} documents</p>
+              <p style={{ color:'#94a3b8', fontSize:12, margin:'0 0 8px' }}>📞 {folder.phone||'—'} · {folder.docs.length} काग़ज़</p>
               {folder.nomineeName   && <p style={{ color:'#c084fc', fontSize:11, margin:'2px 0' }}>👤 Nominee: {folder.nomineeName}</p>}
               {folder.hypothecation && <p style={{ color:'#fbbf24', fontSize:11, margin:'2px 0' }}>🏦 Bank: {folder.hypothecation}</p>}
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:10, marginTop:12 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(138px,1fr))', gap:10, marginTop:12 }}>
                 <button onClick={() => sendInsurance(folder.docs, folder)}
                   style={{ background: sentInfo(activeFolder, 'ins') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#16a34a,#15803d)', color:'#fff', border: sentInfo(activeFolder, 'ins') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'ins') ? '✅' : '🛡️'}</div>
                   <div>Insurance Documents</div>
                   {sentInfo(activeFolder, 'ins') && renderSent(sentInfo(activeFolder, 'ins'), 5, false, 'भेजा गया')}
-                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{insCount}/{INSURANCE_REQUIRED_KEYS.length} ready</div>
-                  {INSURANCE_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
+                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{insCount}/{INSURANCE_REQUIRED_KEYS.length} तैयार</div>
+                  {INSURANCE_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:11.5, marginTop:3, textAlign:'left', fontWeight:600 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
                 <button onClick={() => sendRTO(folder.docs, folder)}
                   style={{ background: sentInfo(activeFolder, 'rto') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#7c3aed,#6d28d9)', color:'#fff', border: sentInfo(activeFolder, 'rto') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'rto') ? '✅' : '🚗'}</div>
                   <div>RTO / Pal</div>
                   {sentInfo(activeFolder, 'rto') && renderSent(sentInfo(activeFolder, 'rto'), 5, false, 'भेजा गया')}
-                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{rtoCount}/{RTO_REQUIRED_KEYS.length} ready</div>
-                  {RTO_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
+                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{rtoCount}/{RTO_REQUIRED_KEYS.length} तैयार</div>
+                  {RTO_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:11.5, marginTop:3, textAlign:'left', fontWeight:600 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
                 <button onClick={() => sendSUTax(folder.docs, folder)}
                   style={{ background: sentInfo(activeFolder, 'su') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#f59e0b,#d97706)', color:'#fff', border: sentInfo(activeFolder, 'su') ? '2px solid #34d399' : '2px solid transparent', padding:10, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
                   <div style={{ fontSize:18, marginBottom:3 }}>{sentInfo(activeFolder, 'su') ? '✅' : '📄'}</div>
                   <div>SU Tax Invoice</div>
                   {sentInfo(activeFolder, 'su') && renderSent(sentInfo(activeFolder, 'su'), 5, false, 'भेजा गया')}
-                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{suCount}/{SU_TAX_REQUIRED_KEYS.length} ready</div>
-                  {SU_TAX_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:9, marginTop:1 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
+                  <div style={{ fontSize:10, opacity:0.8, marginTop:2 }}>{suCount}/{SU_TAX_REQUIRED_KEYS.length} तैयार</div>
+                  {SU_TAX_REQUIRED_KEYS.map(k => <div key={k} style={{ fontSize:11.5, marginTop:3, textAlign:'left', fontWeight:600 }}>{folder.docs.some(d=>d.docType===k)?'✅':'❌'} {DOC_TYPES.find(t=>t.key===k)?.label}</div>)}
                 </button>
                 <button onClick={() => openSavePicker(folder.docs, folder)}
                   style={{ background: sentInfo(activeFolder, 'disk') ? 'linear-gradient(135deg,#047857,#065f46)' : 'linear-gradient(135deg,#0891b2,#0e7490)', color:'#fff', border: sentInfo(activeFolder, 'disk') ? '2px solid #34d399' : '2px solid transparent', padding:12, borderRadius:10, fontWeight:800, fontSize:12, cursor:'pointer', textAlign:'left' }}>
@@ -1993,15 +2006,17 @@ export default function DocumentVault() {
             ? <div style={{ gridColumn:'1/-1', background:'#0f172a', border:'1px solid #1e293b', borderRadius:12, padding:30, textAlign:'center', color:'#64748b' }}>
                 {search ? `"${search}" नहीं मिला` : 'कोई document नहीं'}
               </div>
-            : filtered.map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={() => deleteDoc(d.id||d._id)} onShare={() => shareSingleDoc(d)}/>)
+            : filtered.slice(0, more * 60).map(d => <DocCard key={d.id||d._id} doc={d} onView={() => openDoc(d)} onDelete={() => deleteDoc(d.id||d._id)} onShare={() => shareSingleDoc(d)}/>)
           }
         </div>
       )}
 
+      {view === 'all' && filtered.length > more * STEP && <button type="button" onClick={() => setMore(n => n + 1)} style={moreBtn}>▼ और दिखाएँ ({filtered.length - more * STEP} बाक़ी)</button>}
+
       {/* Full View Modal */}
       {viewDoc && (
         <div onClick={() => { setViewDoc(null); setViewDocData(null); }}
-          style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.95)', zIndex:100, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
+          style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.95)', zIndex:205, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
           <div onClick={e => e.stopPropagation()}
             style={{ background:'#0f172a', borderRadius:14, maxWidth:640, width:'100%', maxHeight:'94vh', display:'flex', flexDirection:'column', overflow:'hidden' }}>
             <div style={{ padding:'12px 16px', borderBottom:'1px solid #1e293b', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
@@ -2010,6 +2025,8 @@ export default function DocumentVault() {
                 <p style={{ fontSize:11, color:'#94a3b8', margin:'2px 0 0' }}>{viewDoc.customerName}</p>
               </div>
               <div style={{ display:'flex', gap:6 }}>
+                {viewDocData && <button onClick={() => openFile(viewDocData)}
+                  style={{ background:'#1d4ed8', color:'#fff', border:'none', padding:'6px 10px', borderRadius:6, fontSize:11, fontWeight:700, cursor:'pointer' }}>↗️ खोलें</button>}
                 <button onClick={() => shareSingleDoc(viewDoc)}
                   style={{ background:'#16a34a', color:'#fff', border:'none', padding:'6px 10px', borderRadius:6, fontSize:11, fontWeight:700, cursor:'pointer' }}>📱 Share</button>
                 <button onClick={() => { setViewDoc(null); setViewDocData(null); }}
@@ -2017,15 +2034,8 @@ export default function DocumentVault() {
               </div>
             </div>
             <div style={{ flex:1, overflow:'auto', background:'#000', display:'flex', alignItems:'center', justifyContent:'center', minHeight:200 }}>
-              {!viewDocData ? (
-                <p style={{ color:'#64748b', fontSize:13 }}>⏳ Loading...</p>
-              ) : viewDoc.fileType === 'image' ? (
-                <img src={viewDocData} alt={viewDoc.docTypeLabel} style={{ maxWidth:'100%', maxHeight:'80vh' }}/>
-              ) : viewDoc.fileType === 'pdf' ? (
-                <iframe src={viewDocData} style={{ width:'100%', height:'80vh', border:'none' }} title="PDF"/>
-              ) : viewDoc.fileType === 'video' ? (
-                <video src={viewDocData} controls style={{ width:'100%', maxHeight:'80vh' }}/>
-              ) : null}
+              <DocView doc={viewDoc} src={viewDocData} err={viewErr} retry={() => openDoc(viewDoc)}
+                pagesOf={async () => (await getPagesAsBlobs({ ...viewDoc, fileUrl: null, fileData: null }, (await getDocBytes({ fileUrl: isHttpUrl(viewDocData) ? viewDocData : null, fileData: viewDocData })).bytes)).pages} />
             </div>
           </div>
         </div>
@@ -2179,7 +2189,7 @@ export default function DocumentVault() {
 
       {/* ⏳ तैयारी overlay */}
       {preparing && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.7)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:210 }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.7)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:220 }}>
           <div style={{ background:'#0f172a', border:'1px solid #334155', borderRadius:14, padding:'22px 28px', textAlign:'center' }}>
             <style>{`@keyframes dvSpin{to{transform:rotate(360deg)}}`}</style>
             <RefreshCw size={28} color="#60a5fa" style={{ animation:'dvSpin 1s linear infinite' }}/>
@@ -2192,7 +2202,7 @@ export default function DocumentVault() {
 
       {showForm && (
         <div onClick={() => { setShowForm(false); setFileData(null); }}
-          style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.8)', zIndex:50, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
+          style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.8)', zIndex:205, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
           <div onClick={e => e.stopPropagation()}
             style={{ background:'#0f172a', border:'1px solid #334155', borderRadius:14, width:'100%', maxWidth:500, maxHeight:'94vh', overflowY:'auto', padding:20 }}>
             <div style={{ display:'flex', justifyContent:'space-between', marginBottom:14 }}>
@@ -2415,6 +2425,7 @@ export default function DocumentVault() {
 
 // ── Doc Card Component ────────────────────────────────────────────────────────
 function DocCard({ doc, onView, onDelete, onShare }) {
+  const [noThumb, setNoThumb] = useState(false), thumb = thumbOf(doc);           // 🆕 छोटी फ़ोटो, ताकि खोले बिना पहचान हो जाए
   let icon = <Image size={28} color="#94a3b8"/>;
   if (doc.fileType === 'pdf')   icon = <FileText size={28} color="#ea580c"/>;
   if (doc.fileType === 'video') icon = <Video size={28} color="#7c3aed"/>;
@@ -2422,13 +2433,12 @@ function DocCard({ doc, onView, onDelete, onShare }) {
   return (
     <div style={{ background:'#0f172a', border:'1px solid #1e293b', borderRadius:10, overflow:'hidden' }}>
       <div onClick={onView} style={{ cursor:'pointer', height:100, background:'#1e293b', display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:4 }}>
-        {icon}
-        <span style={{ fontSize:18 }}>{doc.docIcon}</span>
+        {thumb && !noThumb ? <img src={thumb} alt="" loading="lazy" onError={() => setNoThumb(true)} style={{ width:'100%', height:100, objectFit:'cover' }}/> : <>{icon}<span style={{ fontSize:18 }}>{doc.docIcon}</span></>}
       </div>
       <div style={{ padding:'8px 10px' }}>
         <p style={{ fontWeight:700, fontSize:11, margin:'0 0 2px', color:'#fff', overflow:'hidden', whiteSpace:'nowrap', textOverflow:'ellipsis' }}>{doc.customerName}</p>
         <p style={{ color:'#64748b', fontSize:9, margin:'0 0 1px' }}>{doc.docTypeLabel}</p>
-        <p style={{ color:'#475569', fontSize:9, margin:0 }}>{new Date(doc.savedAt).toLocaleDateString('en-IN')}</p>
+        <p style={{ color:'#475569', fontSize:9, margin:0 }}>{doc.savedAt ? new Date(doc.savedAt).toLocaleDateString('en-IN') : ''}</p>
         <div style={{ display:'flex', gap:4, marginTop:6 }}>
           <button onClick={onView} style={{ flex:1, background:'#1e40af', color:'#fff', border:'none', padding:'4px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Eye size={11}/></button>
           <button onClick={onShare} style={{ flex:1, background:'#16a34a', color:'#fff', border:'none', padding:'4px', borderRadius:4, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}><Share2 size={11}/></button>
@@ -2439,5 +2449,6 @@ function DocCard({ doc, onView, onDelete, onShare }) {
   );
 }
 
+const moreBtn = { width:'100%', background:'#1e293b', color:'#fff', border:'1px solid #334155', borderRadius:10, padding:'13px', fontSize:14, fontWeight:700, cursor:'pointer', margin:'8px 0 90px' };
 const lbl = { color:'#94a3b8', fontSize:11, fontWeight:700, marginBottom:4, display:'block' };
 const inp = { background:'#1e293b', color:'#fff', border:'1px solid #475569', borderRadius:8, padding:'9px 12px', fontSize:13, width:'100%', outline:'none', boxSizing:'border-box' };
