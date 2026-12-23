@@ -3,10 +3,10 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Edit2, Download, Printer, Trash2, Plus, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Edit2, Trash2, Plus, AlertCircle } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { invItems, itemQty, noKey } from '../utils/invoiceKey';
-import html2pdf from 'html2pdf.js';
+import BillActions from '../components/BillActions';   // 🆕 असली Tax Invoice: छापें / PDF / WhatsApp
 
 const getLS = (k, fb=null) => {
   try {
@@ -93,15 +93,14 @@ export default function InvoiceDetailsPage() {
     const updated = [...editedItems];
     const item = updated[idx];
 
-    if (field === 'qty' || field === 'mrp' || field === 'taxableAmount') {
-      item[field] = parseFloat(value) || 0;
-    } else if (field === 'gstRate') {
-      item.gstRate = parseInt(value) || 0;
-      item.sgst = Math.round((item.taxableAmount * item.gstRate / 200) * 100) / 100;
-      item.cgst = item.sgst;
-    } else {
-      item[field] = value;
-    }
+    // 🆕 मात्रा / MRP बदलने पर रक़म और GST साथ बदलें (पहले 2 नग करने पर भी पैसा 1 नग का ही रहता था)
+    const off = 1 - (Number(item.discount ?? item.discPct) || 0) / 100, unit = Number(item.unitPrice) || (item.qty ? item.taxableAmount / item.qty / off : 0);
+    if (field === 'qty') { item.qty = parseFloat(value) || 0; item.unitPrice = r2(unit); item.taxableAmount = r2(unit * item.qty * off); }
+    else if (field === 'mrp') { item.mrp = parseFloat(value) || 0; item.unitPrice = r2(item.mrp * 0.893); item.taxableAmount = r2(item.unitPrice * item.qty * off); }   // Excel का नियम: दाम = MRP − 10.7%
+    else if (field === 'taxableAmount') { item.taxableAmount = parseFloat(value) || 0; if (item.qty) item.unitPrice = r2(item.taxableAmount / item.qty / off); }
+    else if (field === 'gstRate') item.gstRate = parseInt(value) || 0;
+    else item[field] = value;
+    item.sgst = item.cgst = r2(item.taxableAmount * item.gstRate / 200);
 
     // Recalculate totals
     item.total = item.taxableAmount + item.sgst + item.cgst;
@@ -131,18 +130,19 @@ export default function InvoiceDetailsPage() {
     const updated = {
       ...invoice,
       items: editedItems.map(fromRow),
-      totals: { ...(invoice.totals || {}), subtotal: totals.subtotal, gstAmount: totals.totalGST, totalAmount: Math.round(totals.grandTotal) },
+      totals: { ...(invoice.totals || {}), subtotal: totals.subtotal, gstAmount: totals.totalGST, taxableTotal: totals.subtotal, taxAmount: totals.totalGST, partsTotal: r2(totals.subtotal + totals.totalGST), totalAmount: Math.round(totals.grandTotal) },
       subtotal: totals.subtotal,
       totalGST: totals.totalGST,
       grandTotal: totals.grandTotal,
       updatedAt: new Date().toISOString()
     };
 
+    const { party: _p, ...clean } = updated;                      // ग्राहक का ब्योरा bill में सेव नहीं होता
     // Update localStorage
     const allInvoices = getLS('invoices', []);
     const idx = allInvoices.findIndex(i => (invoice._id ? String(i._id) === String(invoice._id) : noKey(i.invoiceNumber) === noKey(invoice.invoiceNumber)));
     if (idx >= 0) {
-      allInvoices[idx] = updated;
+      allInvoices[idx] = clean;
       saveLS('invoices', allInvoices);
     }
 
@@ -151,7 +151,7 @@ export default function InvoiceDetailsPage() {
       await fetch(api(`/api/invoices/${encodeURIComponent(invoice._id || invoiceNo)}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updated)
+        body: JSON.stringify(clean)
       });
     } catch(e) {
       console.warn('DB update error:', e);
@@ -161,26 +161,6 @@ export default function InvoiceDetailsPage() {
     setIsEditing(false);
     setMessage('✅ Invoice updated!');
     setTimeout(() => setMessage(''), 3000);
-  };
-
-  const handleDownloadPDF = () => {
-    const element = document.getElementById('invoice-print');
-    const opt = {
-      margin: 10,
-      filename: `invoice-${String(invoice?.invoiceNumber || invoiceNo).replace(/[^\w-]+/g, '-')}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2 },
-      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
-    };
-    html2pdf().set(opt).from(element).save();
-  };
-
-  const handlePrint = () => {
-    const element = document.getElementById('invoice-print');
-    const win = window.open('', '_blank');
-    win.document.write(element.innerHTML);
-    win.document.close();
-    setTimeout(() => win.print(), 250);
   };
 
   const totals = calculateTotals();
@@ -237,24 +217,10 @@ export default function InvoiceDetailsPage() {
             >
               <Edit2 size={16} /> {isEditing ? 'Cancel' : 'Edit'}
             </Button>
-            {!isEditing && (
-              <>
-                <Button 
-                  onClick={handleDownloadPDF}
-                  className="bg-green-600 hover:bg-green-700 text-white font-bold flex items-center gap-2"
-                >
-                  <Download size={16} /> PDF
-                </Button>
-                <Button 
-                  onClick={handlePrint}
-                  className="bg-orange-600 hover:bg-orange-700 text-white font-bold flex items-center gap-2"
-                >
-                  <Printer size={16} /> Print
-                </Button>
-              </>
-            )}
           </div>
         </div>
+
+        {!isEditing && <BillActions bill={invoice} stamp={invoice.updatedAt} />}
 
         {message && (
           <Card className="bg-green-900/20 border-green-500">
@@ -518,54 +484,6 @@ export default function InvoiceDetailsPage() {
             ✅ Save Changes
           </Button>
         )}
-
-        {/* Print Preview Area (hidden) */}
-        <div id="invoice-print" className="hidden">
-          <div style={{padding: '20px', fontFamily: 'Arial, sans-serif', fontSize: '12px'}}>
-            <h1 style={{textAlign: 'center', marginBottom: '10px'}}>VP HONDA - Invoice</h1>
-            <div style={{marginBottom: '20px', borderBottom: '1px solid #ccc', paddingBottom: '10px'}}>
-              <p><strong>Invoice No:</strong> {invoice.invoiceNumber}</p>
-              <p><strong>Date:</strong> {new Date(invoice.invoiceDate).toLocaleDateString('en-IN')}</p>
-              <p><strong>Customer:</strong> {invoice.customerName}</p>
-              <p><strong>Phone:</strong> {invoice.customerPhone}</p>
-              <p><strong>Vehicle:</strong> {invoice.vehicle} ({invoice.regNo})</p>
-            </div>
-            
-            <table style={{width: '100%', borderCollapse: 'collapse', marginBottom: '20px'}}>
-              <thead>
-                <tr style={{backgroundColor: '#f0f0f0'}}>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'left'}}>Part No</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'left'}}>Description</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'center'}}>Qty</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>Taxable Amount</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'center'}}>GST %</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>GST Amount</th>
-                  <th style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {editedItems.map((item, idx) => (
-                  <tr key={idx}>
-                    <td style={{border: '1px solid #ccc', padding: '8px'}}>{item.partNo}</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px'}}>{item.description}</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px', textAlign: 'center'}}>{item.qty}</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>₹{item.taxableAmount.toFixed(2)}</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px', textAlign: 'center'}}>{item.gstRate}%</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>₹{(item.sgst + item.cgst).toFixed(2)}</td>
-                    <td style={{border: '1px solid #ccc', padding: '8px', textAlign: 'right'}}>₹{item.total.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div style={{marginTop: '20px', textAlign: 'right'}}>
-              <p><strong>Subtotal:</strong> ₹{totals.subtotal.toFixed(2)}</p>
-              <p><strong>Total GST:</strong> ₹{totals.totalGST.toFixed(2)}</p>
-              {labour > 0 && <p><strong>Labour:</strong> ₹{labour.toFixed(2)}</p>}
-              <p style={{fontSize: '16px'}}><strong>Grand Total: ₹{totals.grandTotal.toFixed(2)}</strong></p>
-            </div>
-          </div>
-        </div>
 
       </div>
     </div>

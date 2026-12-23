@@ -8,6 +8,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
+import BillActions from '../components/BillActions';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId } from '../components/EntryKit';
 
 const D = draft('vpServiceDraft');
@@ -94,9 +95,10 @@ export default function ServiceFormPage({ user }) {
           <div style={{ fontSize: 14.5, fontWeight: 700, margin: '2px 0 8px' }}>{e.name} · {e.model}{e.regNo ? ` · ${e.regNo}` : ''}</div>
           {[[`${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} · ${Number(e.km).toLocaleString('en-IN')} KM`, 'ग्राहक के सर्विस record में'], done.nextDue && e.n ? [`अगली सर्विस ${fmt(done.nextDue)}`, 'रिमाइंडर अपने-आप आएगा'] : null, e.billNo ? [`bill ${e.billNo} · ${rs(e.total)}`, 'पार्ट्स stock से घट गए'] : null, done.due > 0 ? [`बाक़ी ${rs(done.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean)
             .map(([a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>✅ <b>{a}</b><div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div></div>)}
+          {done.billId && <div style={{ marginTop: 10 }}><BillActions bill={done.billId} /></div>}
           <div style={{ ...grid2, marginTop: 10 }}>
             <button onClick={fresh} style={btn(C.green)}>➕ एक और सर्विस</button>
-            <a href={`https://wa.me/91${String(done.phone).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" style={{ ...btn('#25D366'), textAlign: 'center', textDecoration: 'none' }}>📱 WhatsApp</a>
+            <a href={`https://wa.me/91${String(done.phone).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" style={{ ...btn('#25D366'), textAlign: 'center', textDecoration: 'none' }}>💬 सर्विस का संदेश</a>
             {done.billId && <button onClick={() => navigate(`/invoice/${done.billId}`)} style={btn(C.navy)}>🧾 bill देखें</button>}
           </div>
         </div>
@@ -193,7 +195,7 @@ function Parts({ parts, set }) {
   const list = k.length < 2 ? [] : (all || []).filter(p => `${no(p)}${nm(p)}`.toLowerCase().replace(/[^a-z0-9\u0900-\u097F]/g, '').includes(k)).sort((a, b) => (st(b) > 0) - (st(a) > 0)).slice(0, 12);
   const add = p => {
     const hsn = p.hsnCode || 'NA';
-    if (!parts.some(x => x.partId === p._id)) set([...parts, { partId: p._id, partNo: no(p), description: nm(p), hsnCode: hsn, unitPrice: Number(p.unitPrice || p.price || p.salePrice) || 0, quantity: 1, discount: 5, gstRate: hsn === 'NA' ? 0 : p.gstRate !== undefined ? Number(p.gstRate) : 18, stock: st(p) }]);
+    if (!parts.some(x => x.partId === p._id)) set([...parts, { partId: p._id, partNo: no(p), description: nm(p), hsnCode: hsn, mrp: Number(p.mrp) || 0, unitPrice: Number(p.unitPrice || p.price || p.salePrice) || 0, quantity: 1, discount: 5, gstRate: hsn === 'NA' ? 0 : p.gstRate !== undefined ? Number(p.gstRate) : 18, stock: st(p) }]);
     setQ('');
   };
   const qty = (i, d) => set(parts.map((p, j) => (j === i ? { ...p, quantity: Math.max(1, p.quantity + d) } : p)));
