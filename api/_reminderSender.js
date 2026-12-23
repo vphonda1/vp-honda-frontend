@@ -147,6 +147,7 @@ const score = r => {
 function textOf(r, extra) {
   const d = r.daysRemaining, ph = digits(r.customerPhone);
   const when = d === 0 ? (r.type.startsWith('insurance') ? '🔴 आज आख़िरी दिन!' : '📅 आज है') : d === 1 ? '⏰ कल है' : d > 1 ? `⏰ ${d} दिन बाक़ी`
+    : r.need === 'ins' ? `🚨 बिके ${1 - d} दिन, बीमा नहीं हुआ`
     : r.type === 'insurance' ? `🚨 ${-d} दिन से पेनल्टी लग रही` : `🚨 ${-d} दिन ऊपर हो गए`;
   const same = r.source === 'manual' && r.customerName === r.title;
   return {
