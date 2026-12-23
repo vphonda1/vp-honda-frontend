@@ -85,6 +85,8 @@ export function InvBoard({ data, open, show }) {
   const pcs = goods.reduce((s, p) => s + p.stock, 0), worth = goods.reduce((s, p) => s + p.stock * (p.mrp || p.price), 0), m = data.months.find(x => x.m === data.today.slice(0, 7)) || { in: 0, out: 0, sell: 0 };
   // मँगाना: एक महीने की खपत − अभी जितना है
   const order = useMemo(() => [...by.out, ...by.low].map(p => ({ ...p, need: Math.max(1, Math.ceil(p.used90 / 3) - p.stock, p.min ? p.min * 2 - p.stock : 0) })).sort((a, b) => b.used90 - a.used90), [by]);
+  // 🏪 पिछली बार जिससे आया था, सूची उसी को जाए (HONDA की अलग, RAJ की अलग)
+  const ask = useMemo(() => { const m = new Map(); order.forEach(p => { const s = p.sup || 'किससे, पता नहीं'; m.set(s, [...(m.get(s) || []), p]); }); return [...m].sort((a, b) => b[1].length - a[1].length); }, [order]), lines = l => l.map((p, i) => `${i + 1}. ${p.code} ${p.name} — ${p.need} नग`).join('\n');
   const most = useMemo(() => goods.filter(p => p.used90 > 0).sort((a, b) => b.used90 - a.used90).slice(0, 8), [goods]);
   const src = [
     ['form', '+', () => openForm('parts')], ['form-acc', '+', () => openForm('acc')], ['excel-in', '+', () => nav('/data-import')],
@@ -106,9 +108,10 @@ export function InvBoard({ data, open, show }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 10 }}>
         <section style={card}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><div style={{ flex: 1 }}><H sub="पिछले 90 दिन की खपत से, एक महीने का माल">🛒 क्या मँगाना है</H></div>
-            {order.length > 0 && <CopyBtn text={order.map((p, i) => `${i + 1}. ${p.code} ${p.name} — ${p.need} नग`).join('\n')}>📋 सूची copy</CopyBtn>}</div>
+            {order.length > 0 && <CopyBtn text={ask.map(([s, l]) => `${s}\n${lines(l)}`).join('\n\n')}>📋 सूची copy</CopyBtn>}</div>
+          {order.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '0 0 8px' }}>{ask.map(([s, l]) => <a key={s} href={`https://wa.me/?text=${encodeURIComponent(`*V P HONDA* — ये parts चाहिए:\n\n${lines(l)}\n\nकब तक मिल जाएँगे?`)}`} target="_blank" rel="noreferrer" style={{ ...btn('#128C7E'), padding: '7px 11px', fontSize: 13, textDecoration: 'none' }}>📤 {s} ({l.length})</a>)}</div>}
           {!order.length && <p style={small}>✅ जो parts लगते हैं, सब हैं।</p>}
-          {order.slice(0, 8).map(p => <Row key={p.id}><PartName p={p} open={open} /><StateTag p={p} /><span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><b>{p.need} नग</b><span style={{ ...small, display: 'block' }}>बचा {p.stock}</span></span></Row>)}
+          {order.slice(0, 8).map(p => <Row key={p.id}><PartName p={p} open={open} /><StateTag p={p} /><span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><b>{p.need} नग</b><span style={{ ...small, display: 'block' }}>बचा {p.stock}{p.sup ? ` · ${p.sup}` : ''}</span></span></Row>)}
           {order.length > 8 && <div style={{ ...small, marginTop: 6 }}>और {order.length - 8} — copy में पूरी सूची आएगी</div>}
         </section>
         <section style={card}>

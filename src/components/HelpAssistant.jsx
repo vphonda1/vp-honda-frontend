@@ -195,7 +195,7 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
   const doReport = useCallback(async (rep, signal, acc) => {
     if (!acc) return { role: 'bot', kind: 'unlock' };
     if (!acc.allowed?.includes(rep.type)) return { role: 'bot', kind: 'locked', say: '🔒 यह जानकारी आपकी भूमिका में नहीं है।' };
-    const data = await aFetch(`/api/assistant/report?${qs({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color, q: rep.part, no: rep.no })}`, { signal });
+    const data = await aFetch(`/api/assistant/report?${qs({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color, q: rep.part, no: rep.no, from: rep.from })}`, { signal });
     return { role: 'bot', kind: 'report', data, say: data.say };
   }, []);
 
