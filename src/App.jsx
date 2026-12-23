@@ -213,13 +213,18 @@ function PageBoundary({ children }) {
 //      पढ़कर 'vp-navigate' event भेजता है (और sessionStorage में भी रख देता है,
 //      ताकि login होने तक इंतज़ार करना पड़े तो भी जगह याद रहे)
 // यह Router के **अंदर** होना ज़रूरी है, तभी useNavigate काम करता है.
+// 🆕 OTP वाली notification ("…?otp=1") पन्ना नहीं बदलती — ऊपर OTP का डिब्बा खुलता है
+const OtpPeek = lazy(() => import('./components/OtpPeek'));
+
 function NotificationNavigator() {
   const navigate = useNavigate();
+  const [otp, setOtp] = useState(0);
 
   useEffect(() => {
     const go = (url) => {
       if (typeof url !== 'string' || !url.startsWith('/')) return;
       try { sessionStorage.removeItem('vp_pending_nav'); } catch {}
+      if (/[?&]otp=1\b/.test(url)) { setOtp(Date.now()); return; }
       navigate(url);
     };
 
@@ -234,15 +239,18 @@ function NotificationNavigator() {
       if (e.data?.type === 'NAVIGATE') go(e.data.url);
     };
 
+    const onOtp = () => setOtp(x => x || Date.now());        // ऐप खुलते समय स्टाफ़ का OTP रुका मिला
+    window.addEventListener('vp-otp', onOtp);
     window.addEventListener('vp-navigate', onNav);
     navigator.serviceWorker?.addEventListener?.('message', onSwMsg);
     return () => {
+      window.removeEventListener('vp-otp', onOtp);
       window.removeEventListener('vp-navigate', onNav);
       navigator.serviceWorker?.removeEventListener?.('message', onSwMsg);
     };
   }, [navigate]);
 
-  return null;
+  return otp ? <Suspense fallback={null}><OtpPeek key={otp} onClose={() => setOtp(0)} onStaff={() => { setOtp(0); navigate('/staff-management'); }} /></Suspense> : null;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
