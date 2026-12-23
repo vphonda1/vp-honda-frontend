@@ -62,6 +62,8 @@ import Dashboard from './pages/Dashboard';
 
 import { ensurePushSubscription } from './utils/pushSubscribe';
 import { scheduleRemindersNow } from './registerSW';
+import { checkSession } from './utils/authClient';   // 🆕 🔐
+import { wrongRole } from './utils/assistantSession';
 
 // ── बाक़ी सारे पन्ने — सिर्फ़ खोलने पर download होते हैं ─────────────────────
 const VehDashboard               = lazy(() => import('./pages/VehDashboard'));
@@ -101,6 +103,7 @@ const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
 const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
+const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
 const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
 const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
@@ -114,7 +117,7 @@ function readSavedUser() {
     const raw = localStorage.getItem('vpSession');
     if (!raw) return null;
     const u = JSON.parse(raw);
-    if (!u || !u.role) return null;
+    if (!u || !u.role || wrongRole(u.role)) return null;
     if (u.role === 'admin') return u;
     if (u.role === 'staff') {
       // staff तभी, जब वह staff list में अब भी मौजूद हो (LoginPage भी यही जाँचता है)
@@ -259,9 +262,25 @@ export default function App() {
   // app बंद होने पर एक भी reminder notification नहीं आती.
   useEffect(() => {
     if (!user) return;
-    const t = setTimeout(() => { ensurePushSubscription(false).catch(() => {}); }, 2500);
-    return () => clearTimeout(t);
-  }, [user]);
+    let on = true, asking = false, last = 0;
+    // 🆕 🔐 यह login अब भी ठीक है? (password बदला / कर्मचारी निकला / पुराना login)
+    const verify = async () => {
+      if (!on || asking || Date.now() - last < 15000) return;
+      asking = true; last = Date.now();
+      const out = await checkSession() === 'out';
+      asking = false;
+      if (out && on) {
+        try { sessionStorage.setItem('vpLoginMsg', 'सुरक्षा के लिए दोबारा login करें। स्टाफ़ पहली बार: username में अपना मोबाइल नंबर और password में पुराना PIN लिखें।'); } catch {}
+        handleLogout();
+      }
+    };
+    const t = setTimeout(async () => {                       // ऐप खुलने पर एक बार
+      await ensurePushSubscription(false).catch(() => {});
+      verify();
+    }, 2500);
+    window.addEventListener('vp-401', verify);               // सर्वर ने कहा "पहले login करें"
+    return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); };
+  }, [user, handleLogout]);
 
   // ── login होते ही reminder scheduling (registerSW खुद 4 घंटे की रोक रखता है) ─
   useEffect(() => {
@@ -360,6 +379,7 @@ export default function App() {
 
               {/* ❓ मदद और गाइड — सबके लिए */}
               <Route path="/help" element={<HelpSupportPage user={user} />} />
+              <Route path="/leave" element={<LeavePage user={user} />} />   {/* 🆕 🌴 छुट्टी — आवेदन, मंज़ूरी, रिकॉर्ड */}
               <Route path="/sop" element={<SopPage user={user} />} />   {/* 🆕 SOP v1.2 — staff: रिपोर्ट; मालिक: टीम का लेखा-जोखा */}
 
               {/* ग़लत पता → dashboard */}

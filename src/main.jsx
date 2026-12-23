@@ -8,6 +8,7 @@
 // install-prompt / update-banner / reminder scheduling — सब registerSW.js में है.
 // ════════════════════════════════════════════════════════════════════════════
 
+import './utils/apiGuard';          // 🆕 🔒 सबसे पहले — हर API call में login की पहचान जोड़ता है
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
