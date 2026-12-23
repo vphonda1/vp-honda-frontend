@@ -15,33 +15,19 @@ import { api } from './apiConfig';
 import { mergeInvoices, cacheInvoices } from './invoiceKey';
 
 /** PDF पढ़ने के तरीके का नंबर — बढ़ाने पर पुराने तरीके से पढ़े bill दोबारा import पर सुधरते हैं */
-const PARSER_V = 2;
-
-// ── NO pdfjs-dist needed! PDF parsing happens on backend (Node.js) ──────────
-// Backend route: POST /api/invoices/parse-pdf
+const PARSER_V = 3;      // 3 = PDF यहीं ब्राउज़र में पढ़ी गई (पहले वाले OCR के अधूरे bill दोबारा चुनने पर ठीक हों)
 
 const getLS = (k, fb=[]) => { try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;} };
 
-// Extract PDF text via backend API — zero browser worker issues
-const extractPDFText = async (file) => {
+// PDF पहले यहीं (इस laptop/फ़ोन में) पढ़ी जाती है — utils/pdfRead.js. server के पास file तभी जाती है
+// जब यहाँ text न मिले, यानी PDF scan/फ़ोटो हो. (पहले हर file server → OCR जाती थी: धीमा, और रोज़ की सीमा ख़त्म)
+const askServer = async (file) => {
   const formData = new FormData();
   formData.append('pdf', file);
-
-  const res = await fetch(api('/api/invoices/parse-pdf'), {
-    method: 'POST',
-    body: formData,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Server error' }));
-    throw new Error(err.error || 'PDF parse failed');
-  }
-
-  const data = await res.json();
-  if (!data.text) throw new Error(data.error || 'No text extracted');
-
-  console.log('📄 PDF extracted via backend, length:', data.text.length);
-  return { text: data.text, cells: Array.isArray(data.cells) ? data.cells : [] };
+  const res = await fetch(api('/api/invoices/parse-pdf'), { method: 'POST', body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.text) throw Object.assign(new Error(data.error || 'server ने PDF नहीं पढ़ी'), { code: data.code || '' });
+  return { text: data.text, cells: Array.isArray(data.cells) ? data.cells : [], ocr: !!data.ocr };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -214,7 +200,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     const lnRe = /Le(?:a)?gal\s*Name\s*[:-]*\s*([A-Z][A-Z .]{2,50}?)(?=\s+(?:Address|Father|Phone|Dist|City|State|PIN|Email|Aadhar|PAN|GSTIN|Customer|Narsing))/gi;
     let lnM;
     while ((lnM = lnRe.exec(flat)) !== null) allLN.push(lnM[1].trim());
-    customerName = allLN.find(x => !/V\s*P\s*HONDA|DEALER|VPHONDA/i.test(x)) || '';
+    customerName = allLN.find(x => !/V\s*P\s*HONDA|DEALER|VPHONDA|^\s*(?:FATHER|LEA?GAL|CUSTOMER)?\s*NAME\b|^\s*(?:ADDRESS|DIST|STATE|PHONE|PLACE|BILL)\b/i.test(x)) || '';
   }
   if (!customerName) {
     const fnClean = filename.replace(/\.pdf$/i,'').replace(/\s*\(\d+\)$/,'').replace(/^[_\d]+/,'').replace(/[_]+/g,' ').trim();
@@ -681,47 +667,121 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
 // PDFs → invoices.  onProgress(अभी, कुल)
 // लौटाता है: added / updated / skipped / conflicts / errors / warnings / retyped / stock
 // ═══════════════════════════════════════════════════════════════════════════
-export async function importInvoicePDFs(files, importType = 'service', onProgress) {
+const BATCH = 25;                       // एक request में इतने bill
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+/** bills को एक साथ server पर भेजो. net टूटे तो थोड़ा रुककर फिर — दोबारा भेजना सुरक्षित है (दोहरा bill नहीं बनता) */
+const sendBills = async (bills) => {
+  for (let t = 0; ; t++) {
+    let r;
+    try {
+      r = await fetch(api('/api/invoices/import-batch'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoices: bills }) });
+    } catch (e) { if (t >= 4) throw new Error('internet या server नहीं मिला — दोबारा चुनें'); await wait(3000 * (t + 1)); continue; }
+    if (r.status === 404) {                                              // server पर अभी पुराना backend है → एक-एक करके
+      const out = [];
+      for (const invoice of bills) {
+        const x = await fetch(api('/api/invoices/import'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoice }) });
+        const d = await x.json().catch(() => ({}));
+        out.push(x.ok ? d : { code: x.status, error: d.error || `server ने नहीं लिया (${x.status})` });
+      }
+      return out;
+    }
+    if (r.status === 401) throw new Error('login ख़त्म हो गया — दोबारा login करके चुनें');
+    if (r.status >= 500 && t < 4) { await wait(3000 * (t + 1)); continue; }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !Array.isArray(d.results)) throw new Error(d.error || `server ने नहीं लिया (${r.status})`);
+    return d.results;
+  }
+};
+
+/**
+ * onProgress({ read, saved, total, scan }) — read = पढ़ी गईं, saved = server पर पहुँचीं
+ * stop() → true लौटाए तो बची हुई file छोड़ दो
+ */
+export async function importInvoicePDFs(files, importType = 'service', onProgress, stop = () => false) {
   const out = { added: [], updated: [], skipped: [], conflicts: [], errors: [], failedFiles: [], warnings: [], retyped: 0,
     stock: { cut: 0, oldBill: 0, zero: [], short: [], notFound: [] }, dbSaved: 0, message: 'कोई PDF नहीं चुनी' };
   // कुछ फ़ोन PDF का type ख़ाली भेजते हैं — पहले ऐसी file चुपचाप छूट जाती थी
   const list = Array.from(files || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
   if (!list.length) return out;
-  onProgress?.(0, list.length);
+  const prog = { read: 0, saved: 0, total: list.length, scan: 0 }, tell = () => onProgress?.({ ...prog });
+  tell();
 
-  const saved = [];
-  for (let i = 0; i < list.length; i++) {
-    const file = list[i];
-    onProgress?.(i + 1, list.length);
-    try {
-      const { text, cells } = await extractPDFText(file);
-      const { _seenType, _warnings, ...inv } = parseVPHondaInvoice(text, file.name, cells, importType);
-      if (!inv.invoiceNumber) throw new Error(_seenType ? 'invoice नंबर नहीं पढ़ा गया' : 'यह VP Honda की Tax Invoice नहीं लगती');
-      const r = await fetch(api('/api/invoices/import'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoice: inv }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(r.status === 404 ? 'server पुराना है — पहले Render पर नया backend डालें' : d.error || `server ने नहीं लिया (${r.status})`);
+  // ⚠️ पहले यहाँ फ़र्ज़ी bill सेव हो जाता था. अब कुछ सेव नहीं — सिर्फ़ बताओ, दोबारा का मौक़ा दो
+  const fail = (file, why) => { out.errors.push({ file: file.name, why }); out.failedFiles.push(file); };
+  const saved = [], again = [];
 
-      const line = { file: file.name, number: d.number || inv.invoiceNumber, type: d.type || inv.invoiceType, customer: inv.customerName, total: inv.totals?.totalAmount || 0, items: inv.items.length, was: d.was || '' };
-      if (d.status === 'conflict') { out.conflicts.push({ ...line, existing: d.existing, why: d.why || '' }); continue; }
-      if (d.status === 'exists') out.skipped.push(line);
-      else { out[d.status === 'updated' ? 'updated' : 'added'].push(line); saved.push(inv); out.dbSaved++; }
-      if (_seenType && _seenType !== importType) out.retyped++;
-      if (d.status !== 'exists') _warnings.forEach(w => out.warnings.push(`#${line.number} ${line.customer}: ${w}`));
-      if (d.stock) {
-        out.stock.cut += (d.stock.deducted || []).reduce((s, x) => s + (x.stockBefore - x.stockAfter), 0);
-        out.stock.oldBill += d.stock.oldBill || 0;
-        // धुलाई / मज़दूरी का stock होता ही नहीं — उस पर चेतावनी मत दो
-        const work = new Set(inv.items.filter(x => /WASH|LABOU?R|CONSUM|CHARGE/i.test(`${x.partNo} ${x.description}`)).map(x => x.partNo));
-        if (d.status !== 'exists') for (const k of ['zeroStock', 'short', 'notFound']) out.stock[k === 'zeroStock' ? 'zero' : k].push(...(d.stock[k] || []).filter(x => !work.has(x)));
-      }
-    } catch (err) {
-      // ⚠️ पहले यहाँ फ़र्ज़ी bill सेव हो जाता था. अब कुछ सेव नहीं — सिर्फ़ बताओ, दोबारा का मौक़ा दो
-      out.errors.push(`${file.name}: ${err.message}`);
-      out.failedFiles.push(file);
+  const note = (job, d, last) => {
+    const { file, inv, seen, warns } = job;
+    if (!d || d.error) return fail(file, d?.error || 'server से जवाब नहीं आया');
+    const line = { file: file.name, number: d.number || inv.invoiceNumber, type: d.type || inv.invoiceType, customer: inv.customerName, total: inv.totals?.totalAmount || 0, items: inv.items.length, was: d.was || '' };
+    // नंबर टकराया: हो सकता है वहाँ वाला पुराना bill ही ग़लत नंबर से पढ़ा गया हो और अभी इसी सूची में ठीक हो जाए → आख़िर में एक बार फिर
+    if (d.status === 'conflict') return last ? out.conflicts.push({ ...line, existing: d.existing, why: d.why || '' }) : again.push(job);
+    if (d.status === 'exists') out.skipped.push(line);
+    else { out[d.status === 'updated' ? 'updated' : 'added'].push(line); saved.push(inv); out.dbSaved++; }
+    if (seen && seen !== importType) out.retyped++;
+    if (d.status !== 'exists') warns.forEach(w => out.warnings.push(`#${line.number} ${line.customer}: ${w}`));
+    if (d.stock) {
+      out.stock.cut += (d.stock.deducted || []).reduce((s, x) => s + (x.stockBefore - x.stockAfter), 0);
+      out.stock.oldBill += d.stock.oldBill || 0;
+      // धुलाई / मज़दूरी का stock होता ही नहीं — उस पर चेतावनी मत दो
+      const work = new Set(inv.items.filter(x => /WASH|LABOU?R|CONSUM|CHARGE/i.test(`${x.partNo} ${x.description}`)).map(x => x.partNo));
+      if (d.status !== 'exists') for (const k of ['zeroStock', 'short', 'notFound']) out.stock[k === 'zeroStock' ? 'zero' : k].push(...(d.stock[k] || []).filter(x => !work.has(x)));
     }
+  };
+
+  // ── भेजने की कतार: पढ़ना चलता रहे, पीछे-पीछे 25-25 bill server पर जाते रहें ──
+  let box = [], line = Promise.resolve();
+  const flush = (last = false) => {
+    if (!box.length) return;
+    const jobs = box; box = [];
+    line = line.then(async () => {
+      try { const res = await sendBills(jobs.map(j => j.inv)); jobs.forEach((j, i) => note(j, res[i], last)); }
+      catch (e) { jobs.forEach(j => fail(j.file, e.message)); }
+      if (!last) { prog.saved += jobs.length; tell(); }
+    });
+  };
+  const take = (file, { text, cells, ocr }) => {
+    const { _seenType, _warnings, ...inv } = parseVPHondaInvoice(text, file.name, cells, importType);
+    if (!inv.invoiceNumber) throw new Error(_seenType ? 'invoice नंबर नहीं पढ़ा गया' : 'यह VP Honda की Tax Invoice नहीं लगती');
+    if (ocr) inv.parserV = 1;                                            // अंदाज़े से पढ़ा bill, ठीक से पढ़े bill को कभी न बदले
+    box.push({ file, inv, seen: _seenType, warns: _warnings });
+    if (box.length >= BATCH) flush();
+  };
+
+  // ── 1) यहीं पढ़ो (एक साथ 4) ──
+  const { readPdf } = await import('./pdfRead');
+  const scans = [];
+  let next = 0, noLib = false;                                           // pdf.js न मिले → server से पढ़वाओ (धीमा, पर रुके नहीं)
+  await Promise.all(Array.from({ length: Math.min(4, list.length) }, async () => {
+    while (next < list.length && !stop()) {
+      const file = list[next++];
+      try {
+        const got = noLib ? null : await readPdf(file);
+        if (got) take(file, got); else { scans.push(file); prog.scan++; }
+      } catch (e) { if (e.code === 'nolib') { noLib = true; scans.push(file); prog.scan++; } else fail(file, e.message); }
+      prog.read++; tell();
+    }
+  }));
+  flush();
+
+  // ── 2) जिनमें text ही नहीं (scan/फ़ोटो) — सिर्फ़ वे server के OCR पर, एक-एक करके ──
+  let limit = '';
+  for (const file of scans) {
+    if (stop()) break;
+    if (limit) { fail(file, limit); prog.scan--; tell(); continue; }     // सीमा ख़त्म → बाक़ी पर समय मत लगाओ
+    try { take(file, await askServer(file)); }
+    catch (e) {
+      const why = noLib && e.code ? 'PDF पढ़ने वाला हिस्सा load नहीं हुआ — internet देखकर दोबारा चुनें' : e.message;
+      fail(file, why); if (e.code === 'ocr-limit') limit = why;
+    }
+    prog.scan--; tell();
   }
+  flush();
+  await line;
+  if (again.length) { box = again.splice(0); const all = box; for (let i = 0; i < all.length; i += BATCH) { box = all.slice(i, i + BATCH); flush(true); } await line; }
+  if (stop()) out.stopped = list.length - next;
+
   for (const k of ['zero', 'short', 'notFound']) out.stock[k] = [...new Set(out.stock[k])];
 
   // इस फ़ोन की सूची = server वाली (पुरानी दोहरी copy यहीं साफ़ हो जाती हैं)
