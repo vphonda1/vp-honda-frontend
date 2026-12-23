@@ -77,7 +77,7 @@ export default function BottomNav() {
         <nav
           aria-label="मुख्य पन्ने"
           style={{
-            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 140,
+            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 45,
             background: '#0f172a', borderTop: '1px solid #1e293b',
             boxShadow: '0 -6px 24px rgba(0,0,0,.35)',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',

@@ -87,8 +87,7 @@ export function CustList({ list, svc, need, setNeed, on, canEdit, q, setQ }) {
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 9 }}>
                 {ph[0] ? <><a href={`tel:${ph[0]}`} style={{ ...act, textDecoration: 'none', color: GOOD }}>📞 {ph[0]}</a><a href={`https://wa.me/91${ph[0]}`} target="_blank" rel="noreferrer" aria-label={`${c.name} को WhatsApp`} style={{ ...act, textDecoration: 'none' }}>💬</a></> : <span style={{ ...act, color: C.sub }}>📵 नंबर नहीं</span>}
                 <button type="button" onClick={() => on.view(c)} style={act}>👁️ देखें</button>
-                <button type="button" onClick={() => on.edit(c)} aria-label={`${c.name} सुधारें`} style={act}>✏️</button>
-                {canEdit && <><button type="button" onClick={() => on.bill(c)} aria-label={`${c.name} का Tax Invoice`} title="गाड़ी का Tax Invoice" style={act}>🧾</button></>}
+                {canEdit && <><button type="button" onClick={() => on.edit(c)} aria-label={`${c.name} सुधारें`} style={act}>✏️</button><button type="button" onClick={() => on.bill(c)} aria-label={`${c.name} का Tax Invoice`} title="गाड़ी का Tax Invoice" style={act}>🧾</button></>}
               </div>
             </article>);
         })}
@@ -109,7 +108,7 @@ export function CustForm({ f, set, view, save, close, edit, del }) {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}><b style={{ flex: 1, fontSize: 17 }}>{view ? `👁️ ${f.name}` : '✏️ ग्राहक सुधारें'}</b><button type="button" onClick={close} aria-label="बंद करें" style={{ ...btn('#fff', C.ink, C.line), padding: '6px 12px' }}>✕</button></div>
         <Head>👤 ग्राहक</Head>{view ? PERSON.map(([k, l]) => row(l, f[k])) : <div style={two}>{PERSON.map(([k, l]) => inp(l, f[k], x => set({ ...f, [k]: x })))}</div>}
         <Head>🏍️ गाड़ी</Head>{view ? CAR.map(([k, l, t]) => row(l, t ? (v[k] ? fmt(v[k]) : '') : v[k])) : <div style={two}>{CAR.map(([k, l, t]) => inp(l, t ? String(v[k] || '').slice(0, 10) : v[k], x => set({ ...f, linkedVehicle: { ...v, [k]: x } }), t))}</div>}
-        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>{view ? <button type="button" onClick={edit} style={{ ...btn(C.ink), flex: 1, padding: 12 }}>✏️ सुधारें</button> : <button type="button" onClick={save} style={{ ...btn(C.green), flex: 1, padding: 12 }}>✅ सेव करें</button>}<button type="button" onClick={close} style={{ ...btn('#fff', C.ink, C.line), flex: 1, padding: 12 }}>बंद करें</button></div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>{view ? edit && <button type="button" onClick={edit} style={{ ...btn(C.ink), flex: 1, padding: 12 }}>✏️ सुधारें</button> : <button type="button" onClick={save} style={{ ...btn(C.green), flex: 1, padding: 12 }}>✅ सेव करें</button>}<button type="button" onClick={close} style={{ ...btn('#fff', C.ink, C.line), flex: 1, padding: 12 }}>बंद करें</button></div>
         {view && del && <button type="button" onClick={del} style={{ background: 'none', border: 'none', color: C.red, fontWeight: 800, fontSize: 13.5, width: '100%', padding: '14px 0 0', cursor: 'pointer' }}>🗑️ यह ग्राहक हटाएँ</button>}
       </div>
     </div>
@@ -132,7 +131,7 @@ export function OldBikes({ list, edit, del, add, canDel }) {
             <div style={{ display: 'flex', gap: 8 }}><b style={{ flex: 1, minWidth: 0, fontSize: 15.5, overflowWrap: 'anywhere' }}>{b.veh} {b.mdl}</b><span style={{ background: done ? '#e2e8f0' : '#dcfce7', color: done ? '#334155' : '#166534', borderRadius: 99, padding: '3px 9px', fontSize: 12, fontWeight: 800, alignSelf: 'flex-start' }}>{done ? 'बिक गई' : 'खड़ी है'}</span></div>
             <div style={small}>{[b.regNo, b.color, b.year, (b.regOwnerName || '') && `RC: ${b.regOwnerName}`].filter(Boolean).join(' · ')}</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>{side('किससे ली', b.exchangeCustName || b.custName, b.exchangeCustMob || b.custMob, b.psPrice)}{side('किसे बेची', b.buyerName, b.buyerMob, b.slPrice)}</div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 9 }}>{num(b.slPrice) > 0 && <b style={{ color: p < 0 ? BAD : GOOD }}>{p < 0 ? '▼' : '▲'} {money(Math.abs(p))} {p < 0 ? 'घाटा' : 'फ़ायदा'}</b>}<button type="button" onClick={() => edit(i)} style={{ ...btn('#fff', C.ink, C.line), padding: '7px 10px', marginLeft: 'auto' }}>✏️ खोलें</button>{canDel && <button type="button" onClick={() => del(i)} aria-label="हटाएँ" style={{ ...btn('#fff', C.red, C.line), padding: '7px 10px' }}>🗑️</button>}</div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 9 }}>{num(b.slPrice) > 0 && <b style={{ color: p < 0 ? BAD : GOOD }}>{p < 0 ? '▼' : '▲'} {money(Math.abs(p))} {p < 0 ? 'घाटा' : 'फ़ायदा'}</b>}{canDel && <button type="button" onClick={() => edit(i)} style={{ ...btn('#fff', C.ink, C.line), padding: '7px 10px', marginLeft: 'auto' }}>✏️ खोलें</button>}{canDel && <button type="button" onClick={() => del(i)} aria-label="हटाएँ" style={{ ...btn('#fff', C.red, C.line), padding: '7px 10px' }}>🗑️</button>}</div>
           </article>); })}
       </div>
       {rows.length > n && <button type="button" onClick={() => setN(n + 40)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', padding: 13, marginTop: 8 }}>और दिखाएँ ({rows.length - n} बाक़ी)</button>}

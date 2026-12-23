@@ -6,6 +6,7 @@
 //   PartSheet   एक part का पूरा खाता + "गिनकर भरें"
 // server: routes/inventory.js · नियम: utils/inventory.js
 // ════════════════════════════════════════════════════════════════════════════
+import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
@@ -291,7 +292,7 @@ function AddToday({ d, onDone, onErr }) {
 }
 
 /** एक part का खाता */
-export function PartSheet({ id, part, onClose }) {
+export function PartSheet({ id, part, onClose, owner = isOwner() }) {
   const nav = useNavigate(), [d, setD] = useState(null), [err, setErr] = useState(''), [cnt, setCnt] = useState(''), [min, setMin] = useState(part?.min ? String(part.min) : ''), [busy, setBusy] = useState(false), [ok, setOk] = useState('');
   const load = useCallback(() => apiFetch(`/api/inventory/moves?id=${id}`).then(setD).catch(e => setErr(e.message)), [id]);
   useEffect(() => { load(); const k = e => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [load, onClose]);
@@ -318,13 +319,13 @@ export function PartSheet({ id, part, onClose }) {
           </div>
           <p style={{ ...small, margin: '0 0 8px' }}>{p.est ? `≈ यह stock ख़रीद और bill के हिसाब से निकला है, गिना नहीं गया।${d.gap ? ` ${n0(d.gap)} नग ऐसे लगे जिनकी ख़रीद Excel में नहीं है।` : ''} एक बार गिनकर भर दें, फिर पक्का रहेगा।` : `✅ ${p.counted ? `${fmt(p.counted)} को` : ''} गिनकर भरा गया। उसके बाद का हर आना-जाना इसी पर जुड़ता-घटता है।`}</p>
           <AddToday d={d} onDone={async say => { setOk(say); setErr(''); await load(); window.dispatchEvent(new Event('vp-stock')); }} onErr={setErr} />
-          <details style={{ background: C.soft, borderRadius: 10, padding: 10, marginBottom: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5 }}>🔢 गिनकर stock ठीक करें, या "कम बचे" की सीमा भरें</summary>
+          {owner && <details style={{ background: C.soft, borderRadius: 10, padding: 10, marginBottom: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5 }}>🔢 गिनकर stock ठीक करें, या "कम बचे" की सीमा भरें</summary>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
             <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 130px' }}>दुकान में गिनकर कितने हैं?<input type="number" min="0" inputMode="numeric" value={cnt} onChange={e => setCnt(e.target.value)} placeholder={String(p.stock)} style={fld} /></label>
             <button type="button" disabled={busy || !num} onClick={() => save({ stock: Number(cnt), counted: true }, `stock ${Number(cnt)} पक्का हुआ`)} style={{ ...btn(C.green), opacity: num ? 1 : .45 }}>🔢 यही stock है</button>
             <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 110px' }}>कितने बचें तो बताएँ<input type="number" min="0" inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} placeholder="0" style={fld} /></label>
             <button type="button" disabled={busy} onClick={() => save({ minStock: Math.max(0, Number(min) || 0) }, 'सीमा सेव हुई')} style={btn('#fff', C.ink, C.line)}>सेव</button>
-          </div></details>
+          </div></details>}
           <H sub={`${n0(d.total)} बार बदला, नया ऊपर`}>📒 पूरा खाता</H>
           {!d.list.length && <p style={small}>अभी कोई ख़रीद या bill नहीं।</p>}
           {d.list.map((x, i) => <MoveRow key={i} x={x} nav={nav} part={false} />)}

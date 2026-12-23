@@ -42,7 +42,7 @@ export function Space({ auto }) {
     }
     go.current = false; lock?.release?.().catch(() => {}); await load(); setMv({ ...S, on: false });
   };
-  const pct = d ? d.total / d.limit * 100 : 0, g = d && growth(d.log, d.total, d.limit), top = d?.rows[0]?.b || 1, tone = pct > 82 ? BAD : pct > 60 ? AMBER : GOOD;
+  const pct = d ? d.total / d.limit * 100 : 0, g = d && growth(d.log, d.total, d.limit), mine = d ? d.rows.filter(r => r.app !== 'fin') : [], fin = d ? d.finRows || d.rows.filter(r => r.app === 'fin') : [], top = mine[0]?.b || 1, tone = pct > 82 ? BAD : pct > 60 ? AMBER : GOOD;
   return <section ref={box} style={{ ...card, scrollMarginTop: 70 }}>
     <b style={{ fontSize: 15.5 }}>💾 Database की जगह</b>
     {!d && <div style={small}>कितनी भरी है, किस चीज़ ने कितनी ली, और रोज़ कितनी बढ़ रही है।</div>}
@@ -59,10 +59,18 @@ export function Space({ auto }) {
           : <><b>☁️ {size(d.docs.b)} ख़ाली हो सकती है</b><div style={{ margin: '3px 0 0' }}>{d.docs.n.toLocaleString('en-IN')} पुराने दस्तावेज़ पूरे-के-पूरे database में रखे हैं। नए वाले Cloudinary पर जाते हैं, इन्हें भी वहीं भेज दें।</div></>}
         {mv?.on ? <button type="button" onClick={() => { go.current = false; }} style={{ ...btn('#fff', C.ink, C.line), marginTop: 8 }}>⏸️ रोकें</button> : d.docs.b > MB && <button type="button" disabled={busy} onClick={move} style={{ ...btn(C.navy), marginTop: 8 }}>{mv ? '▶️ बाक़ी भेजें' : '☁️ Cloudinary पर भेजें'}</button>}
       </div>}
-      <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{d.rows.map(r => <li key={r.c} style={{ padding: '6px 0', borderTop: `1px solid ${C.line}` }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><span style={{ overflowWrap: 'anywhere' }}>{r.t}{r.app === 'fin' && <span style={small}> · फ़ाइनेंस ऐप</span>}</span><b style={{ whiteSpace: 'nowrap' }}>{size(r.b)}</b></div>
-        <Bar pct={r.b / top * 100} color={r.app === 'fin' ? '#94a3b8' : '#2a78d6'} /><div style={{ ...small, marginTop: 2 }}>{r.n.toLocaleString('en-IN')} record</div></li>)}</ul>
+      <div style={{ fontWeight: 900, marginTop: 12 }}>🏍️ VP Honda ऐप ने किसमें कितनी ली</div>
+      <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>{mine.map(r => <li key={r.c} style={{ padding: '6px 0', borderTop: `1px solid ${C.line}` }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><span style={{ overflowWrap: 'anywhere' }}>{r.t}</span><b style={{ whiteSpace: 'nowrap' }}>{size(r.b)}</b></div>
+        <Bar pct={r.b / top * 100} color="#2a78d6" /><div style={{ ...small, marginTop: 2 }}>{r.n.toLocaleString('en-IN')} record</div></li>)}</ul>
       {d.more.n > 0 && <div style={{ ...small, marginTop: 6 }}>और {d.more.n} छोटी सूचियाँ, कुल {size(d.more.b)}</div>}
+      {/* 🆕 🏦 फ़ाइनेंस ऐप अलग: क्यों दिख रहा है, और असर क्या है */}
+      {d.fin > MB / 10 && <details style={{ marginTop: 12, background: C.soft, borderRadius: 10, padding: 10 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 900 }}>🏦 फ़ाइनेंस ऐप का data: {size(d.fin)} <span style={small}>(यहाँ क्यों है?)</span></summary>
+        <p style={{ margin: '8px 0 0', lineHeight: 1.6 }}>यह VP Honda का data नहीं है। दोनों ऐप के Render में एक ही database का पता (<b>MONGODB_URI</b>) डला हुआ है, इसलिए दोनों की सूचियाँ एक ही जगह रखी जाती हैं।</p>
+        <p style={{ margin: '6px 0 0', lineHeight: 1.6 }}>VP Honda के पेज इन सूचियों को नहीं पढ़ते, इसलिए ये ग्राहक, बिक्री या कमाई की गिनती में नहीं जुड़तीं। असर सिर्फ़ जगह पर है: 512 MB दोनों ऐप में बँटती है। इसे यहाँ से मत मिटाएँ, यह फ़ाइनेंस ऐप का असली data है।</p>
+        <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>{fin.map(r => <li key={r.c} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderTop: `1px solid ${C.line}` }}><span style={{ overflowWrap: 'anywhere' }}>{r.t} <span style={small}>{r.n.toLocaleString('en-IN')} record</span></span><b style={{ whiteSpace: 'nowrap' }}>{size(r.b)}</b></li>)}</ul>
+      </details>}
     </>}
     <button type="button" disabled={busy} onClick={load} style={{ ...btn(d ? '#fff' : C.navy, d ? C.ink : '#fff', C.line), marginTop: 10 }}>{busy ? '⏳ देख रहे हैं…' : d ? '🔄 फिर देखें' : '💾 जगह देखें'}</button>
   </section>;
