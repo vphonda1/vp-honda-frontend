@@ -2,7 +2,7 @@
 // components/SpaceSpeed.jsx — 💾 database की जगह और ⚡ ऐप की speed, असली सर्वर पर नापी हुई 🆕
 // ════════════════════════════════════════════════════════════════════════════
 // Reports → औज़ार. दोनों सिर्फ़ बटन दबाने पर चलते हैं, इसलिए ऐप पर रोज़ का कोई बोझ नहीं.
-// server: GET /api/storage/space (utils/dbSpace.js) · POST /api/storage/vault-strip (दोहरी copy हटाना)
+// server: GET /api/storage/space (utils/dbSpace.js) · POST /api/storage/docs-cloud (पुराने दस्तावेज़ Cloudinary पर, utils/docsCloud.js)
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiFetch } from '../utils/apiConfig';
@@ -25,9 +25,22 @@ export function Space({ auto }) {
   const [d, setD] = useState(null), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), box = useRef(null);
   const load = useCallback(async () => { setBusy(true); setMsg(''); try { setD(await apiFetch('/api/storage/space')); } catch (e) { setMsg(`⚠️ ${e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं।' : e.message}`); } setBusy(false); }, []);
   useEffect(() => { if (auto) { box.current?.scrollIntoView({ block: 'start' }); load(); } }, [auto, load]);
-  const strip = async () => {
-    if (!window.confirm(`${d.dup.n} दस्तावेज़ों की दोहरी copy हटाएँ?\n\nवही फ़ाइल Cloudinary पर रहती है और ऐप में वैसे ही खुलेगी। करीब ${size(d.dup.b)} जगह ख़ाली होगी।`)) return;
-    setBusy(true); try { const o = await apiFetch('/api/storage/vault-strip?confirm=STRIP-DUPLICATE-BASE64', { method: 'POST' }); await load(); setMsg(`✅ ${o['साफ़_किए'] ?? ''} दस्तावेज़ों की दोहरी copy हट गई`); } catch (e) { setMsg(`⚠️ ${e.message}`); } setBusy(false);
+  // ☁️ पुराने दस्तावेज़ Cloudinary पर — एक बार में 8. पेज खुला रहे; बंद हो जाए तो अगली बार वहीं से आगे
+  const [mv, setMv] = useState(null), go = useRef(false);
+  useEffect(() => () => { go.current = false; }, []);
+  const move = async () => {
+    if (!window.confirm(`${d.docs.n.toLocaleString('en-IN')} पुराने दस्तावेज़ Cloudinary पर भेजें? करीब ${size(d.docs.b)} जगह ख़ाली होगी।\n\n• नए दस्तावेज़ भी वहीं जाते हैं। ऐप में सब वैसे ही खुलेंगे।\n• हर फ़ाइल पहुँचकर हूबहू मिल जाए, तभी database वाली copy हटती है।\n• काम सर्वर करता है, फ़ोन का data नहीं लगता। बस यह पेज खुला रखें; बीच में रुके तो बाद में वहीं से आगे चलेगा।`)) return;
+    const S = { done: 0, b: 0, skip: [], why: '', all: d.docs.n }; let miss = 0; const t0 = Date.now(); go.current = true; setMsg(''); setMv({ ...S, on: true });
+    const lock = await navigator.wakeLock?.request?.('screen').catch(() => null);          // screen बंद हो तो फ़ोन काम रोक देता है
+    while (go.current) {
+      try {
+        const o = await apiFetch('/api/storage/docs-cloud', { method: 'POST', body: JSON.stringify({ cloud: import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'vphonda', preset: import.meta.env.VITE_CLOUDINARY_PRESET || 'vp_honda_docs', skip: S.skip, n: 8 }) });
+        miss = 0; S.done += o.done; S.b += o.b; S.skip.push(...o.bad); if (o.why) S.why = o.why;
+        if (o.stop || o.end || (!S.done && S.skip.length >= 8)) break;                    // Cloudinary ने मना किया, सब हो गए, या पहली टुकड़ी में एक भी नहीं गई
+      } catch (e) { S.why = e.message; if (++miss >= 3) break; await new Promise(r => setTimeout(r, 4000)); }
+      setMv({ ...S, on: true, left: S.done ? Math.ceil((Date.now() - t0) / S.done * (S.all - S.done - S.skip.length) / 60000) : 0 });
+    }
+    go.current = false; lock?.release?.().catch(() => {}); await load(); setMv({ ...S, on: false });
   };
   const pct = d ? d.total / d.limit * 100 : 0, g = d && growth(d.log, d.total, d.limit), top = d?.rows[0]?.b || 1, tone = pct > 82 ? BAD : pct > 60 ? AMBER : GOOD;
   return <section ref={box} style={{ ...card, scrollMarginTop: 70 }}>
@@ -39,11 +52,17 @@ export function Space({ auto }) {
       <Bar pct={pct} color={tone} />
       <p style={{ margin: '9px 0 0', lineHeight: 1.6 }}>{!g || !g.days ? 'आज से रोज़ का आँकड़ा लिखा जा रहा है। कुछ दिन बाद यहीं दिखेगा कि जगह कितनी बढ़ रही है।' : <>पिछले {g.days} दिन में <b>{g.up > 0 ? `${g.up} MB बढ़ा` : g.up < 0 ? `${-g.up} MB घटा` : 'कुछ नहीं बढ़ा'}</b>{g.months !== null ? `। इसी रफ़्तार से भरने में ${g.months >= 24 ? `${Math.floor(g.months / 12)} साल` : `${g.months} महीने`} लगेंगे।` : '।'}</>}</p>
       <div style={{ ...small, marginTop: 6 }}>VP Honda {size(d.vp)}{d.fin > 0 ? ` · फ़ाइनेंस ऐप ${size(d.fin)}` : ''}{d.rest > MB / 10 ? ` · बाक़ी ${size(d.rest)}` : ''}{d.other > MB ? ` · इसी cluster के दूसरे database ${size(d.other)}` : ''}</div>
+      {(mv || d.docs.b > MB) && <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#eff6ff', border: '1px solid #93c5fd' }}>
+        {mv ? <div role="status"><b>{mv.on ? `☁️ भेज रहे हैं… ${mv.done} / ${mv.all}` : mv.done ? `✅ ${mv.done} दस्तावेज़ भेजे, ${size(mv.b * 4 / 3)} ख़ाली हुई` : '⚠️ दस्तावेज़ नहीं गए, सब database में सुरक्षित हैं'}</b>
+          {mv.on && <div style={{ margin: '7px 0 2px' }}><Bar pct={mv.done / mv.all * 100} color="#2a78d6" />{mv.left > 0 && <div style={{ ...small, marginTop: 4 }}>करीब {mv.left} मिनट और · पेज खुला रखें</div>}</div>}
+          {mv.skip.length > 0 && <div style={{ ...small, marginTop: 4, overflowWrap: 'anywhere' }}>{mv.skip.length} नहीं गए, वे database में वैसे ही हैं। कारण: {mv.why}</div>}{!mv.skip.length && !mv.on && mv.why && <div style={{ ...small, marginTop: 4 }}>{mv.why}</div>}</div>
+          : <><b>☁️ {size(d.docs.b)} ख़ाली हो सकती है</b><div style={{ margin: '3px 0 0' }}>{d.docs.n.toLocaleString('en-IN')} पुराने दस्तावेज़ पूरे-के-पूरे database में रखे हैं। नए वाले Cloudinary पर जाते हैं, इन्हें भी वहीं भेज दें।</div></>}
+        {mv?.on ? <button type="button" onClick={() => { go.current = false; }} style={{ ...btn('#fff', C.ink, C.line), marginTop: 8 }}>⏸️ रोकें</button> : d.docs.b > MB && <button type="button" disabled={busy} onClick={move} style={{ ...btn(C.navy), marginTop: 8 }}>{mv ? '▶️ बाक़ी भेजें' : '☁️ Cloudinary पर भेजें'}</button>}
+      </div>}
       <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{d.rows.map(r => <li key={r.c} style={{ padding: '6px 0', borderTop: `1px solid ${C.line}` }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><span style={{ overflowWrap: 'anywhere' }}>{r.t}{r.app === 'fin' && <span style={small}> · फ़ाइनेंस ऐप</span>}</span><b style={{ whiteSpace: 'nowrap' }}>{size(r.b)}</b></div>
         <Bar pct={r.b / top * 100} color={r.app === 'fin' ? '#94a3b8' : '#2a78d6'} /><div style={{ ...small, marginTop: 2 }}>{r.n.toLocaleString('en-IN')} record</div></li>)}</ul>
       {d.more.n > 0 && <div style={{ ...small, marginTop: 6 }}>और {d.more.n} छोटी सूचियाँ, कुल {size(d.more.b)}</div>}
-      {d.dup.b > MB && <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#fffbeb', border: '1px solid #fcd34d' }}><b>{size(d.dup.b)} बेकार भरी है</b><div style={{ margin: '3px 0 8px' }}>{d.dup.n} दस्तावेज़ Cloudinary पर भी हैं और database में भी। यहाँ वाली copy की ज़रूरत नहीं।</div><button type="button" disabled={busy} onClick={strip} style={btn(AMBER)}>🧽 दोहरी copy हटाएँ</button></div>}
     </>}
     <button type="button" disabled={busy} onClick={load} style={{ ...btn(d ? '#fff' : C.navy, d ? C.ink : '#fff', C.line), marginTop: 10 }}>{busy ? '⏳ देख रहे हैं…' : d ? '🔄 फिर देखें' : '💾 जगह देखें'}</button>
   </section>;
