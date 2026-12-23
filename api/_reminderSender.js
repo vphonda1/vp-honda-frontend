@@ -17,6 +17,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { buildReminders, ladderRung, istDay } from '../src/utils/reminderEngine.js';
 import { buildBook, bookToMap, partsNeed } from '../src/utils/serviceBook.js';
+export { linkRecords } from '../src/utils/serviceBook.js';                     // backend utils/billDates.js के लिए
 
 const DAY = 86400000;
 // ⏰ vercel.json के crons से मेल खाते हैं (IST)
@@ -52,15 +53,16 @@ const F = l => Object.fromEntries(l.split(' ').map(k => [k, 1]));
 /** 📒 database → हर गाड़ी का पन्ना (utils/serviceBook.js). Reminders पेज, notification और सहायक — तीनों यहीं से */
 export async function readBook(db, today) {
   const all = async (name, q = {}, projection) => { try { return await db.collection(name).find(q, projection ? { projection } : undefined).toArray(); } catch { return []; } };
-  const [sd, customers, rto, invoices, records, parts] = await Promise.all([
+  const [sd, customers, rto, invoices, records, parts, shop] = await Promise.all([
     db.collection('servicedatas').find({}).toArray(),              // यह न मिले तो error ऊपर जाए (slot दोबारा चलेगा)
     all('customers', {}, F('customerName name phone mobileNo registrationNo regNo vehicleModel chassisNo invoiceDate insDate')),
     all('rtorecords', {}, F('name phone model regNo rtoDate insDate saleDate doneInApp chassisNo customerId')),
     all('invoices', { invoiceType: { $ne: 'vehicle' } }, F('invoiceType invoiceNumber invoiceDate customerName customerPhone vehicle regNo frameNo serviceKm serviceNumber serviceType serviceDetails.service serviceDetails.serviceKm serviceDetails.serviceType vehicleDetails.name vehicleDetails.regNo vehicleDetails.chassisNo items.partNo items.description items.quantity items.qty parts.partNo parts.description parts.quantity')),
     all('servicerecords', {}),
     all('parts', {}, F('partNumber partNo aliases stock')),
+    all('shopsettings', { key: 'main' }, { service: 1 }),          // ⚙️ सर्विस कितने दिन / KM पर
   ]);
-  return buildBook({ sd, customers, rto, invoices, records, parts }, today);
+  return buildBook({ sd, customers, rto, invoices, records, parts, gaps: shop[0]?.service }, today);
 }
 
 /** सारे रिमाइंडर (पूरे हुए और टाले हुए भी) + 🔩 आने वाली सर्विस के parts */
