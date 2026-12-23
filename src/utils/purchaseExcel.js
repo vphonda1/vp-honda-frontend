@@ -12,7 +12,8 @@ const key = v => s(v).toLowerCase().replace(/[^a-z%]/g, '');
 const isDate = v => v instanceof Date;
 
 function table(XLSX, wb, name, cols) {
-  const sheet = wb.SheetNames.find(x => key(x) === key(name) && s(x).toLowerCase() === name.toLowerCase());
+  const first = new RegExp(`^${name.replace(/_/g, '[_ ]')}(?![a-z])`, 'i');            // "RAJ", "Raj (2)", "RAJ PARTS" — सब चलेगा, पर "Raju" नहीं
+  const sheet = wb.SheetNames.find(x => s(x).toLowerCase() === name.toLowerCase()) || (name !== 'Parts' && wb.SheetNames.find(x => first.test(s(x))));
   if (!sheet) return null;
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, defval: '' });
   const head = (rows[0] || []).map(key), ix = {};
@@ -34,18 +35,19 @@ export function readPurchases(XLSX, wb, toDay) {
     const qty = n(r.qty), unit = r2(r.rate), total = r2(unit * qty);        // SAHU में helmet का जोड़ दूसरे कॉलम में लिखा है, इसलिए दाम × मात्रा
     return { date: toDay(r.date), code: '', name: s(r.name).toUpperCase(), hsn: '', mrp: 0, unitPrice: unit, qty, uom: 'Nos', discPct: 0, discAmt: 0, taxable: total, gstRate: 0, gst: 0, total, remark: '', sheet, supplier };
   });
+  const bad = [];                                                           // मात्रा लिखी है पर रक़म या तारीख़ नहीं — बताना है, चुपचाप नहीं छोड़ना
   const read = (rows, acc, sheet, supplier) => {
     const out = []; let day = '';
-    for (const r of rows || []) {
+    for (const [i, r] of (rows || []).entries()) {
       if (isDate(r.sno)) { day = ''; continue; }                              // महीने का जोड़
       const d = isDate(r.date) || r.date ? toDay(r.date) : ''; if (d) day = d;
       const qty = n(r.qty), total = r2(r.total), taxable = r2(r.taxable), name = s(r.name), code = /^[^#]*[A-Za-z0-9].{3,}/.test(s(r.code)) ? s(r.code) : '';                  // "0", "\\" जैसे कचरे को code मत मानो
-      if (!(qty > 0) || !(total > 0) || !(name || code) || !day || (acc && !name)) continue;
+      if (!(qty > 0) || !(total > 0) || !(name || code) || !day || (acc && !name)) { if (!acc && qty > 0 && code && name) bad.push({ sheet, row: i + 2, name }); continue; }
       const gst = r2(n(r.sga) + n(r.cga)), gstRate = acc ? Math.round(taxable ? gst / taxable * 100 : 0) : n(r.sg) + n(r.cg);
       out.push({ date: d || day, code, name, hsn: /^\d{4,8}$/.test(s(r.hsn)) ? s(r.hsn) : '', mrp: r2(r.mrp), unitPrice: acc ? r2((taxable + n(r.discAmt)) / qty) : r2(r.unit), qty, uom: acc ? 'Nos' : s(r.uom), discPct: r2(r.disc), discAmt: r2(r.discAmt), taxable, gstRate, gst, total, remark: acc && Number.isNaN(Number(s(r.remark))) ? s(r.remark) : '', sheet, supplier });
     }
     return out;
   };
   const parts = [...read(P, false, 'Parts', 'HONDA'), ...read(R, false, 'RAJ', 'RAJ'), ...plain(K, 'Akash', 'AKASH')], acc = [...read(A, true, 'AcS_SUR', 'SURANA'), ...plain(H, 'AcS SAHU', 'SAHU')];
-  return { ok: parts.length + acc.length > 0, parts, acc, error: 'Parts / AcS_SUR में कोई ख़रीद नहीं मिली' };
+  return { ok: parts.length + acc.length > 0, parts, acc, bad, error: 'Parts / AcS_SUR में कोई ख़रीद नहीं मिली' };
 }

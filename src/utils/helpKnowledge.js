@@ -678,7 +678,10 @@ export const FAQS = [
   { q: 'शोरूम का पता और खुलने का समय?', a: 'VP Honda, नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल (म.प्र.) — शोरूम रोज़ लगभग 11 घंटे खुला रहता है।', guide: null, link: null },
   { q: 'फ़ोटो अपलोड नहीं हो रही?', a: 'Internet जाँचें। बहुत बड़ी फ़ोटो अपने-आप छोटी होती है — थोड़ा रुककर फिर कोशिश करें।', guide: 'documents', link: '/documents' },
   { q: 'आज आया माल stock में कैसे जोड़ें?', a: 'Parts इन्वेंटरी → "📦 stock सूची" में part पर दबाएँ → "कितने नग" लिखें → "✅ जोड़ें"। तारीख़ अपने-आप आज की रहती है।', guide: 'parts-entry', link: '/parts?tab=list' },
-  { q: 'Akash या RAJ sheet वाला माल कहाँ दिखेगा?', a: 'Parts इन्वेंटरी → "🔩 Parts ख़रीद"। Akash sheet में Part No नहीं होता, इसलिए ऊपर "🧩 यह कौन-सा part है?" में एक बार बता दें, फिर अगली बार अपने-आप जुड़ेगा।', guide: 'parts', link: '/parts?tab=buy' },
+  { q: 'RAJ sheet के parts कहाँ दिखेंगे?', a: 'Parts इन्वेंटरी → "🔩 Parts ख़रीद" → ऊपर "RAJ" दबाएँ। सिर्फ़ RAJ का पूरा हिसाब खुलेगा: कितने का आया, क्या-क्या आया, महीने-वार, आज कितना बचा और पूरी sheet। stock और "आया" में यह पहले से जुड़ा रहता है। "राज से क्या-क्या आया" पूछ भी सकते हैं।', guide: 'parts', link: '/parts?tab=buy&from=RAJ' },
+  { q: 'Akash sheet वाला माल कहाँ दिखेगा?', a: 'Parts इन्वेंटरी → "🔩 Parts ख़रीद" → ऊपर "AKASH"। Akash sheet में Part No नहीं होता, इसलिए ऊपर "🧩 यह कौन-सा part है?" में एक बार बता दें, फिर अगली बार अपने-आप जुड़ेगा।', guide: 'parts', link: '/parts?tab=buy' },
+  { q: 'RAJ sheet का माल ऐप में नहीं दिख रहा?', a: 'इंपोर्ट केंद्र में नई Veh Details Excel चुनें और "🔩 Parts ख़रीद (Parts, RAJ, Akash)" पर टिक रखकर import करें। उसी पंक्ति में लिखा आता है कि RAJ की कितनी पंक्तियाँ मिलीं; न मिले तो पीले रंग में चेतावनी आती है। Reports पेज भी बताता है कि कौन-सी sheet छूटी है।', guide: 'import-center', link: '/data-import' },
+  { q: 'HONDA और RAJ को अलग-अलग parts की सूची कैसे भेजें?', a: 'Parts इन्वेंटरी → "🛒 क्या मँगाना है" में हर नाम का हरा बटन है। जो part पिछली बार जिससे आया था, वह उसी की सूची में जाता है। बटन दबाते ही WhatsApp खुलेगा।', guide: 'parts', link: '/parts' },
   { q: 'login करते समय OTP ईमेल पर नहीं आया?', a: 'पहले spam/promotions देखें, 1 मिनट बाद "दोबारा भेजें" दबाएँ। "मालिक की ऐप पर" लिखा आए तो मालिक से OTP पूछ लें।', guide: 'login-pin' },
   { q: 'स्टाफ़ का OTP मालिक के पास आया, कहाँ दिखेगा?', a: 'notification पर दबाएँ, OTP का डिब्बा खुल जाएगा। ऐप सीधे खोलें तो भी 2–3 सेकंड में दिखता है। उसमें यह भी लिखा होता है कि ईमेल क्यों नहीं गया। OTP 10 मिनट चलता है।', guide: 'staff-login' },
   { q: 'स्टाफ़ के login पर OTP कैसे चालू या बंद करें?', a: 'मालिक ऊपर अपने नाम पर दबाकर "🔑 मेरा login" खोलें → "स्टाफ़ के login पर ईमेल OTP" में हर login पर, सिर्फ़ नए फ़ोन पर, या बंद चुनें।', guide: 'login-pin' },
@@ -1005,6 +1008,16 @@ const PART_NAMES = new Set(normalize(`
 `).split(' '));
 const PART_HINT  = ['पार्ट', 'पार्ट्स', 'part', 'parts', 'स्पेयर', 'spare', 'पुर्जा', 'पुर्जे'];
 const STOCK_HINT = ['स्टॉक', 'stock', 'बचा', 'बचे', 'बची', 'bacha', 'bache', 'उपलब्ध', 'available', 'दाम', 'कीमत', 'रेट', 'price', 'rate'];
+// 🆕 🏪 माल किससे आया — "राज का माल", "RAJ sheet", "आकाश से क्या-क्या ख़रीदा". ये नाम ग्राहकों के भी होते हैं, इसलिए साथ में माल / sheet / ख़रीद जैसा शब्द ज़रूरी
+const SUPPLIERS  = { राज: 'RAJ', raj: 'RAJ', आकाश: 'AKASH', अकाश: 'AKASH', akash: 'AKASH', साहू: 'SAHU', sahu: 'SAHU', सुराना: 'SURANA', surana: 'SURANA', होंडा: 'HONDA', honda: 'HONDA' };
+const GOODS      = ['माल', 'maal', 'mal', 'सामान', 'saman', 'शीट', 'sheet', 'ख़रीद', 'खरीद', 'ख़रीदा', 'खरीदा', 'ख़रीदे', 'खरीदे', 'ख़रीदी', 'खरीदी', 'kharida', 'kharid', 'मँगाया', 'मंगाया', 'मँगाए', 'मंगाए', 'accessories', 'एक्सेसरीज'];
+function supplierOf(words, partWord) {
+  const i = words.findIndex(w => SUPPLIERS[w]); if (i < 0) return '';
+  const next = words[i + 1] || '', goods = partWord || words.some(w => GOODS.some(g => normalize(g) === w));
+  if (SUPPLIERS[words[i]] === 'HONDA' && !['से', 'se'].includes(next)) return '';            // "Honda Activa के parts" = गाड़ी का नाम
+  if (['सिंह', 'singh', 'कुमार', 'kumar'].includes(next) || words.some(w => ['पैसा', 'पैसे', 'रसीद', 'बाकी', 'बकाया', 'गाड़ी', 'नंबर', 'सर्विस'].map(normalize).includes(w))) return '';
+  return goods || (['से', 'se'].includes(next) && words.some(w => ['आया', 'आए', 'आई', 'aaya', 'aya'].includes(w)) && words.some(w => ['कितना', 'कितने', 'क्या', 'kitna', 'kya'].includes(w))) ? SUPPLIERS[words[i]] : '';
+}
 const BILL_HINT  = ['बिल', 'बिलों', 'bill', 'bills', 'इनवॉइस', 'इनवाइस', 'invoice', 'invoices'];
 const DOUBLE     = ['डबल', 'दोहरे', 'दोहरा', 'दोहरी', 'double', 'duplicate', 'डुप्लीकेट'];
 
@@ -1062,6 +1075,8 @@ export function parseReportQuestion(q) {
   const applyWord = has(['आवेदन', 'अर्जी', 'अर्ज़ी', 'एप्लीकेशन', 'application', 'मंजूर', 'मंज़ूर', 'मंजूरी', 'मंज़ूरी', 'manjur', 'manjoor', 'approve', 'approval', 'अप्रूव']);
   // 🧾 बिजली, मेंटेनेंस, ख़र्च — "बिजली का बिल" गाड़ी/पार्ट्स का bill नहीं
   const expWord = has(['बिजली', 'electricity', 'bijli', 'मेंटेनेंस', 'मेंटीनेंस', 'maintenance', 'खर्च', 'ख़र्च', 'खर्चा', 'खर्चे', 'expense', 'expenses', 'kharch', 'kharcha']) && !vehWord && !has(['सर्विस', 'service', 'बैटरी', 'battery']);
+  const from = supplierOf(words, partWord);
+  if (from) { const r = parseReportQuestion(q.split(/\s+/).filter(w => !SUPPLIERS[normalize(w)]).join(' ') + ' parts ख़रीदे'); return { ...r, type: 'parts', status: 'bought', part: '', no: '', from, range: r.explicitRange ? r.range : 'all', force: true }; }
   if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
   else if (expWord) type = 'expense';
   else if (billNo && (billWord || /[a-z]\s*\//i.test(billNo))) { type = 'bills'; no = billNo; }
@@ -1174,6 +1189,7 @@ export function routeQuestion(q, path = '') {
   // 🧾 "bill 876", "डबल bill" · 🔩 "पार्ट 06455-KWP", "ब्रेक शू कितने बचे" — अंक मोबाइल के नहीं, bill/पार्ट के हैं
   if (report.type === 'bills' && (report.no || report.status === 'duplicate')) return { route: 'report', report, data };
   if (report.type === 'parts') {
+    if (report.from) return { route: 'report', report, data };
     if (!report.no) {
       // "पार्ट" के साथ बचा शब्द पार्ट का नाम है ("पार्ट carrier कितने बचे")
       const extra = data.name.split(' ').filter(w => w && !PART_NAMES.has(w));
@@ -1242,7 +1258,7 @@ const CHIPS = {
   '/sop':              [['आज किसने रिपोर्ट भरी', 'sop'], ['कल किसने रिपोर्ट भरी', 'sop'], ['दैनिक रिपोर्ट कैसे भरें', null]],
   '/sale-form':        [['कुल स्टॉक', 'stock'], ['इस महीने की सेल', 'sales'], ['नई बिक्री कैसे डालें', null], ['RTO किसका बाक़ी', 'rto']],
   '/service-form':     [['सर्विस कैसे दर्ज करें', null], ['अगले हफ़्ते सर्विस किसकी', 'servicedue'], ['आज के जॉब कार्ड', 'jobcard']],
-  '/parts-form':       [['parts stock में कैसे जोड़ें', null], ['इस महीने कितने parts ख़रीदे', 'parts'], ['कौन से पार्ट ख़त्म हैं', 'parts']],
+  '/parts-form':       [['parts stock में कैसे जोड़ें', null], ['इस महीने कितने parts ख़रीदे', 'parts'], ['राज से क्या-क्या माल आया', 'parts'], ['कौन से पार्ट ख़त्म हैं', 'parts']],
   '/accessory-form':   [['helmet stock में कैसे डालें', null], ['इस महीने कितने parts ख़रीदे', 'parts']],
   '/leave':            [['छुट्टी के आवेदन', 'leave'], ['छुट्टी का आवेदन कैसे करें', null], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff']],
   '/attendance-dashboard':[['आज कौन आया', 'staff'], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff'], ['पिछले महीने का हाज़िरी रजिस्टर', 'staff'], ['हाज़िरी की PDF कैसे निकालें', null]],

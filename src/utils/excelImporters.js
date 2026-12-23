@@ -328,8 +328,12 @@ const buyCard = (key, title, kind) => ({
   key, title, page: kind === 'acc' ? '/parts?tab=acc' : '/parts?tab=buy',
   detect: (XLSX, wb) => {
     const p = readPurchases(XLSX, wb, parseExcelDate), l = p[kind] || [];
-    const by = l.reduce((m, x) => { m[x.sheet] = (m[x.sheet] || 0) + 1; return m; }, {}), last = l.reduce((m, x) => (x.date > m ? x.date : m), '');
-    return l.length ? { ok: true, rows: l, line: `${Object.entries(by).map(([k, v]) => `${k} ${v}`).join(' + ')} पंक्तियाँ · ${l.reduce((t, x) => t + x.qty, 0)} नग · ${fmtINR(l.reduce((t, x) => t + x.total, 0))} · ${last.split('-').reverse().join('-')} तक` } : { ok: false, error: `${kind === 'acc' ? 'AcS_SUR' : 'Parts'} sheet में ख़रीद नहीं मिली` };
+    const by = l.reduce((m, x) => { const e = m[x.sheet] = m[x.sheet] || { n: 0, amt: 0 }; e.n++; e.amt += x.total; return m; }, {}), last = l.reduce((m, x) => (x.date > m ? x.date : m), '');
+    // 🆕 कोई sheet छूटे (नाम बदला, ख़ाली) तो बताओ — पहले चुपचाप छूट जाती थी
+    const no = (kind === 'acc' ? ['AcS_SUR', 'AcS SAHU'] : ['Parts', 'RAJ', 'Akash']).filter(x => !by[x]), warn = [];
+    if (no.length) warn.push(`${no.join(', ')} sheet इस file में नहीं मिली या ख़ाली है, उसका माल नहीं जुड़ेगा`);
+    if (kind === 'parts' && p.bad?.length) warn.push(`${p.bad.length} पंक्तियाँ छोड़ी जाएँगी (रक़म या तारीख़ नहीं): ${p.bad.slice(0, 4).map(b => `${b.sheet} की पंक्ति ${b.row}`).join(', ')}`);
+    return l.length ? { ok: true, rows: l, warn, line: `${Object.entries(by).map(([k, v]) => `${k} ${v.n} पंक्तियाँ (${fmtINR(v.amt)})`).join(' + ')} · ${l.reduce((t, x) => t + x.qty, 0)} नग · ${fmtINR(l.reduce((t, x) => t + x.total, 0))} · ${last.split('-').reverse().join('-')} तक` } : { ok: false, error: `${kind === 'acc' ? 'AcS_SUR' : 'Parts'} sheet में ख़रीद नहीं मिली` };
   },
   save: async (p) => {
     const o = await postJSON('/api/entry/stock/excel', { [kind]: p.rows }), r = o[kind] || {}, st = o.stock || {};
