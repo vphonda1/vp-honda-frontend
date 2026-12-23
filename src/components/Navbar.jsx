@@ -3,9 +3,25 @@ import { Link, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Menu, X, LogOut, Bell, MessageCircle } from 'lucide-react';
 import { Button } from "@/components/ui/button";
+import { apiFetch } from '../utils/apiConfig';
 
 // 🆕 🔑 मेरा login — username / password बदलना (नाम पर दबाने से; तभी download)
 const AccountModal = lazy(() => import('./AccountModal'));
+
+/** 💬 कितने नए संदेश: ऐप खुलने पर, सूचना आने पर, और ऐप पर लौटने पर (3 मिनट में एक बार से ज़्यादा नहीं) */
+function useChatCount(user) {
+  const [n, setN] = useState(0), on = !!user;
+  useEffect(() => {
+    if (!on) return undefined;
+    let last = 0, live = true;
+    const ask = (gap = 180000) => { if (document.hidden || Date.now() - last < gap) return; last = Date.now(); apiFetch('/api/messages/unread').then(x => live && setN(Number(x?.n) || 0)).catch(() => {}); };
+    const t = setTimeout(() => ask(0), 5000), v = () => ask(), set = e => { last = Date.now(); setN(Number(e.detail) || 0); }, sw = e => { if (e.data?.type === 'PUSH' && e.data.chat) ask(3000); };
+    document.addEventListener('visibilitychange', v); window.addEventListener('vp-chat-n', set); navigator.serviceWorker?.addEventListener?.('message', sw);
+    return () => { live = false; clearTimeout(t); document.removeEventListener('visibilitychange', v); window.removeEventListener('vp-chat-n', set); navigator.serviceWorker?.removeEventListener?.('message', sw); };
+  }, [on]);
+  return n;
+}
+const ChatDot = ({ n }) => (n > 0 ? <span style={{ position: 'absolute', top: 0, right: 0, minWidth: 17, height: 17, borderRadius: 9, background: '#facc15', color: '#0f172a', fontSize: 10.5, fontWeight: 900, display: 'grid', placeItems: 'center', padding: '0 4px' }}>{n > 99 ? '99+' : n}</span> : null);
 
 export default function Navbar({ user, onLogout }) {
   const [open, setOpen] = useState(false);
@@ -19,7 +35,7 @@ export default function Navbar({ user, onLogout }) {
   // 🆕 laptop की चौड़ाई में जितने links आएँ उतने ही सीधे; बाक़ी "और" में (पहले पट्टी स्क्रीन से बाहर चली जाती थी)
   const [winW, setWinW] = useState(() => window.innerWidth);
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
-  const navRef = useRef(null);
+  const navRef = useRef(null), chatN = useChatCount(user);
   const location = useLocation();
   // ⚠️ अब कुछ links में ?open= भी है (Dashboard का कोई हिस्सा), इसलिए pathname + search दोनों देखें
   const isActive = (p) => (location.pathname + location.search) === p || location.pathname === p;
@@ -48,6 +64,9 @@ export default function Navbar({ user, onLogout }) {
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
     { label:'Calendar',        path:'/calendar',             show: isStaff, icon:'📅' },
+    { label:'जन्मदिन',          path:'/birthdays',            show: isStaff, icon:'🎂' },   // 🆕 ग्राहक और नॉमिनी
+    { label:'मीटिंग (वीडियो)',   path:'/meeting',              show: isStaff, icon:'🎥' },   // 🆕
+    { label:'Team Chat',       path:'/chat',                 show: isStaff, icon:'💬' },
     { label:'Payments',        path:'/payments',             show: isStaff, icon:'💰' },
     { label:'Receipts',        path:'/received-payments',    show: isStaff, icon:'🧾' },
     { label:'Documents',       path:'/documents',            show: isStaff, icon:'📂' },
@@ -257,8 +276,8 @@ function SyncStatus() {
           <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
             <SyncStatus />
             <Link to="/chat" title="Team Chat"
-              className={`p-2 rounded-lg transition-all ${isActive('/chat') ? 'bg-white text-purple-600' : 'text-white hover:bg-white/20'}`}>
-              <MessageCircle size={16} />
+              className={`p-2 rounded-lg transition-all relative ${isActive('/chat') ? 'bg-white text-purple-600' : 'text-white hover:bg-white/20'}`}>
+              <MessageCircle size={16} /><ChatDot n={chatN} />
             </Link>
             <button type="button" onClick={() => setAccOpen(true)} title="मेरा login — username, password" className="bg-white/15 px-2.5 py-1 rounded-lg text-xs border border-white/20">
               <span className="font-bold text-white">🔑 {user?.name?.split(' ')[0] || 'User'}</span>
@@ -272,6 +291,8 @@ function SyncStatus() {
           {/* Mobile — offline/sync बिल्ला + hamburger */}
           <div className="lg:hidden flex items-center gap-1.5">
             <SyncStatus />
+            {/* 🆕 फ़ोन पर भी 💬 ऊपर ही, नए संदेश की गिनती के साथ */}
+            <Link to="/chat" aria-label={chatN ? `Team Chat, ${chatN} नए संदेश` : 'Team Chat'} className="p-2 rounded hover:bg-white/20 text-white relative"><MessageCircle size={20} /><ChatDot n={chatN} /></Link>
           <button onClick={() => setOpen(!open)} className="p-2 rounded hover:bg-white/20 text-white">
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -283,7 +304,7 @@ function SyncStatus() {
           <div className="lg:hidden pb-4 border-t border-white/20 mt-1 max-h-[80vh] overflow-y-auto">
             <div className="flex gap-2 p-3 border-b border-white/10">
               <Link to="/chat" onClick={() => setOpen(false)} className="flex-1 flex items-center justify-center gap-2 bg-purple-700 hover:bg-purple-600 text-white py-2 rounded-lg text-xs font-bold">
-                <MessageCircle size={14}/> Chat
+                <MessageCircle size={14}/> Chat{chatN > 0 ? ` (${chatN})` : ''}
               </Link>
               <Link to="/reminders" onClick={() => setOpen(false)} className="flex-1 flex items-center justify-center gap-2 bg-red-700 hover:bg-red-600 text-white py-2 rounded-lg text-xs font-bold">
                 <Bell size={14}/> Alerts

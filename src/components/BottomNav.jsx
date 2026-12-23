@@ -28,7 +28,7 @@ const BAR_H = 60;                       // पट्टी की ऊँचा�
 const MOBILE_MAX = 1023;                // Navbar भी 1024 (lg) से नीचे mobile menu दिखाता है
 
 export default function BottomNav() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= MOBILE_MAX);
   const [typing, setTyping] = useState(false);
 
@@ -53,7 +53,7 @@ export default function BottomNav() {
     };
   }, []);
 
-  const hiddenHere = HIDE_ON.some(p => pathname === p || pathname.startsWith(p + '/'));
+  const hiddenHere = HIDE_ON.some(p => pathname === p || pathname.startsWith(p + '/')) && /[?&]room=/.test(search || '');      // 🆕 सिर्फ़ खुली बातचीत में छिपे, सूची पर नहीं
   const visible = isMobile && !hiddenHere && !typing;
   const reserve = isMobile && !hiddenHere;   // keyboard के समय भी जगह रहने दो (page उछले नहीं)
 
