@@ -549,14 +549,44 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
   },
   {
     key: 'chat', icon: '💬', title: 'Team Chat (टीम के संदेश)',
-    intro: 'टीम आपस में संदेश और फ़ोटो भेज सकती है।',
+    intro: 'पूरी दुकान, सेल्स, सर्विस जैसे ग्रुप में, या किसी एक से अलग से बात करें। संदेश उसी के फ़ोन पर सूचना बनकर पहुँचता है।',
+    before: ['जिसे सूचना चाहिए, उसके फ़ोन पर रिमाइंडर पेज से 🔔 चालू हो'],
+    steps: [
+      { t: 'Chat खोलें', d: ['ऊपर 💬 दबाएँ। उस पर लाल गिनती = इतने नए संदेश।'] },
+      { t: 'ग्रुप या नाम चुनें', d: ['निजी बात सिर्फ़ आप दोनों को दिखती है। ग्रुप में कौन रहे, यह मालिक "👥" से चुनते हैं।'] },
+      { t: 'भेजें', d: ['नीचे लिखकर ➤ दबाएँ। 📎 से फ़ोटो, फ़ाइल (4 MB तक) या जगह, और 🎤 से आवाज़ भेजें।'] },
+      { t: 'जवाब, सुधार, हटाना', d: ['संदेश पर दबाएँ: ↩️ जवाब, 👍 निशान, ⭐ रखें, ✏️ सुधारें, 🗑️ हटाएँ, ➡️ किसी और को भेजें।'] },
+    ],
+    tips: ['✓✓ नीला = पढ़ लिया।', 'संदेश और फ़ोटो 90 दिन बाद अपने-आप मिटते हैं। ज़रूरी काग़ज़ Document Wallet में रखें।'],
+    link: '/chat',
+  },
+  {
+    key: 'meeting', icon: '🎥', title: 'वीडियो मीटिंग और वीडियो कॉल',
+    intro: 'एक बटन से चुने हुए स्टाफ़ को मीटिंग में बुलाएँ। वीडियो Google Meet में चलता है, ऐप सबको सूचना भेजता है और लिखता है कि कौन कब जुड़ा।',
+    before: ['मालिक एक बार दुकान का Google Meet link सेव कर दें (मीटिंग पेज पर तरीक़ा लिखा है)'],
+    steps: [
+      { t: 'मीटिंग पेज खोलें', d: ['मेनू में ⚡ Smart → "🎥 मीटिंग", या Team Chat में ऊपर 🎥।'] },
+      { t: 'किसे बुलाना है चुनें', d: ['"सबको" या नाम चुनें, विषय चुनें।'] },
+      { t: 'अभी या बाद में', d: ['"🎥 अभी बुलाएँ" से सबके फ़ोन पर तुरंत सूचना जाती है। "📅 समय तय करें" हो तो 15 मिनट पहले सबको याद आती है और Calendar में दिखती है।'] },
+      { t: 'जुड़ें', d: ['सूचना पर या पेज पर "जुड़ें" दबाएँ। कौन जुड़ा और कौन नहीं, वहीं दिखता है। "🔔 फिर बुलाएँ" से बाक़ी लोगों को दोबारा सूचना।'] },
+      { t: 'ख़त्म करें', d: ['"🏁 ख़त्म" दबाकर लिखें कि क्या तय हुआ। सब बुलाए गए लोग उसे बाद में पढ़ सकते हैं।'] },
+    ],
+    tips: ['मुफ़्त Google Meet में 3 या ज़्यादा लोगों की मीटिंग 60 मिनट तक चलती है; उसी link से फिर जुड़ सकते हैं।', 'ग्राहक को गाड़ी वीडियो पर दिखानी हो तो इसी पेज के "ग्राहक से वीडियो पर बात" से WhatsApp खोलें।'],
+    link: '/meeting',
+  },
+  {
+    key: 'birthday', icon: '🎂', title: 'ग्राहक और नॉमिनी के जन्मदिन, WhatsApp पर बधाई',
+    intro: 'आज, कल और पूरे साल के जन्मदिन एक पेज पर। एक दबाव से नाम वाला बधाई संदेश WhatsApp में तैयार खुलता है।',
     before: [],
     steps: [
-      { t: 'Chat खोलें', d: ['ऊपर 💬 बटन या मोबाइल मेनू में "Chat" दबाएँ।'] },
-      { t: 'संदेश भेजें', d: ['नीचे लिखें और "✓ Send" दबाएँ; 📎 से फ़ोटो/फ़ाइल लगाएँ।'] },
+      { t: 'जन्मदिन पेज खोलें', d: ['मेनू में ⚡ Smart → "🎂 जन्मदिन", या सुबह आई सूचना पर दबाएँ।'] },
+      { t: 'बधाई भेजें', d: ['नाम के आगे "💬 बधाई" दबाएँ, WhatsApp में भेज दें। "✅ भेजी" दिखने लगेगा, ताकि कोई दोबारा न भेजे।'] },
+      { t: 'नाम वाला card', d: ['"🖼️" से नाम लिखा बधाई card बनता है, उसे WhatsApp पर भेजें।'] },
+      { t: 'असली जन्मदिन भरें', d: ['जिनकी तारीख़ 1 जनवरी या ख़ाली है, उनके आगे ✏️ से असली तारीख़ भरें। bill की DOB नहीं बदलती।'] },
+      { t: 'संदेश बदलें', d: ['मालिक "✏️ संदेश" से शब्द बदल सकते हैं या कोई ऑफ़र जोड़ सकते हैं।'] },
     ],
-    tips: ['ग़लत संदेश पर दबाकर "सबके लिए delete" कर सकते हैं।'],
-    link: '/chat',
+    tips: ['आधार में सिर्फ़ साल हो तो तारीख़ 1 जनवरी छपती है, इसलिए उन्हें अलग रखा है और उनके लिए नए साल का संदेश है।', 'नॉमिनी का फ़ोन हमारे पास नहीं होता, इसलिए उनकी बधाई ग्राहक के नंबर पर जाती है।'],
+    link: '/birthdays',
   },
   {
     key: 'parts', icon: '📦', title: 'पार्ट्स इन्वेंटरी — कितना आया, लगा, बचा',
@@ -718,7 +748,11 @@ export const FAQS = [
   { q: 'किस ग्राहक ने एक भी सर्विस नहीं कराई?', a: 'Vehicle Sales → "🔧 किसने कितनी बार सर्विस कराई" → "एक भी नहीं" पर दबाएँ। वहीं से call और WhatsApp हो जाता है।', guide: 'veh-sales' },
   { q: 'सर्विस का मुनाफ़ा कैसे गिना जाता है?', a: 'सर्विस bill की रक़म से GST हटाई, फिर उसमें लगे parts की ख़रीद लागत घटाई। लेबर, धुलाई और consumable की कोई ख़रीद नहीं, इसलिए वे पूरे मुनाफ़े में। मैकेनिक का वेतन, किराया और बिजली इसमें नहीं घटते, वे P&L में हैं।', guide: 'veh-sales' },
   { q: 'बाहर की गाड़ियों के ग्राहक (जो हमारे यहाँ से नहीं बिके) कहाँ हैं?', a: 'ग्राहक पेज → "🔧 बाहर की गाड़ियाँ"। सर्विस फ़ॉर्म या जॉब कार्ड में भरते ही वहाँ आ जाती हैं, अलग से जोड़ना नहीं पड़ता।', guide: 'customers' },
-  { q: 'ग्राहकों के जन्मदिन कहाँ दिखते हैं?', a: 'Calendar में 🎂 के साथ, और 💬 से बधाई का संदेश भेज सकते हैं। जन्म तारीख़ बिक्री फ़ॉर्म या Excel से आती है।', guide: 'calendar' },
+  { q: 'ग्राहकों के जन्मदिन कहाँ दिखते हैं?', a: '🎂 जन्मदिन पेज पर (मेनू → ⚡ Smart)। आज वाले Dashboard, Calendar और स्टाफ़ के popup में भी आते हैं। 💬 दबाने से बधाई का संदेश WhatsApp में तैयार खुलता है।', guide: 'birthday' },
+  { q: 'नॉमिनी का जन्मदिन कहाँ से आता है?', a: 'बिक्री फ़ॉर्म या Excel के Nominee वाले ख़ाने से, जहाँ नाम और रिश्ते के साथ जन्म तारीख़ लिखी होती है।', guide: 'birthday' },
+  { q: 'इतने सारे ग्राहकों का जन्मदिन 1 जनवरी क्यों है?', a: 'आधार में सिर्फ़ साल लिखा हो तो तारीख़ 1 जनवरी छपती है। यह असली जन्मदिन अक्सर नहीं होता, इसलिए ऐप इन्हें अलग रखता है। असली तारीख़ पता चले तो ✏️ से भर दें।', guide: 'birthday' },
+  { q: 'Google Meet का link कहाँ से लाएँ?', a: 'meet.google.com खोलें → New meeting → "Create a meeting for later" → link copy करके ऐप के 🎥 मीटिंग पेज पर चिपका दें। एक ही बार करना है।', guide: 'meeting' },
+  { q: 'चैट का संदेश कौन-कौन पढ़ सकता है?', a: 'ग्रुप का संदेश उस ग्रुप के लोग, और निजी संदेश सिर्फ़ वे दो लोग जिनकी बात है। मालिक भी स्टाफ़ की आपसी निजी बात नहीं देख सकते।', guide: 'chat' },
   { q: 'Customer Hub, Data Mgmt या Service Customers पेज कहाँ गया?', a: 'ये दोहरे पेज थे, इसलिए हटा दिए। Customer Hub का काम रिमाइंडर, Calendar और ग्राहक के पन्ने में है। Service Customers अब ग्राहक पेज के "🔧 बाहर की गाड़ियाँ" में हैं। Data Mgmt की Excel अब Reports → 🧰 औज़ार में है।', guide: 'customers' },
   { q: 'शोरूम का पता और खुलने का समय?', a: 'VP Honda, नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल (म.प्र.) — शोरूम रोज़ लगभग 11 घंटे खुला रहता है।', guide: null, link: null },
   { q: 'Document Wallet में कोई काग़ज़ नहीं खुल रहा?', a: 'Document Wallet में ऊपर "🩺 जाँचें" दबाएँ। जिन काग़ज़ों की फ़ाइल नहीं मिलती, उनकी सूची ग्राहक के नाम के साथ आ जाएगी। नाम दबाकर folder खोलें और वह काग़ज़ दोबारा डाल दें। (सिर्फ़ मालिक)', guide: 'documents', link: '/documents' },
@@ -797,7 +831,7 @@ const PATH_GUIDES = [
   ['/quotation', ['quotation', 'price-list']], ['/price-list', ['price-list', 'quotation']],
   ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
-  ['/chat', ['chat']], ['/pickup-drop', ['pickup']],
+  ['/chat', ['chat', 'meeting']], ['/meeting', ['meeting', 'chat']], ['/birthdays', ['birthday', 'customers']], ['/pickup-drop', ['pickup']],
   ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
 ];
 function guidesForPath(path) {
@@ -936,6 +970,7 @@ const GUIDE_VOCAB = new Set([
 
 /** रिपोर्ट/समय/हालत के शब्द और आम बोलचाल — ये भी नाम नहीं (नीचे REPORT_RULES जुड़ते हैं) */
 const NOT_NAME = new Set(normalize(`
+  जन्मदिन जनमदिन जन्म बर्थडे बर्थ birthday bday janmdin janamdin dob तारीख तारीख़ नॉमिनी nominee बधाई शुभकामना शुभकामनाएं wish
   खुले खुला खड़ी खड़े खड़ा वर्कशॉप workshop
   ड्यू due खत्म ख़त्म खतम khatam बीते बीता छूटे छूटी निकल अधूरे अधूरा पूरे बचे बचा
   agle agla pichhle pichle hafte hafta mahine mahina abhi aaj kal tak ab
@@ -1022,8 +1057,10 @@ export const REPORT_TYPES = {
   profit:     { icon: '💹', label: 'मुनाफ़ा / P&L',         link: '/dashboard?open=profit' },
   reminders:  { icon: '🔔', label: 'मेरे रिमाइंडर',         link: '/reminders' },
   customers:  { icon: '👥', label: 'कुल ग्राहक',           link: '/customers' },
+  birthday:   { icon: '🎂', label: 'जन्मदिन',              link: '/birthdays' },
 };
 
+const BDAY = ['जन्मदिन', 'जनमदिन', 'जन्म', 'बर्थडे', 'बर्थ', 'birthday', 'bday', 'janmdin', 'janamdin', 'dob'];
 // type पहचानने के शब्द — क्रम मायने रखता है (पहले ज़्यादा ख़ास)
 const REPORT_RULES = [
   ['profit',     ['मुनाफा', 'मुनाफ़ा', 'profit', 'pnl', 'pl', 'फायदा', 'लाभ', 'नुकसान', 'loss', 'कमाई', 'kamai', 'munafa']],
@@ -1130,7 +1167,8 @@ export function parseReportQuestion(q) {
   const svcAsk = !svcW || howW ? '' : has(['मुनाफ़ा', 'मुनाफा', 'प्रॉफिट', 'profit', 'munafa', 'फायदा', 'फ़ायदा', 'fayda']) ? 'service' : !whoW ? ''
     : has(['कराई', 'कराया', 'करवाई', 'करवाया', 'हुई', 'karai', 'karayi', 'karwai', 'hui']) && has(['नहीं', 'नही', 'nahi', 'nahin', 'nhi', 'बिना']) ? 'never'
       : (has(['सबसे', 'sabse']) && has(['ज्यादा', 'ज़्यादा', 'zyada', 'jyada'])) || (has(['कितनी', 'kitni']) && has(['बार', 'baar', 'bar'])) ? 'most' : '';
-  if (svcAsk) type = svcAsk === 'service' ? 'profit' : 'servicedue';
+  if (has(BDAY)) type = 'birthday';                                                                // 🆕 🎂
+  else if (svcAsk) type = svcAsk === 'service' ? 'profit' : 'servicedue';
   else if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
   else if (expWord) type = 'expense';
   else if (billNo && (billWord || /[a-z]\s*\//i.test(billNo))) { type = 'bills'; no = billNo; }
@@ -1179,7 +1217,7 @@ export function parseReportQuestion(q) {
   else if (has(['हफ्ते', 'हफ़्ते', 'हफ्ता', 'हफ़्ता', 'सप्ताह', 'week', 'hafte', 'hafta'])) range = next ? 'nextweek' : (past ? 'lastweek' : 'week');
   else if (has(['परसों'])) range = 'all';
   else if (words.includes('कल') || words.includes('kal') || has(['yesterday', 'tomorrow'])) {
-    const forward = ['servicedue', 'insurance', 'pending', 'reminders'].includes(type);
+    const forward = ['servicedue', 'insurance', 'pending', 'reminders', 'birthday'].includes(type);
     range = has(['yesterday']) ? 'yesterday' : has(['tomorrow']) ? 'tomorrow' : (forward ? 'tomorrow' : 'yesterday');
   }
   else if (has(['आज', 'aaj', 'today', 'abhi', 'अभी'])) range = 'today';
@@ -1243,6 +1281,8 @@ export function routeQuestion(q, path = '') {
   const hasId = !!(data.digits || data.regNo);
 
   if (report.type === 'leave' || report.type === 'expense') return { route: 'report', report, data };     // 🆕
+  // 🎂 "आज किसका जन्मदिन है" → सूची; "रमेश का जन्मदिन कब है" → उसी का
+  if (report.type === 'birthday') { report.part = data.name; if (!data.name && !report.explicitRange && !report.force && searchHelp(q, path).length) return { route: 'guide', data, report }; return { route: 'report', report, data }; }
   // 🧾 "bill 876", "डबल bill" · 🔩 "पार्ट 06455-KWP", "ब्रेक शू कितने बचे" — अंक मोबाइल के नहीं, bill/पार्ट के हैं
   if (report.type === 'bills' && (report.no || report.status === 'duplicate')) return { route: 'report', report, data };
   if (report.type === 'parts') {
@@ -1328,7 +1368,9 @@ const CHIPS = {
   '/visitors':         [['आज कितनी इंक्वायरी', 'enquiry'], ['फ़ॉलो-अप बाक़ी', 'enquiry'], ['नया lead कैसे जोड़ें', null]],
   '/staff-management': [['आज कौन आया', 'staff'], ['मेरी हाज़िरी', null], ['मेरी सैलरी', 'salary'], ['इस महीने सबसे ज़्यादा सेल किसकी', 'staff'], ['हाज़िरी कैसे लगाएँ', null], ['इंसेंटिव कैसे जोड़ें', null]],
   '/salary-management':[['किसको कितना वेतन देना है', 'salary'], ['इस महीने का ख़र्च', 'expense'], ['कुल किराया कितना देना है', 'salary'], ['सैलरी स्लिप कैसे बनाएँ', null], ['HRA और PF कैसे भरें', null], ['Form 130 कैसे निकालें', null]],
-  '/chat':             [['चैट में फ़ोटो कैसे भेजें', null]],
+  '/chat':             [['चैट में फ़ोटो कैसे भेजें', null], ['चैट का संदेश कौन पढ़ सकता है', null]],
+  '/meeting':          [['मीटिंग कैसे करें', null], ['Google Meet का link कहाँ से लाएँ', null]],
+  '/birthdays':        [['आज किसका जन्मदिन है', 'birthday'], ['इस महीने किसके जन्मदिन हैं', 'birthday']],
   '/price-list':       [['Price List कैसे import करें', null], ['कोटेशन कैसे बनाएँ', null]],
   '/quotation':        [['कोटेशन कैसे बनाएँ', null], ['Price List कैसे import करें', null]],
   '/parts':            [['कौन से पार्ट ख़त्म हैं', 'parts'], ['इस महीने सबसे ज़्यादा कौन सा पार्ट लगा', 'parts'], ['ब्रेक शू कितने बचे', 'parts'], ['पार्ट का स्टॉक कैसे भरें', null]],
