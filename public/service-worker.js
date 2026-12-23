@@ -13,11 +13,19 @@
 //     schedule नहीं होती थी.
 // ════════════════════════════════════════════════════════════════════════════
 
-const VERSION      = 'v3.1.0';   // 🆕 v3.1.0: 🔒 बिना login data नहीं — पुराना रखा data मिटे, offline काम login तक रुके
+const VERSION      = 'v3.2.0';   // 🆕 v3.2.0: ⚡ फ़ोन में पड़ी पुरानी फ़ाइलें एक बार साफ़, आगे से अपने-आप छँटती रहें
+// v3.1.0: 🔒 बिना login data नहीं — पुराना रखा data मिटे, offline काम login तक रुके
 const STATIC_CACHE = `vp-honda-static-${VERSION}`;
 const API_CACHE    = `vp-honda-api-${VERSION}`;
 const PRECACHE     = ['/index.html', '/manifest.json',
   '/icons/icon-192x192.png', '/icons/icon-512x512.png'];
+
+// 🆕 💾 हर नए deploy पर ऐप की फ़ाइलों के नाम बदलते हैं और पुरानी फ़ोन में पड़ी रह जाती थीं. अब सबसे पुरानी हटती हैं:
+//    ऐप की फ़ाइलें 260 (क़रीब दो deploy जितनी), सर्वर के याद रखे जवाब 150.
+const trim = (name, max, only) => caches.open(name)
+  .then(c => c.keys().then(ks => { const l = only ? ks.filter(r => only.test(r.url)) : ks; return Promise.all(l.slice(0, Math.max(0, l.length - max)).map(r => c.delete(r))); }))
+  .catch(() => {});
+const tidy = () => Promise.all([trim(STATIC_CACHE, 260, /\/assets\//), trim(API_CACHE, 150)]);
 
 // ── Notification icons per type ─────────────────────────────────────────────
 const TYPE_META = {
@@ -59,6 +67,7 @@ self.addEventListener('fetch', e => {
 
   // 1. Page navigation (HTML) → NETWORK FIRST, offline पर ही cache
   if (request.mode === 'navigate') {
+    e.waitUntil(tidy());                                    // ऐप खुलते समय एक बार
     e.respondWith(
       fetch(request)
         .then(res => {
