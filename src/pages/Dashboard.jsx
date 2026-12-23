@@ -78,7 +78,7 @@ function Service({ d, x }) {
   return (
     <>
       <Grid>
-        <Stat l={`${x.label} सर्विस हुईं`} v={d.n} sub={<Delta now={d.n} prev={d.prev} was />} to="/customer-hub" />
+        <Stat l={`${x.label} सर्विस हुईं`} v={d.n} sub={<Delta now={d.n} prev={d.prev} was />} to="/veh-dashboard" />
         <Stat l="Free / Paid" v={`${d.free} / ${d.paid}`} sub={d.other ? `${d.other} में लिखा नहीं` : ''} />
         <Stat l="सर्विस bill" v={d.bill.n} sub={d.bill.amt !== undefined ? <>{money(d.bill.amt)} <Delta now={d.bill.amt} prev={d.bill.prevAmt} cash /></> : ''} to="/invoice-management" />
         {d.shop && <Stat l="🎫 वर्कशॉप में खड़ी" v={d.shop.n} sub={[d.shop.ready && `${d.shop.ready} तैयार`, d.shop.late && `${d.shop.late} देर`].filter(Boolean).join(' · ') || 'जॉब कार्ड'} tone={d.shop.late ? BAD : ''} to="/job-cards" />}
@@ -123,14 +123,14 @@ function Cust({ d, x }) {
       <Grid>
         <Stat l="कुल ग्राहक" v={n0(d.total)} to="/customers" />
         <Stat l={`${x.label} नए`} v={d.n} sub={<Delta now={d.n} prev={d.prev} />} to="/customers" />
-        <Stat l="सर्विस वाली गाड़ियाँ" v={n0(d.cars)} sub={`हमारी बेची ${n0(d.ours)} · बाहर की ${n0(d.cars - d.ours)}`} to="/customer-hub" />
+        <Stat l="सर्विस वाली गाड़ियाँ" v={n0(d.cars)} sub={`हमारी बेची ${n0(d.ours)} · बाहर की ${n0(d.cars - d.ours)}`} to="/customers?tab=outside" />
         <Stat l="6 महीने में आईं" v={n0(d.six)} sub={d.cars ? `${share(d.six, d.cars)} गाड़ियाँ चालू ग्राहक` : ''} tone={GOOD} />
         <Stat l="बहुत दिन से नहीं आए" v={n0(d.lapsed)} sub="फ़ोन करें तो लौट सकते हैं" tone={d.lapsed ? '#b45309' : ''} to="/reminders?type=old" />
         <Stat l={`${x.label} इंक्वायरी`} v={d.enq.n} sub={d.enq.n ? `${d.enq.won} बिकीं (${share(d.enq.won, d.enq.n)})` : d.enq.total ? `अब तक ${d.enq.total}` : 'अभी दर्ज नहीं होतीं'} to="/visitors" />
       </Grid>
       <Head right={d.follow.n ? `${d.follow.n} बाक़ी` : ''}>📞 इंक्वायरी: आज फ़ोन करना है</Head>
       {d.follow.top.length ? d.follow.top.map((f, i) => <Line key={i} name={f.name} sub={f.sub} right={fmt(f.d)} phone={f.phone} to="/visitors" />) : <None>आज कोई फ़ॉलो-अप बाक़ी नहीं ✅</None>}
-      <Acts><FullList type="customers" range={x.range} label="📋 नए ग्राहक" /><FullList type="enquiry" range={x.range} label="👁️ इंक्वायरी" /><Go to="/customer-hub">Customer Hub →</Go><Go to="/customers">ग्राहक पेज →</Go></Acts>
+      <Acts><FullList type="customers" range={x.range} label="📋 नए ग्राहक" /><FullList type="enquiry" range={x.range} label="👁️ इंक्वायरी" /><Go to="/customers?tab=outside">बाहर की गाड़ियाँ →</Go><Go to="/customers">ग्राहक पेज →</Go></Acts>
     </>
   );
 }
@@ -305,7 +305,7 @@ const TILES = [
   ['app', '📱', 'ऐप का हाल', App, (d, x) => { const l = d.last.map(z => z.d).filter(Boolean).sort().at(-1); return { v: '✅ चालू', s: l ? `आख़िरी entry ${l === x.today ? 'आज' : fmt(l)}` : '' }; }],
 ];
 
-const PAGES = [['🏍️ Veh Sales', '/veh-dashboard', 1], ['🚚 गाड़ी स्टॉक', '/vehicle-stock'], ['👥 ग्राहक', '/customers'], ['❤️ Customer Hub', '/customer-hub'], ['🎫 Job Card', '/job-cards'], ['🔔 Reminders', '/reminders'], ['📦 Parts', '/parts'], ['📄 Invoice', '/invoice-management', 1], ['📋 Quotation', '/quotation'], ['🏷️ Price List', '/price-list'], ['💰 Payments', '/payments'], ['🧾 रसीदें', '/received-payments'], ['🚗 RTO', '/rto'], ['📂 काग़ज़', '/documents'], ['👁️ इंक्वायरी', '/visitors'], ['🛵 Pickup-Drop', '/pickup-drop'], ['📅 Calendar', '/calendar'], ['👔 स्टाफ़', '/staff-management'], ['🗓️ हाज़िरी', '/attendance-dashboard', 1], ['💵 वेतन, ख़र्च', '/salary-management', 1], ['🌴 छुट्टी', '/leave'], ['📘 SOP', '/sop'], ['💬 Team Chat', '/chat'], ['📥 इंपोर्ट केंद्र', '/data-import'], ['🩺 Reports', '/reports', 1], ['⚙️ सेटिंग्स', '/reports?tab=set', 1], ['❓ मदद', '/help']];
+const PAGES = [['🏍️ Veh Sales', '/veh-dashboard', 1], ['🚚 गाड़ी स्टॉक', '/vehicle-stock'], ['👥 ग्राहक', '/customers'], ['🎫 Job Card', '/job-cards'], ['🔔 Reminders', '/reminders'], ['📦 Parts', '/parts'], ['📄 Invoice', '/invoice-management', 1], ['📋 Quotation', '/quotation'], ['🏷️ Price List', '/price-list'], ['💰 Payments', '/payments'], ['🧾 रसीदें', '/received-payments'], ['🚗 RTO', '/rto'], ['📂 काग़ज़', '/documents'], ['👁️ इंक्वायरी', '/visitors'], ['🛵 Pickup-Drop', '/pickup-drop'], ['📅 Calendar', '/calendar'], ['👔 स्टाफ़', '/staff-management'], ['🗓️ हाज़िरी', '/attendance-dashboard', 1], ['💵 वेतन, ख़र्च', '/salary-management', 1], ['🌴 छुट्टी', '/leave'], ['📘 SOP', '/sop'], ['💬 Team Chat', '/chat'], ['📥 इंपोर्ट केंद्र', '/data-import'], ['🩺 Reports', '/reports', 1], ['⚙️ सेटिंग्स', '/reports?tab=set', 1], ['❓ मदद', '/help']];
 
 export default function Dashboard({ user }) {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), owner = user?.role === 'admin', who = `vp_home_${owner ? 'admin' : user?.staffId || 'x'}`;

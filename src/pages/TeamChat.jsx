@@ -867,7 +867,6 @@ export default function TeamChat({ user }) {
           {tab==='direct' && activeDM?.phone && (
             <a href={`tel:${activeDM.phone}`} style={{ background:'#16a34a', color:'#fff', padding:'5px 10px', borderRadius:6, textDecoration:'none', fontSize:11, fontWeight:700 }}><Phone size={12}/></a>
           )}
-          <button onClick={() => window.open(`/meeting?room=vphonda-${currentRoom}`, '_blank')} style={{ background:'#7c3aed', color:'#fff', border:'none', padding:'5px 10px', borderRadius:6, cursor:'pointer', fontSize:11, fontWeight:700 }}><Video size={12}/></button>
         </div>
 
         {/* Messages */}

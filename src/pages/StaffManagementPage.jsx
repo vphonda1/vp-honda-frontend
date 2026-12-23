@@ -807,9 +807,9 @@ export default function StaffManagementPage() {
         )}
 
         {/* ===== TOP BAR ===== */}
-        <div className="flex flex-wrap justify-between items-center gap-2">
+        <div className="flex flex-wrap justify-between items-center gap-2" style={{ marginRight: 56 }}>
           <div>
-            <h1 className="text-2xl font-bold text-white">👥 Staff Management</h1>
+            <h1 className="text-2xl font-bold text-white">👥 स्टाफ़ और हाज़िरी</h1>
             <p className="text-slate-400 text-sm">VP Honda · Bhopal</p>
           </div>
           <div className="flex gap-2 flex-wrap items-center">
@@ -836,11 +836,13 @@ export default function StaffManagementPage() {
                 <Button onClick={() => setShowNotesForm(true)} className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm px-3 py-2"><Lightbulb size={16} className="mr-1" />नोट</Button>
               </>
             )}
-            {/* 🆕 मालिक: पर्ची / Form 16 सैलरी खाते से (ढाँचा + हाज़िरी + भुगतान सही गिनता है) */}
-            <Button onClick={() => (isAdmin ? navigateTo('/salary-management') : setShowPaySlipModal(true))} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />{isAdmin ? 'सैलरी · पर्ची' : 'मेरी पर्ची'}</Button>
-            <Button onClick={() => navigateTo('/leave')} className="bg-teal-700 hover:bg-teal-600 text-white font-bold text-sm px-3 py-2">🌴 छुट्टी</Button>
+            {/* मालिक के सैलरी, छुट्टी और हाज़िरी के बटन ठीक नीचे (OwnerQuickLinks), यहाँ दोहराए नहीं */}
+            {!isAdmin && <Button onClick={() => setShowPaySlipModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />मेरी पर्ची</Button>}
+            {!isAdmin && <Button onClick={() => navigateTo('/leave')} className="bg-teal-700 hover:bg-teal-600 text-white font-bold text-sm px-3 py-2">🌴 छुट्टी</Button>}
           </div>
         </div>
+
+        {isAdmin && <OwnerQuickLinks staffCount={staffList.length} />}
 
         {/* Status bar */}
         {loggedInStaff && !isAdmin && (
@@ -900,10 +902,6 @@ export default function StaffManagementPage() {
           onUpdate={(newSettings) => setShopSettings(newSettings)}
         />
 
-        {/* 🔗 SALARY SYSTEM LINK STATUS — Connects Staff Mgmt with Salary Mgmt */}
-        {isAdmin && (
-          <OwnerQuickLinks staffCount={staffList.length} />
-        )}
 
         {/* ADD STAFF */}
         {showAddForm && isAdmin && (
@@ -959,7 +957,7 @@ export default function StaffManagementPage() {
                   </select></div>
                 <div><label className="text-slate-400 text-xs mb-1 block">साल</label>
                   <select value={incentiveEntry.year} onChange={e => setIncentiveEntry({ ...incentiveEntry, year: parseInt(e.target.value) })} className="w-full px-3 py-2 bg-slate-700 text-white border border-slate-600 rounded-md text-sm">
-                    {[2026, 2025, 2024].map(y => <option key={y} value={y}>{y}</option>)}
+                    {[1, 0, -1, -2].map(k => new Date().getFullYear() + k).map(y => <option key={y} value={y}>{y}</option>)}
                   </select></div>
               </div>
               <div className="flex gap-3 mt-4">
@@ -1456,12 +1454,12 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
             </div>
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-bold ${isConfigured ? 'text-emerald-300' : 'text-orange-300'}`}>
-                {isConfigured ? '📍 GPS Check-in Active' : '⚠️ Shop Location Not Set'}
+                {isConfigured ? '📍 GPS वाली हाज़िरी चालू' : '⚠️ दुकान की जगह तय नहीं'}
               </p>
               <p className="text-slate-400 text-xs mt-0.5">
                 {isConfigured
                   ? `कर्मचारी सिर्फ ${shopSettings.allowedRadius}m के अंदर check-in कर सकते हैं · ${shopSettings.shopLat?.toFixed(5)}, ${shopSettings.shopLng?.toFixed(5)}`
-                  : 'Admin को location set करनी होगी ताकि कर्मचारी check-in कर सकें'}
+                  : 'मालिक दुकान पर खड़े होकर जगह तय करें, तभी कर्मचारी हाज़िरी लगा पाएँगे'}
               </p>
             </div>
           </div>
@@ -1470,7 +1468,7 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
               onClick={() => setShowSettings(!showSettings)}
               className={`${isConfigured ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-orange-600 hover:bg-orange-500'} text-white text-xs font-bold px-3 py-1.5 h-auto`}
             >
-              {showSettings ? '✖️ Close' : isConfigured ? '⚙️ Edit' : '📍 Set Location'}
+              {showSettings ? '✖️ बंद करें' : isConfigured ? '⚙️ Edit' : '📍 जगह तय करें'}
             </Button>
           )}
         </div>
@@ -1605,12 +1603,12 @@ function ShopLocationBanner({ isAdmin, shopSettings, onUpdate }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className={`text-sm font-bold ${rulesActivated ? 'text-indigo-300' : 'text-slate-300'}`}>
-              {rulesActivated ? `📋 Salary Rules Active from ${rulesStartFormatted}` : '🕊️ Grace Period — No Rules Active Yet'}
+              {rulesActivated ? `📋 हाज़िरी से कटौती ${rulesStartFormatted} से चालू` : '🕊️ हाज़िरी से कटौती अभी चालू नहीं'}
             </p>
             <p className="text-slate-400 text-xs mt-0.5">
               {rulesActivated
-                ? `इस date से पहले के महीने में कोई deduction नहीं। Sundays = paid off · Absent days = per-day deduction`
-                : 'Admin को activation date set करनी होगी। तब तक किसी भी महीने में salary कटौती नहीं होगी।'}
+                ? `इससे पहले के महीनों में कोई कटौती नहीं। रविवार की छुट्टी का वेतन मिलता है, न आने पर उस दिन का कटता है।`
+                : 'ऊपर के डिब्बे में "Salary Rules Activation Date" भरें। तब तक किसी भी महीने में वेतन नहीं कटेगा।'}
             </p>
           </div>
         </div>
@@ -1710,7 +1708,7 @@ function StaffModulesPanel({ staffList }) {
             {MONTHS.map((m,i)=><option key={i} value={i+1}>{m}</option>)}
           </select>
           <select value={year} onChange={e=>setYear(+e.target.value)} style={{ ...inSt, width:'auto', padding:'6px 10px' }}>
-            {[2024,2025,2026,2027].map(y=><option key={y} value={y}>{y}</option>)}
+            {[-2,-1,0,1].map(k=>new Date().getFullYear()+k).map(y=><option key={y} value={y}>{y}</option>)}
           </select>
           <button onClick={load} style={{ background:'#DC0000', border:'none', color:'#fff', padding:'6px 12px', borderRadius:8, cursor:'pointer', fontSize:12, fontWeight:700 }}>↻</button>
         </div>

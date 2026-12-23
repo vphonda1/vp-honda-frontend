@@ -69,7 +69,7 @@ export default function SaleFormPage({ user }) {
     setErr(''); setDone(null); setFind(false);
     try { const c = await apiFetch(`/api/entry/sale/${id}`); setF(fromRecord(c)); setManual(true); setRestored(false); goTop(); } catch (e) { setErr(e.message); }
   }, [owner]);
-  useEffect(() => { loadOptions(); const id = sp.get('id'); if (id) openOld(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadOptions(); const id = sp.get('id'); if (id) openOld(id); else if (sp.get('name') || sp.get('phone')) { setF({ ...empty(), customerName: (sp.get('name') || '').toUpperCase(), phone: (sp.get('phone') || '').replace(/\D/g, '').slice(-10) }); setRestored(false); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!f._id && !done && (f.customerName || f.vehicleModel || f.phone)) D.set({ f }); }, [f, done]);
   useEffect(() => { if (op && !f._id && f.sNoAuto && f.sNo !== op.nextNo) set({ sNo: op.nextNo }); }, [op, f._id, f.sNoAuto, f.sNo]);
 

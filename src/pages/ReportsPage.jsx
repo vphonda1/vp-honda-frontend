@@ -191,7 +191,7 @@ function Tools({ user, open }) {
     <section style={card}><b style={{ fontSize: 15.5 }}>🌐 सर्वर</b><div style={{ marginTop: 5 }}>{sv?.t}</div><div style={{ ...small, overflowWrap: 'anywhere' }}>{API_BASE || ''} · login: {user?.name || 'मालिक'}</div><G><B on={ping}>🔄 फिर जाँचें</B></G></section>
     <Speed /><Space auto={open === 'space'} />
     <section style={card}><b style={{ fontSize: 15.5 }}>🔧 एक बटन से मरम्मत</b><G><B k="dates" on={() => fix('dates', 'तारीख़')}>📅 bill असली तारीख़ में लाएँ</B><B k="stock" on={() => fix('stock', 'stock')}>🔩 parts का stock मिलाएँ</B><B k="errors" on={() => fix('errors', 'सूची')}>🧽 पुरानी गड़बड़ियों की सूची साफ़</B><B on={() => nav('/data-import')}>🧹 दोहरे bill</B></G></section>
-    <section style={card}><b style={{ fontSize: 15.5 }}>📥 backup उतारें</b><div style={small}>Excel वाला backup "Data Mgmt" पेज पर है।</div><G>{BACK.map(([k, l]) => <B key={k} k={k} on={() => back(k, l)}>⬇️ {l}</B>)}<B on={() => nav('/data-management')}>📊 Data Mgmt →</B></G></section>
+    <section style={card}><b style={{ fontSize: 15.5 }}>📥 backup उतारें</b><div style={small}>Excel में ग्राहक और सारे bill एक साथ।</div><G>{BACK.map(([k, l]) => <B key={k} k={k} on={() => back(k, l)}>⬇️ {l}</B>)}<B k="xl" on={async () => { setBusy('xl'); try { setM(await (await import('../utils/exportExcel')).exportAll()); } catch (e) { setM('⚠️ ' + e.message); } setBusy(''); }}>📊 Excel (ग्राहक + bill)</B></G></section>
     <section style={card}><b style={{ fontSize: 15.5 }}>📱 यह फ़ोन</b><div style={small}>ऐप की पुरानी copy {lsMB().toFixed(1)} MB। पेज अटके या पुराना दिखे तो साफ़ करें।</div><G><B on={wipe}>🧹 Cache साफ़ करें</B>{black.length > 0 && <B on={() => { if (window.confirm(`पहले मिटाई ${black.length} सर्विस entry फिर से आ सकती हैं। आगे बढ़ें?`)) { localStorage.removeItem('deletedServiceKeys'); setM('✅ मिटाई हुई entry की सूची भूल गए'); } }}>♻️ मिटाई सर्विस ({black.length}) भूलें</B>}<B on={out} bg="#b91c1c" fg="#fff">🔒 Logout</B></G></section>
   </>;
 }
@@ -205,7 +205,7 @@ export default function ReportsPage({ user }) {
         <header style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '13px 66px 13px 14px', marginBottom: 10 }}>
           <h1 style={{ margin: 0, fontSize: 18.5, fontWeight: 900 }}>🩺 Reports और सेटिंग्स</h1><div style={{ fontSize: 13, opacity: .93, marginTop: 2 }}>ऐप में क्या ख़राबी है, कैसे ठीक होगी, और हर सेटिंग एक जगह</div>
         </header>
-        <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} style={{ ...chip(tab === k), flex: 1, padding: '11px 6px', fontSize: 14 }}>{l}</button>)}</div>
+        <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10, marginRight: 52 }}>{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} style={{ ...chip(tab === k), flex: 1, padding: '11px 6px', fontSize: 14 }}>{l}</button>)}</div>
         {tab === '' && <Check />}{tab === 'set' && <Settings open={open} setOpen={o => go('set', o)} />}{tab === 'tools' && <Tools user={user} open={open} />}
       </div>
     </div>

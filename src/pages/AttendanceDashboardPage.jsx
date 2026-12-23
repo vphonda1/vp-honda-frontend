@@ -108,9 +108,9 @@ export default function AttendanceDashboardPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 10, marginRight: 52 }}>
           {[['today', '📅 आज'], ['reg', '🗓️ रजिस्टर'], ['one', '👤 कर्मचारी']].map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} style={{ ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink, tab === k ? C.red : C.line), flex: 1, fontSize: 13.5 }}>{l}</button>
+            <button key={k} onClick={() => setTab(k)} style={{ ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink, tab === k ? C.red : C.line), flex: '1 1 auto', padding: '9px 8px', fontSize: 13.5 }}>{l}</button>
           ))}
         </div>
 

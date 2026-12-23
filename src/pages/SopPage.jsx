@@ -55,7 +55,7 @@ export default function SopPage({ user }) {
 
         {needPin ? <PinCard user={user} onDone={load} /> : (
           <>
-            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 6 }}>
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 6, marginRight: 52 }}>
               {tabs.map(([k, l]) => (
                 <button key={k} onClick={() => setTab(k)} style={{ ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink, tab === k ? C.red : C.line), whiteSpace: 'nowrap', padding: '7px 11px', fontSize: 12.5 }}>{l}</button>
               ))}

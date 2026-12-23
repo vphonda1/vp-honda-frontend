@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { showInAppToast } from '../utils/smartUtils';
 import { api } from '../utils/apiConfig';
 import { changedInterval } from '../utils/pollControl';
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
+
+const OutsideCars = lazy(() => import('../components/OutsideCars'));      // 🆕 🔧 बाहर की गाड़ियाँ
 
 export default function CustomerManagement({ user }) {
   // ⚠️ FIX: `useNavigate` import तो था पर कभी call नहीं हुआ था. नीचे 7 जगह
@@ -30,7 +32,7 @@ export default function CustomerManagement({ user }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [need, setNeed] = useState('');                           // 🆕 "फ़ोन नहीं" जैसी अधूरी जानकारी वाली छँटाई
   const owner = user?.role === 'admin' || isAdmin;
-  const [activeTab, setActiveTab] = useState(() => { const t = new URLSearchParams(window.location.search).get('tab'); return ['customers', 'finance', 'cash', 'oldBikes'].includes(t) ? t : 'dashboard'; });      // 🆕 /customers?tab=oldBikes
+  const [activeTab, setActiveTab] = useState(() => { const t = new URLSearchParams(window.location.search).get('tab'); return ['customers', 'finance', 'cash', 'oldBikes', 'outside'].includes(t) ? t : 'dashboard'; });      // 🆕 /customers?tab=oldBikes
   const [oldBikes, setOldBikes] = useState([]);
   const [showOldBikeForm, setShowOldBikeForm] = useState(false);
   const [editingOldBike, setEditingOldBike] = useState(null);
@@ -453,8 +455,8 @@ export default function CustomerManagement({ user }) {
         </div>
       </header>
 
-      <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        {[['dashboard', '📊 सारांश'], ['customers', `👥 सब ${customers.length}`], ['finance', `🏦 फ़ाइनेंस ${finList.length}`], ['cash', `💵 कैश ${cashList.length}`], ['oldBikes', `🚲 पुरानी गाड़ी ${oldBikes.length}`]].map(([k, l]) => (
+      <div role="tablist" style={{ display: 'flex', marginRight: 52, gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {[['dashboard', '📊 सारांश'], ['customers', `👥 सब ${customers.length}`], ['finance', `🏦 फ़ाइनेंस ${finList.length}`], ['cash', `💵 कैश ${cashList.length}`], ['outside', '🔧 बाहर की गाड़ियाँ'], ['oldBikes', `🚲 पुरानी गाड़ी ${oldBikes.length}`]].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={activeTab === k} onClick={() => go(k)} style={{ ...chip(activeTab === k), flex: '1 0 auto' }}>{l}</button>))}
       </div>
 
@@ -472,6 +474,8 @@ export default function CustomerManagement({ user }) {
           )}
         </>
       )}
+
+      {activeTab === 'outside' && <Suspense fallback={null}><OutsideCars /></Suspense>}
 
       {/* Old Bikes Tab – same as before, keep your existing JSX */}
       {activeTab === 'oldBikes' && (

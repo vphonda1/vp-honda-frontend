@@ -203,7 +203,7 @@ export default function LeavePage() {
         </div>
 
         {tabs.length > 0 && (
-          <div style={{ display: 'flex', gap: 4, marginBottom: 10, overflowX: 'auto' }}>
+          <div style={{ display: 'flex', gap: 4, marginBottom: 10, marginRight: 52, overflowX: 'auto' }}>
             {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} style={{ ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink, tab === k ? C.red : C.line), whiteSpace: 'nowrap', flex: '1 0 auto', padding: '9px 7px', fontSize: 12.5 }}>{l}</button>)}
           </div>
         )}

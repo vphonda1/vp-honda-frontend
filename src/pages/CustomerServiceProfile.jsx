@@ -33,21 +33,23 @@ const Top = ({ children, right }) => <div style={{ display: 'flex', justifyConte
 export default function CustomerServiceProfile() {
   const { customerId } = useParams(), nav = useNavigate(), owner = isOwner();
   const [d, setD] = useState(null), [err, setErr] = useState(''), [sheet, setSheet] = useState(''), [msg, setMsg] = useState(''), [open, setOpen] = useState(6);
-  const load = useCallback(() => apiFetch(`/api/home/customer/${customerId}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'यह ग्राहक नहीं मिला। हो सकता है record हटा दिया गया हो।' : e.message)), [customerId]);
+  const load = useCallback(() => apiFetch(`/api/home/customer/${encodeURIComponent(customerId)}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'यह ग्राहक नहीं मिला। हो सकता है record हटा दिया गया हो।' : e.message)), [customerId]);
   useEffect(() => { setD(null); load(); }, [load]);
   const saved = async t => { setSheet(''); setMsg(t); await load(); };
 
   if (!d) return <Page icon="👤" title="ग्राहक" color="#0369a1"><Err>{err}</Err>{!err && <section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ ग्राहक का हिसाब आ रहा है…</section>}{err && <button type="button" onClick={() => nav('/customers')} style={btn(C.ink)}>👥 सब ग्राहक</button>}</Page>;
 
+  const own2 = owner && d.kind === 'service' && /^[0-9a-f]{24}$/i.test(d.id);
+  const undo = async x => { if (!window.confirm(`${fmt(x.d)} की सर्विस हटाएँ?${x.no ? `\nbill ${x.no} भी हटेगा और parts stock में वापस आएँगे।` : ''}`)) return; try { await apiPost('/api/entry/service/undo', { key: d.sdKey, id: x.id }); await saved('🗑️ सर्विस हट गई'); } catch (e) { setErr(e.message); } };
   const c = d.car, s = d.svc, p = tel(d.phones[0]), key = d.sdKey || c.reg || (c.chassis.replace(/\D/g, '').length >= 6 ? `TEMP-${c.chassis.replace(/\D/g, '').slice(-6)}` : '');
-  const owe = d.dues.reduce((t, x) => t + x.left, 0) + (d.sdDue?.left || 0), find = c.reg || p || d.name, noIns = !d.ins.done && !d.ins.start && (!d.rto || d.rto.stage === 'noins');
-  const insT = noIns ? ['अभी नहीं हुआ', BAD] : d.ins.left === null ? ['तारीख़ नहीं भरी', AMBER] : d.ins.left < 0 ? [`${-d.ins.left} दिन पहले ख़त्म`, BAD] : d.ins.left <= 30 ? [`${d.ins.left} दिन बाक़ी`, AMBER] : ['चालू', GOOD];
+  const owe = d.dues.reduce((t, x) => t + x.left, 0) + (d.sdDue?.left || 0), find = c.reg || p || d.name, out = d.kind === 'service', noIns = !out && !d.ins.done && !d.ins.start && (!d.rto || d.rto.stage === 'noins');
+  const insT = noIns ? ['अभी नहीं हुआ', BAD] : d.ins.left === null ? (out ? ['पता नहीं', ''] : ['तारीख़ नहीं भरी', AMBER]) : d.ins.left < 0 ? [`${-d.ins.left} दिन पहले ख़त्म`, BAD] : d.ins.left <= 30 ? [`${d.ins.left} दिन बाक़ी`, AMBER] : ['चालू', GOOD];
   const rtoT = !d.rto ? null : d.rto.done ? ['हो गया', GOOD] : d.rto.stage === 'noins' ? ['बीमे के बाद होगा', AMBER] : d.rto.left !== null && d.rto.left < 0 ? [`${-d.rto.left} दिन से पेनल्टी`, BAD] : ['बाक़ी', AMBER];
   const facts = [['पिता / पति', d.father], ['पता', d.address], ['जन्म', /^\d{4}-/.test(d.dob) ? fmt(d.dob) : d.dob], ['आधार', d.aadhar], ['PAN', d.pan], ['नॉमिनी', d.nominee], ['बिक्री नंबर', d.sNo], ['चेसिस', c.chassis], ['इंजन', c.engine], ['चाबी', c.key], ['बैटरी', c.battery], ['फ़ाइनेंस', c.fin], ['दाम', c.price ? rs(c.price) : '']].filter(x => String(x[1] || '').trim());
 
   return (
     <Page icon="👤" title={d.name} sub={[c.model, c.variant && !c.model.includes(c.variant) ? c.variant : '', c.color, c.reg || 'नंबर अभी नहीं'].filter(Boolean).join(' · ')} color="#0369a1"
-      right={<>{p && <><a href={`tel:${p}`} style={{ ...topBtn, textDecoration: 'none' }}>📞 {p}</a><a href={`https://wa.me/91${p}?text=${encodeURIComponent(waOf(d))}`} target="_blank" rel="noreferrer" style={{ ...topBtn, textDecoration: 'none' }}>💬 WhatsApp</a></>}{owner && d.kind === 'sale' && <button type="button" onClick={() => nav(`/sale-form?id=${d.id}`)} style={topBtn}>✏️ सुधारें</button>}</>}>
+      right={<>{p && <><a href={`tel:${p}`} style={{ ...topBtn, textDecoration: 'none' }}>📞 {p}</a><a href={`https://wa.me/91${p}?text=${encodeURIComponent(waOf(d))}`} target="_blank" rel="noreferrer" style={{ ...topBtn, textDecoration: 'none' }}>💬 WhatsApp</a></>}{owner && d.kind === 'sale' && <button type="button" onClick={() => nav(`/sale-form?id=${d.id}`)} style={topBtn}>✏️ सुधारें</button>}{own2 && <button type="button" onClick={() => setSheet('edit')} style={topBtn}>✏️ सुधारें</button>}</>}>
       <Err>{err}</Err>
       {msg && <div role="status" style={{ ...card, borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 800, color: '#166534' }}>{msg}</div>}
       {d.phones.length > 1 && <div style={{ fontSize: 13.5, marginBottom: 8 }}>दूसरा नंबर: {d.phones.slice(1).map(x => <a key={x} href={`tel:${x}`} style={{ color: C.blue, fontWeight: 800, marginRight: 10 }}>📞 {x}</a>)}</div>}
@@ -57,7 +59,7 @@ export default function CustomerServiceProfile() {
       </div>
 
       <Grid min={128}>
-        <Stat l="🛡️ बीमा" v={<span style={{ fontSize: 17 }}>{insT[0]}</span>} tone={insT[1]} sub={d.ins.end && !noIns ? `${fmt(d.ins.end)} तक` : c.sold ? `बिकी ${fmt(c.sold)}` : ''} />
+        <Stat l="🛡️ बीमा" v={<span style={{ fontSize: 17 }}>{insT[0]}</span>} tone={insT[1]} sub={d.ins.end && !noIns ? `${fmt(d.ins.end)} तक` : c.sold ? `बिकी ${fmt(c.sold)}` : out ? 'बाहर की गाड़ी' : ''} />
         {rtoT && <Stat l="🚗 RTO" v={<span style={{ fontSize: 17 }}>{rtoT[0]}</span>} tone={rtoT[1]} sub={d.rto.done ? (d.rto.date ? fmt(d.rto.date) : c.reg) : d.rto.deadline ? `आख़िरी दिन ${fmt(d.rto.deadline)}` : ''} />}
         <Stat l="🔧 सर्विस" v={`${s.n} बार`} tone={!s.n && c.sold && s.next && s.next.d < d.today ? BAD : ''} sub={s.last ? `आख़िरी ${fmt(s.last.date)}` : 'अभी एक भी नहीं'} />
         {d.seeDue && <Stat l="💳 बाक़ी पैसा" v={rs(owe)} tone={owe ? BAD : GOOD} sub={owe ? 'लेना है' : 'कुछ बाक़ी नहीं'} />}
@@ -86,7 +88,7 @@ export default function CustomerServiceProfile() {
             <div style={small}>{fmt(x.d)}{x.km ? ` · ${n0(x.km)} KM` : ''}{x.by ? ` · ${x.by}` : ''}</div>
             {(x.work.length > 0 || x.note) && <div style={{ fontSize: 13, marginTop: 2 }}>{[...x.work, x.note].filter(Boolean).join(', ')}</div>}
             {x.items?.length > 0 && <details style={{ marginTop: 3 }}><summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: C.blue }}>🔩 {x.items.length} parts और काम</summary><div style={{ fontSize: 13, lineHeight: 1.6 }}>{x.items.map((t, j) => <div key={j}>{t.t}{t.q > 1 ? ` × ${n0(t.q)}` : ''}</div>)}</div></details>}
-            {x.bill && <button type="button" onClick={() => nav(`/invoice/${x.bill}`)} style={{ ...act, padding: '5px 9px', marginTop: 5 }}>🧾 bill {x.no}</button>}
+            <div style={{ display: 'flex', gap: 6 }}>{x.bill && <button type="button" onClick={() => nav(`/invoice/${x.bill}`)} style={{ ...act, padding: '5px 9px', marginTop: 5 }}>🧾 bill {x.no}</button>}{owner && x.id && d.sdKey && <button type="button" onClick={() => undo(x)} aria-label={`${fmt(x.d)} की सर्विस हटाएँ`} style={{ ...act, padding: '5px 9px', marginTop: 5, color: BAD }}>🗑️</button>}</div>
           </div>))}
         {s.list.length > open && <button type="button" onClick={() => setOpen(99)} style={{ ...act, width: '100%' }}>और दिखाएँ ({s.list.length - open} बाक़ी)</button>}
       </section>
@@ -100,35 +102,36 @@ export default function CustomerServiceProfile() {
           : d.kind === 'sale' && owner && <button type="button" onClick={() => setSheet('bill')} style={act}>🧾 गाड़ी का Tax Invoice बनाएँ</button>}
       </section>}
 
-      {d.docs && <section style={card}>
+      {d.docs && (!out || d.docs.n > 0) && <section style={card}>
         <Top right={<button type="button" onClick={() => nav(`/documents?q=${encodeURIComponent(p || d.name)}`)} style={{ ...act, padding: '6px 10px' }}>📂 खोलें</button>}>📁 काग़ज़</Top>
-        <div style={{ fontSize: 13.5 }}>{d.docs.n ? `${d.docs.n} काग़ज़ रखे हैं।` : 'अभी कोई काग़ज़ नहीं रखा।'}{d.docs.miss.length > 0 && <> बाक़ी: <b style={{ color: AMBER }}>{d.docs.miss.join(', ')}</b></>}</div>
+        <div style={{ fontSize: 13.5 }}>{d.docs.n ? `${d.docs.n} काग़ज़ रखे हैं।` : 'अभी कोई काग़ज़ नहीं रखा।'}{!out && d.docs.miss.length > 0 && <> बाक़ी: <b style={{ color: AMBER }}>{d.docs.miss.join(', ')}</b></>}</div>
       </section>}
 
       {d.talk.length > 0 && <section style={card}><Top>💬 पिछली बातचीत</Top>{d.talk.map((t, i) => <div key={i} style={{ borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><b>{fmt(t.d)}</b> · {TALK[t.st] || 'बात हुई'}{t.note ? ` · ${t.note}` : ''}{t.by ? <span style={small}> · {t.by}</span> : ''}</div>)}</section>}
 
-      <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}</div></details>
+      <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}{owner && key && !noIns && <button type="button" onClick={() => setSheet('fixins')} style={{ ...act, marginTop: 10 }}>✏️ बीमे की तारीख़ सुधारें</button>}</div></details>
 
       {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
-      {['ins', 'renew', 'rto', 'old'].includes(sheet) && <Mark kind={sheet} d={d} sdKey={key} close={() => setSheet('')} saved={saved} />}
+      {sheet === 'edit' && <EditPerson d={d} close={() => setSheet('')} saved={saved} gone={() => nav('/customers?tab=outside')} />}
+      {['ins', 'fixins', 'renew', 'rto', 'old'].includes(sheet) && <Mark kind={sheet} d={d} sdKey={key} close={() => setSheet('')} saved={saved} />}
     </Page>
   );
 }
 
 /** एक छोटा फ़ॉर्म: बीमा हुआ / renew · RTO हुआ · पुरानी सर्विस */
 function Mark({ kind, d, sdKey, close, saved }) {
-  const T = { ins: '🛡️ बीमा किस दिन हुआ?', renew: '🛡️ नया बीमा किस दिन से?', rto: '🚗 RTO किस दिन हुआ?', old: '➕ पुरानी सर्विस दर्ज करें' }[kind];
-  const [f, setF] = useState({ date: kind === 'old' ? '' : today(), n: Math.min(7, (d.svc.last?.n || 0) + 1), km: '', note: '', reg: d.car.reg }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const T = { ins: '🛡️ बीमा किस दिन हुआ?', fixins: '✏️ बीमा असल में किस दिन हुआ?', renew: '🛡️ नया बीमा किस दिन से?', rto: '🚗 RTO किस दिन हुआ?', old: '➕ पुरानी सर्विस दर्ज करें' }[kind];
+  const [f, setF] = useState({ date: kind === 'old' ? '' : kind === 'fixins' ? d.ins.start : today(), n: Math.min(7, (d.svc.last?.n || 0) + 1), km: '', note: '', reg: d.car.reg }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const who = { customerName: d.name, phone: d.phones[0] || '', vehicle: d.car.model, customerId: d.id }, sd = `/api/service-data/${encodeURIComponent(sdKey)}`;
   const go = async () => {
     if (!f.date) return setErr('तारीख़ भरें।');
     setBusy(true); setErr('');
     try {
-      if (kind === 'ins') { if (d.rto?.id) await apiPost(`/api/rto/${d.rto.id}/insured`, { date: f.date }); else await apiPut(sd, { ...who, insuranceStartDate: f.date }); }
+      if (kind === 'ins' || kind === 'fixins') { if (d.rto?.id) await apiPost(`/api/rto/${d.rto.id}/insured`, { date: f.date }); else await apiPut(sd, { ...who, insuranceStartDate: f.date }); }
       else if (kind === 'renew') await apiPut(sd, { ...who, insuranceStartDate: f.date, insuranceRenewed: false });
       else if (kind === 'rto') await apiPost(`/api/rto/${d.rto.id}/done`, { date: f.date, regNo: f.reg });
       else await apiPost(`${sd}/visit`, { date: f.date, km: f.km, n: f.n, note: f.note, who });
-      await saved({ ins: '✅ बीमा दर्ज हुआ, अब RTO के 7 दिन इसी तारीख़ से गिने जाएँगे।', renew: '✅ नया बीमा दर्ज हुआ।', rto: '✅ RTO दर्ज हुआ।', old: '✅ सर्विस जुड़ गई, अगली तारीख़ बदल गई।' }[kind]);
+      await saved({ fixins: '✅ बीमे की तारीख़ बदल गई।', ins: '✅ बीमा दर्ज हुआ, अब RTO के 7 दिन इसी तारीख़ से गिने जाएँगे।', renew: '✅ नया बीमा दर्ज हुआ।', rto: '✅ RTO दर्ज हुआ।', old: '✅ सर्विस जुड़ गई, अगली तारीख़ बदल गई।' }[kind]);
     } catch (e) { setErr(e.message); setBusy(false); }
     return undefined;
   };
@@ -141,6 +144,20 @@ function Mark({ kind, d, sdKey, close, saved }) {
         <F l="कितने KM पर" inputMode="numeric" v={f.km} set={v => setF({ ...f, km: v.replace(/\D/g, '') })} /><F l="कुछ लिखना हो (जैसे दूसरी एजेंसी पर कराई)" v={f.note} set={v => setF({ ...f, note: v })} maxLength={200} /></>}
       <Err>{err}</Err>
       <button type="button" onClick={go} disabled={busy} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳ सेव हो रहा है…' : '✅ सेव करें'}</button>
+    </BottomSheet>
+  );
+}
+
+/** बाहर की गाड़ी का ग्राहक सुधारना (मालिक). हमारी बेची गाड़ी का सुधार बिक्री फ़ॉर्म में है */
+function EditPerson({ d, close, saved, gone }) {
+  const [f, setF] = useState({ customerName: d.name, phone: d.phones.join(' / '), vehicleModel: d.car.model, registrationNo: d.car.reg, address: d.address }), S = k => v => setF(x => ({ ...x, [k]: v })), [err, setErr] = useState(''), [busy, setBusy] = useState(false), url = `/api/serviceCustomers/${d.id}`;
+  const run = async (fn, t) => { setBusy(true); setErr(''); try { await fn(); await t(); } catch (e) { setErr(e.message); setBusy(false); } };
+  return (
+    <BottomSheet title="✏️ ग्राहक सुधारें" close={close}>
+      <F l="नाम" need v={f.customerName} set={S('customerName')} /><F l="मोबाइल" need type="tel" v={f.phone} set={S('phone')} /><F l="गाड़ी" v={f.vehicleModel} set={S('vehicleModel')} /><F l="गाड़ी नंबर" v={f.registrationNo} set={v => S('registrationNo')(v.toUpperCase().replace(/[\s-]/g, ''))} /><F l="पता" v={f.address} set={S('address')} />
+      <Err>{err}</Err>
+      <button type="button" disabled={busy} onClick={() => (f.customerName.trim() ? run(() => apiPut(url, f), () => saved('✅ बदलाव सेव हुए')) : setErr('नाम भरें।'))} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳…' : '✅ सेव करें'}</button>
+      <button type="button" disabled={busy} onClick={() => window.confirm(`${d.name} का record हटाएँ? हुई सर्विस और bill नहीं हटेंगे।`) && run(() => apiFetch(url, { method: 'DELETE' }), gone)} style={{ ...act, width: '100%', marginTop: 8, color: BAD }}>🗑️ हटाएँ</button>
     </BottomSheet>
   );
 }
