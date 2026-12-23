@@ -56,3 +56,41 @@ export const matches = (f, q) => {
   return String(f.name || '').toLowerCase().includes(t) || (k.length > 1 && nameKey(f.name).includes(k)) || (/^\d{3,}$/.test(digits) && [f.phone, f.aadharNo, f.chassisNo].some(v => String(v || '').replace(/[\s/-]/g, '').includes(digits)))
     || (k.length > 2 && [f.chassisNo, f.vehicleModel, f.hypothecation].some(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(k)));
 };
+
+/** काग़ज़ की आख़िरी तारीख़ का हाल → null | { st:'ok'|'soon'|'over'|'typo', left, fix }
+ *  typo = साल ग़लत: policy गाड़ी बिकने के 300 दिन के अंदर (या अपलोड के दिन तक) ख़त्म हो ही नहीं सकती. fix = सही साल वाली तारीख़.
+ *  sold = गाड़ी बिकने का दिन (मालूम हो तो). expiryOff = याद बंद की, expiryOk = "यही तारीख़ सही है" */
+const DAY = 864e5, isDay = s => /^\d{4}-\d\d-\d\d$/.test(s);
+export function expiryOf(d, T, sold = '') {
+  const e = String(d?.expiryDate || '').slice(0, 10); if (!isDay(e) || Number.isNaN(Date.parse(e)) || d.expiryOff) return null;
+  const left = Math.round((Date.parse(e) - Date.parse(T)) / DAY), up = String(d.savedAt || '').slice(0, 10), from = isDay(sold) ? Date.parse(sold) + 300 * DAY : isDay(up) ? Date.parse(up) + 7 * DAY : 0;
+  if (d.docType === 'insurance' && !d.expiryOk && left <= 30 && from && Date.parse(e) < from) {
+    let y = +e.slice(0, 4), md = e.slice(4) === '-02-29' ? '-02-28' : e.slice(4); do y++; while (Date.parse(`${y}${md}`) < from || (Date.parse(`${y}${md}`) - Date.parse(isDay(up) ? up : T)) / DAY < 200); return { st: 'typo', left, fix: `${y}${md}` };
+  }
+  return { st: left < 0 ? 'over' : left <= 30 ? 'soon' : 'ok', left };
+}
+
+// ── सिर्फ़ पन्ने के लिए (backend में नहीं) ─────────────────────────────────────────
+/** [चाबी, नाम, चिह्न, छोटा नाम]. नाम वही जो पहले से record में हैं (भेजी file का नाम भी इन्हीं से बनता है) */
+export const DOC_TYPES = [
+  ['aadhar', 'Aadhar Card', '🪪', 'आधार'], ['pan', 'PAN Card', '💳', 'PAN'], ['vp_tax_invoice', 'VP Tax Invoice', '🧾', 'VP बिल'], ['su_tax_invoice', 'SU Tax Invoice', '🧾', 'SU बिल'], ['challan', 'Challan / MRC', '📜', 'Challan / MRC'],
+  ['chassis_trace', 'Chassis Trace (Engine+Chassis No)', '📋', 'Chassis Trace'], ['chassis_photo', 'Chassis Photo', '🔢', 'Chassis फ़ोटो'], ['chassis_video', 'Chassis Video', '🎥', 'Chassis वीडियो'], ['insurance', 'Insurance Policy', '🛡️', 'बीमा policy'], ['rc', 'RC Book', '📄', 'RC'], ['rto_form', 'RTO Form', '🚗', 'RTO फ़ॉर्म'],
+  ['delivery_photo', 'Delivery Photo', '📸', 'Delivery फ़ोटो'], ['customer_photo', 'Customer Photo', '👤', 'ग्राहक की फ़ोटो'], ['signature', 'Customer Signature', '✍️', 'हस्ताक्षर'], ['bank_passbook', 'Bank Passbook', '🏦', 'Passbook'], ['voter_id', 'Voter ID', '🗳️', 'Voter ID'],
+  ['battery_photo', 'Battery Photo', '🔋', 'Battery फ़ोटो'], ['old_rc', 'Old RC Card', '🪪', 'पुरानी RC'], ['old_noc', 'Old Bike NOC', '📑', 'पुरानी NOC'], ['intimation', 'Intimation', '📝', 'Intimation'], ['other', 'Other Document', '📁', 'दूसरा काग़ज़'],
+].map(([key, label, icon, hi]) => ({ key, label, icon, hi }));
+export const typeInfo = k => DOC_TYPES.find(t => t.key === k) || { key: k, label: k || 'Document', icon: '📄', hi: k || 'काग़ज़' };
+/** एक गाड़ी के सारे ज़रूरी काग़ज़, जिस क्रम में माँगे जाते हैं */
+export const MUST = ['aadhar', 'pan', 'vp_tax_invoice', 'chassis_trace', 'challan', 'su_tax_invoice', 'chassis_photo', 'insurance'];
+
+const tail6 = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(-6) : ''; };
+/** हर folder किस बिक्री का है → { byKey: { folderKey: ग्राहक }, none: [ग्राहक जिनका folder ही नहीं] } */
+export function linkCustomers(folders, customers) {
+  const ch = new Map(), ph = new Map(), byKey = {}, used = new Set(), add = (m, k, c) => k && m.set(k, [...(m.get(k) || []), c]);
+  for (const c of customers) { add(ch, tail6(c.chassisNo || c.linkedVehicle?.chassisNo || c.linkedVehicle?.frameNo), c); numsOf(c.phone || c.mobileNo).forEach(n => add(ph, n, c)); }
+  for (const [k, f] of Object.entries(folders)) {
+    const nm = nameKey(f.name), same = c => nameKey(c.customerName || c.name) === nm, l = numsOf(f.phone).flatMap(n => ph.get(n) || []), byCh = [...new Set(f.docs.map(d => tail6(d.chassisNo)))].filter(Boolean).flatMap(t => ch.get(t) || []);
+    const hit = byCh.find(same) || l.find(same) || byCh[0] || l[0]; if (hit) byKey[k] = hit;
+    l.filter(same).concat(byCh, hit ? [hit] : []).forEach(c => used.add(c));
+  }
+  return { byKey, none: customers.filter(c => !used.has(c) && String(c.customerName || c.name || '').trim() && (c.invoiceDate || c.chassisNo)) };
+}
