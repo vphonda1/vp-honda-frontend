@@ -87,13 +87,13 @@ export default function ServiceFormPage({ user }) {
   );
 
   if (done) {
-    const e = done.entry, msg = `नमस्ते ${e.name} जी 🙏\nआपकी ${e.model}${e.regNo ? ` (${e.regNo})` : ''} की ${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} ${fmt(e.date)} को पूरी हुई (${e.km} KM)।${done.nextDue ? `\nअगली सर्विस ${fmt(done.nextDue)} के आसपास कराएँ।` : ''}\nधन्यवाद — V P HONDA, भोपाल`;
+    const e = done.entry, msg = `नमस्ते ${e.name} जी 🙏\nआपकी ${e.model}${e.regNo ? ` (${e.regNo})` : ''} की ${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} ${fmt(e.date)} को पूरी हुई (${e.km} KM)।${done.nextDue ? `\nअगली सर्विस ${fmt(done.nextDue)} ${done.nextKm ? `या ${Number(done.nextKm).toLocaleString('en-IN')} KM पर, जो पहले हो` : 'के आसपास'} कराएँ।` : ''}\nधन्यवाद — V P HONDA, भोपाल`;
     return (
       <Page {...head}>
         <div style={{ ...card, borderColor: '#bbf7d0' }}>
           <div style={{ fontSize: 18, fontWeight: 900, color: '#166534' }}>✅ {done.again ? 'यह सर्विस पहले ही सेव हो चुकी है' : 'सर्विस दर्ज हो गई'}</div>
           <div style={{ fontSize: 14.5, fontWeight: 700, margin: '2px 0 8px' }}>{e.name} · {e.model}{e.regNo ? ` · ${e.regNo}` : ''}</div>
-          {[[`${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} · ${Number(e.km).toLocaleString('en-IN')} KM`, 'ग्राहक के सर्विस record में'], done.nextDue && e.n ? [`अगली सर्विस ${fmt(done.nextDue)}`, 'रिमाइंडर अपने-आप आएगा'] : null, e.billNo ? [`bill ${e.billNo} · ${rs(e.total)}`, 'पार्ट्स stock से घट गए'] : null, done.due > 0 ? [`बाक़ी ${rs(done.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean)
+          {[[`${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} · ${Number(e.km).toLocaleString('en-IN')} KM`, 'ग्राहक के सर्विस record में'], done.nextDue && e.n ? [`अगली सर्विस ${fmt(done.nextDue)}${done.nextKm ? ` या ${Number(done.nextKm).toLocaleString('en-IN')} KM` : ''}`, 'रिमाइंडर अपने-आप आएगा'] : null, e.billNo ? [`bill ${e.billNo} · ${rs(e.total)}`, 'पार्ट्स stock से घट गए'] : null, done.due > 0 ? [`बाक़ी ${rs(done.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean)
             .map(([a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>✅ <b>{a}</b><div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div></div>)}
           {done.billId && <div style={{ marginTop: 10 }}><BillActions bill={done.billId} /></div>}
           <div style={{ ...grid2, marginTop: 10 }}>

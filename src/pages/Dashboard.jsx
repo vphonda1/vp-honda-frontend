@@ -29,7 +29,7 @@ import { api } from '../utils/apiConfig';
 import { expLine } from '../utils/expenseCats';      // 🆕 बिजली, मेंटेनेंस…
 import { visibleInterval } from '../utils/pollControl';
 import { mergeInvoices, invType, invAmount, partKey, isWork } from '../utils/invoiceKey';
-import { sendWhatsApp, getServiceSchedule, showInAppToast } from '../utils/smartUtils';
+import { sendWhatsApp, showInAppToast } from '../utils/smartUtils';
 
 // ════════════════════════════════════════════════════════════════════════════
 // HISTORICAL P&L — Excel Summary sheet से (VPHondaDashboard से preserve किया)
@@ -201,6 +201,7 @@ export default function Dashboard({ user }) {
   const [salaryEntities, setSalaryEntities] = useState([]);
   const [attendance, setAttendance]       = useState([]);
   const [serviceData, setServiceData]     = useState({});
+  const [remind, setRemind]               = useState(null);
   const [oldBikes, setOldBikes]           = useState([]);
   const [overrides, setOverrides]         = useState(() => getLS(LS_PL_OVERRIDES, {}));
   const [pnlRows,   setPnlRows]           = useState(null);   // server से आया P&L (null = अभी नहीं आया)
@@ -228,7 +229,7 @@ export default function Dashboard({ user }) {
     };
 
     const today = istDay();                                   // भारत की तारीख़ (UTC में सुबह 5:30 तक "कल" रहता है)
-    const [cust, inv, prts, pHist, stf, sal, salEnts, att, sdArr, obk, due, rtoQ] = await Promise.all([
+    const [cust, inv, prts, pHist, stf, sal, salEnts, att, sdArr, obk, due, rtoQ, remQ] = await Promise.all([
       f('/api/customers', 'sharedCustomerData'),
       f('/api/invoices', 'invoices'),
       f('/api/parts', 'partsInventory'),
@@ -241,8 +242,10 @@ export default function Dashboard({ user }) {
       f('/api/oldbikes', null, []),
       isAdmin ? f('/api/salary-entities/dues', null, null) : null,   // 🆕 किसे कितना देना — सैलरी पेज वाला ही हिसाब
       f('/api/rto', null, null),                                // 🆕 RTO पेज वाली गिनती
+      f('/api/reminder-push/brief', null, null),                // 🆕 सर्विस, बीमा, पैसे — Reminders पेज वाली गिनती
     ]);
     setSalDues(due && due.staff ? due : null);
+    setRemind(remQ && remQ.service ? remQ : null);
     setRtoCount(rtoQ && rtoQ.counts?.total ? rtoQ.counts : null);
 
     setCustomers(cust);
@@ -461,6 +464,7 @@ export default function Dashboard({ user }) {
 
   // ── Pending payments (service data से) ───────────────────────────────────
   const pendStats = useMemo(() => {
+    if (remind?.payment) return { amt: remind.payment.amount, count: remind.payment.count, overdue: remind.payment.overdue };
     let amt = 0, count = 0, overdue = 0;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     Object.values(serviceData).forEach(d => {
@@ -471,7 +475,7 @@ export default function Dashboard({ user }) {
       }
     });
     return { amt, count, overdue };
-  }, [serviceData]);
+  }, [serviceData, remind]);
 
   // ── RTO / Insurance pending ──────────────────────────────────────────────
   const rtoIns = useMemo(() => {
@@ -488,8 +492,9 @@ export default function Dashboard({ user }) {
     });
     // 🆕 RTO पेज पर सूची है तो गिनती वहीं की (बीमा + 7 दिन वाला हिसाब)
     if (rtoCount) rtoPending = rtoCount.pending;
+    if (remind?.insurance) { insExpired = remind.insurance.overdue; insSoon = remind.insurance.month; }      // 🆕 साल-दर-साल का हिसाब (पहले एक साल से पुरानी हर गाड़ी "expired" गिनी जाती थी)
     return { rtoPending, insExpired, insSoon, rtoPenalty: rtoCount?.penalty || 0 };
-  }, [serviceData, rtoCount]);
+  }, [serviceData, rtoCount, remind]);
 
   // ── आज का snapshot (ManagerView से) ──────────────────────────────────────
   const todayStats = useMemo(() => {
@@ -501,22 +506,18 @@ export default function Dashboard({ user }) {
 
     let overdueServices = [];
     try {
-      overdueServices = customers.flatMap(c => {
-        const pd = c.linkedVehicle?.purchaseDate || c.purchaseDate;
-        if (!pd) return [];
-        return getServiceSchedule(pd).filter(s => s.status === 'overdue').map(s => ({ customer:c, service:s }));
-      });
+      overdueServices = (remind?.service?.late || []).map(x => ({ customer:{ name:x.name, vehicleModel:x.vehicle, phone:x.phone }, service:{ label:`${x.what || 'सर्विस'} · ${-x.left} दिन निकले` } }));
     } catch { overdueServices = []; }
 
     const visitors = getLS('vp_visitors', []);
     const pickups  = getLS('vp_pickup_drops', []);
     return {
       todayInvoices, todayRevenue, todayServices,
-      overdueServices: overdueServices.slice(0, 20),
+      overdueServices, overdueCount: remind?.service?.overdue || 0,
       todayVisitors: visitors.filter(v => String(v.visitTime || '').startsWith(today)),
       activePickups: pickups.filter(p => p.status === 'scheduled' || p.status === 'in-transit'),
     };
-  }, [invoices, serviceData, customers]);
+  }, [invoices, serviceData, remind]);
 
   // ── Insights / predictions (BusinessIntelligence से) ─────────────────────
   const insights = useMemo(() => {
@@ -596,12 +597,14 @@ export default function Dashboard({ user }) {
     if (partsInv.out.length)      a.push({ label:`${partsInv.out.length} पार्ट्स ख़त्म`,       color:C.rose,   go:() => setTab('parts') });
     if (partsInv.low.length)      a.push({ label:`${partsInv.low.length} पार्ट्स कम स्टॉक`,   color:C.amber,  go:() => setTab('parts') });
     if (pendStats.overdue)        a.push({ label:`${pendStats.overdue} payment overdue`,      color:C.rose,   go:() => navigate('/reminders') });
-    if (rtoIns.insExpired)        a.push({ label:`${rtoIns.insExpired} insurance expired`,    color:C.rose,   go:() => navigate('/reminders') });
+    if (rtoIns.insExpired)        a.push({ label:`${rtoIns.insExpired} बीमा ख़त्म`,    color:C.rose,   go:() => navigate('/reminders?type=insurance-renewal') });
+    if (remind?.service?.overdue) a.push({ label:`${remind.service.overdue} सर्विस निकल चुकी${remind.service.today ? ` · ${remind.service.today} आज` : ''}`, color:C.amber, go:() => navigate('/reminders?type=service') });
+    if (remind?.parts?.length)   a.push({ label:`${remind.parts.length} parts आने वाली सर्विस में कम पड़ेंगे`, color:C.amber, go:() => navigate('/reminders?type=parts') });
     if (rtoIns.rtoPending)        a.push({ label:`${rtoIns.rtoPending} RTO बाक़ी${rtoIns.rtoPenalty ? ` · ${rtoIns.rtoPenalty} पर पेनल्टी` : ''}`, color:C.purple, go:() => navigate('/rto') });
     if (attStats.absentToday)     a.push({ label:`${attStats.absentToday} staff अनुपस्थित`,   color:C.amber,  go:() => navigate(attPage) });
     if (totalPft < 0)             a.push({ label:`घाटा: ${fmtINR(totalPft)}`,                 color:'#dc2626',go:() => setTab('profit') });
     return a;
-  }, [partsInv, pendStats, rtoIns, attStats, totalPft, navigate, attPage]);
+  }, [partsInv, pendStats, rtoIns, remind, attStats, totalPft, navigate, attPage]);
 
   // ── Quick actions ────────────────────────────────────────────────────────
   const quickActions = [
@@ -790,7 +793,7 @@ export default function Dashboard({ user }) {
 
             <div className="vp-row">
               <Panel>
-                <SH title="🚨 Service overdue" sub={`${todayStats.overdueServices.length} ग्राहक`}
+                <SH title="🚨 Service overdue" sub={`${todayStats.overdueCount} गाड़ियाँ`}
                   action={<button onClick={() => navigate('/reminders')} style={{ ...selectStyle, cursor:'pointer', fontSize:11 }}>सब देखें <ChevronRight size={11} style={{ verticalAlign:'-1px' }}/></button>}/>
                 {todayStats.overdueServices.length ? (
                   <div style={{ display:'grid', gap:7, maxHeight:250, overflowY:'auto' }}>

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ArrowLeft, Edit2, Trash2, Plus, AlertCircle } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { invItems, itemQty, noKey } from '../utils/invoiceKey';
+import { VehicleFacts, StampBox } from '../components/VehicleBill';   // 🆕 गाड़ी bill का ब्योरा + मुहर
 import BillActions from '../components/BillActions';   // 🆕 असली Tax Invoice: छापें / PDF / WhatsApp
 
 const getLS = (k, fb=null) => {
@@ -36,7 +37,7 @@ const toRow = (it) => {
 };
 const fromRow = (it) => ({ ...it, quantity: Number(it.qty) || 0, total: r2(it.taxableAmount), gstAmount: r2(it.sgst + it.cgst) });
 
-export default function InvoiceDetailsPage() {
+export default function InvoiceDetailsPage({ user }) {
   const { invoiceNo } = useParams();
   const navigate = useNavigate();
   const [invoice, setInvoice] = useState(null);
@@ -137,7 +138,7 @@ export default function InvoiceDetailsPage() {
       updatedAt: new Date().toISOString()
     };
 
-    const { party: _p, ...clean } = updated;                      // ग्राहक का ब्योरा bill में सेव नहीं होता
+    const { party: _p, stamp: _s, ...clean } = updated;                      // ग्राहक का ब्योरा bill में सेव नहीं होता
     // Update localStorage
     const allInvoices = getLS('invoices', []);
     const idx = allInvoices.findIndex(i => (invoice._id ? String(i._id) === String(invoice._id) : noKey(i.invoiceNumber) === noKey(invoice.invoiceNumber)));
@@ -164,6 +165,7 @@ export default function InvoiceDetailsPage() {
   };
 
   const totals = calculateTotals();
+  const isVeh = invoice?.invoiceType === 'vehicle';           // 🆕 गाड़ी bill में parts नहीं होते — पहले यहाँ ₹0 दिखता था और Edit → Save से रक़म मिट जाती थी
 
   if (loading) {
     return (
@@ -211,16 +213,19 @@ export default function InvoiceDetailsPage() {
             )}
           </h1>
           <div className="flex gap-2">
-            <Button 
+            {isVeh ? (invoice.party?.id && !invoice.importedFrom && (
+              <Button onClick={() => navigate(`/veh-dashboard?bill=${invoice.party.id}`)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"><Edit2 size={16} /> सुधारें</Button>
+            )) : <Button 
               onClick={() => setIsEditing(!isEditing)}
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"
             >
               <Edit2 size={16} /> {isEditing ? 'Cancel' : 'Edit'}
-            </Button>
+            </Button>}
           </div>
         </div>
 
-        {!isEditing && <BillActions bill={invoice} stamp={invoice.updatedAt} />}
+        {!isEditing && <BillActions bill={invoice} stamp={`${invoice.updatedAt}|${(invoice.stamp || '').length}`} />}
+        {isVeh && user?.role === 'admin' && <StampBox onChange={stamp => setInvoice(i => ({ ...i, stamp }))} />}
 
         {message && (
           <Card className="bg-green-900/20 border-green-500">
@@ -289,6 +294,7 @@ export default function InvoiceDetailsPage() {
           </CardContent>
         </Card>
 
+        {isVeh ? <VehicleFacts inv={invoice} /> : <>
         {/* Parts/Items Table */}
         <Card className="bg-slate-800 border-slate-700">
           <CardHeader className="bg-gradient-to-r from-slate-700 to-slate-800 flex justify-between items-center py-3">
@@ -474,6 +480,8 @@ export default function InvoiceDetailsPage() {
             </CardContent>
           </Card>
         </div>
+
+        </>}
 
         {/* Save Button (when editing) */}
         {isEditing && (

@@ -149,6 +149,12 @@ export default function CustomerServiceProfile() {
       const allServiceData = JSON.parse(localStorage.getItem('customerServiceData')) || {};
       const custServiceData = allServiceData[customerId] || {};
       setServiceData(custServiceData);
+      // 🆕 असली सर्विस data server से: bill, Excel की Record sheet और सर्विस फ़ॉर्म — तीनों जुड़े हुए (पहले सिर्फ़ इसी फ़ोन में पड़ा data दिखता था)
+      try {
+        const v = foundCustomer?.linkedVehicle || {}, qs = new URLSearchParams({ customerId, regNo: v.regNo || foundCustomer?.registrationNo || '', chassis: v.chassisNo || v.frameNo || foundCustomer?.chassisNo || '', phone: foundCustomer?.phone || '' });
+        const r = await fetch(api(`/api/service-data/of?${qs}`)); const row = r.ok ? await r.json() : null;
+        if (row?.regNo) setServiceData(p => ({ ...p, ...row }));
+      } catch { /* net नहीं — फ़ोन वाला ही */ }
       setLoading(false);
     } catch (error) {
       console.error('Error loading customer:', error);
@@ -171,7 +177,7 @@ export default function CustomerServiceProfile() {
       allServiceData[customerId] = serviceData;
 
       // ALSO save by regNo (for RemindersPage cross-device sync)
-      const regNo = (customer?.linkedVehicle?.regNo || serviceData.regNo || '').trim().toUpperCase();
+      const regNo = (serviceData.regNo || customer?.linkedVehicle?.regNo || '').trim().toUpperCase();
       if (regNo && regNo !== '—' && regNo !== '-') {
         allServiceData[regNo] = {
           ...serviceData,

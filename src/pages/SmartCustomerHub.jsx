@@ -13,9 +13,10 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Star, Gift, Bell, Heart, Phone, Search, Award, Calendar, Send, ChevronRight } from 'lucide-react';
 import {
-  sendWhatsApp, buildServiceReminderWA, buildBirthdayWA, buildCustomWA,
-  getServiceSchedule, checkExpiry, showInAppToast
+  sendWhatsApp, buildBirthdayWA, buildCustomWA,
+  checkExpiry, showInAppToast
 } from '../utils/smartUtils';
+import { waText } from '../utils/reminderText';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 
@@ -51,6 +52,7 @@ export default function SmartCustomerHub({ user }) {
   const [activeTab, setActiveTab] = useState('reminders');  // reminders | rating | loyalty | birthday | selfservice
   const [customers, setCustomers] = useState([]);
   const [serviceData, setServiceData] = useState([]);
+  const [due, setDue] = useState([]);
   const [ratings, setRatings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,10 +68,12 @@ export default function SmartCustomerHub({ user }) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [custRes, srvRes] = await Promise.all([
+      const [custRes, srvRes, remRes] = await Promise.all([
         fetch(api('/api/customers')).then(r => r.ok ? r.json() : []).catch(() => []),
         fetch(api('/api/service-data')).then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch(api('/api/reminder-push/list')).then(r => r.ok ? r.json() : null).catch(() => null),      // 🆕 Reminders पेज वाली ही सूची
       ]);
+      setDue((remRes?.reminders || []).filter(r => r.type === 'service' && r.source === 'auto' && !r.closed && !r.snoozed && !r.lapsed && r.daysRemaining <= 7));
       setCustomers(custRes || []);
       setServiceData(srvRes || []);
       setRatings(JSON.parse(localStorage.getItem('vp_ratings') || '[]'));
@@ -80,18 +84,11 @@ export default function SmartCustomerHub({ user }) {
   };
 
   // ────────── REMINDERS DATA ──────────
-  const dueReminders = customers.flatMap(c => {
-    const purchaseDate = c.linkedVehicle?.purchaseDate || c.purchaseDate;
-    if (!purchaseDate) return [];
-    const schedule = getServiceSchedule(purchaseDate);
-    return schedule
-      .filter(s => s.status === 'overdue' || s.status === 'upcoming')
-      .map(s => ({
-        customer: c,
-        service: s,
-        priority: s.status === 'overdue' ? 1 : 2,
-      }));
-  }).sort((a, b) => a.priority - b.priority || a.service.daysRemaining - b.service.daysRemaining);
+  // 🆕 पहले यहाँ सिर्फ़ ख़रीद की तारीख़ से गिनती थी — सर्विस हो चुकी हो तब भी "बाक़ी" दिखाता था
+  const dueReminders = due.map(r => ({
+    raw: r, customer: { _id: r.customerId, name: r.customerName, phone: r.customerPhone, vehicleModel: r.vehicle },
+    service: { num: r.serviceNo, label: r.serviceType ? `${r.serviceType} सर्विस` : 'सर्विस', daysRemaining: r.daysRemaining, status: r.daysRemaining <= 0 ? 'overdue' : 'upcoming', dueDateFormatted: String(r.dueDate || '').split('-').reverse().join('-') },
+  })).sort((a, b) => a.service.daysRemaining === b.service.daysRemaining ? 0 : Math.abs(a.service.daysRemaining) - Math.abs(b.service.daysRemaining));
 
   // ────────── BIRTHDAYS ──────────
   const todayBirthdays = customers.filter(c => {
@@ -117,13 +114,14 @@ export default function SmartCustomerHub({ user }) {
   // ────────── LOYALTY DATA ──────────
   const customersWithPoints = customers.map(c => {
     const phone = c.phone || c.mobileNo;
-    const customerServices = serviceData.filter(s => s.phone === phone || s.mobileNo === phone);
+    const customerServices = serviceData.filter(s => (c._id && s.customerId === c._id) || (s.phone && String(phone || '').includes(s.phone)));
+    const visits = customerServices.reduce((n, s) => n + (Number(s.visitCount) || 0), 0);      // 🆕 असली सर्विस की गिनती
     const points =
       (c._id ? POINTS_RULES.perVehiclePurchase : 0) +    // 100 for purchase
-      (customerServices.length * POINTS_RULES.perServiceVisit) +
+      (visits * POINTS_RULES.perServiceVisit) +
       (Number(c.loyaltyBonus || 0));
     const tier = getCustomerTier(points);
-    return { ...c, points, tier, serviceCount: customerServices.length };
+    return { ...c, points, tier, serviceCount: visits };
   }).sort((a, b) => b.points - a.points);
 
   // ────────── SELF-SERVICE SEARCH ──────────
@@ -142,13 +140,9 @@ export default function SmartCustomerHub({ user }) {
       alert('❌ Phone नहीं है');
       return;
     }
-    const msg = buildServiceReminderWA(
-      { name: c.name || c.customerName, vehicle: c.linkedVehicle?.model || c.vehicleModel },
-      item.service.num,
-      item.service.dueDateFormatted
-    );
+    const msg = waText(item.raw);
     sendWhatsApp(phone, msg);
-    showInAppToast('📱 Reminder भेजा गया', `${c.name || c.customerName} को service reminder gaया`, 'success');
+    showInAppToast('📱 Reminder भेजा गया', `${c.name || c.customerName} को सर्विस की याद`, 'success');
   };
 
   const handleSendBirthday = (c) => {
@@ -202,7 +196,7 @@ export default function SmartCustomerHub({ user }) {
               <p style={{ color: '#fbbf24', fontSize: 13, fontWeight: 700, margin: 0 }}>
                 {dueReminders.filter(r => r.service.status === 'overdue').length} Overdue · {dueReminders.filter(r => r.service.status === 'upcoming').length} Upcoming
               </p>
-              <p style={{ color: '#64748b', fontSize: 11, marginTop: 2 }}>Honda की 5 free services के अनुसार calculate</p>
+              <p style={{ color: '#64748b', fontSize: 11, marginTop: 2 }}>पिछली असली सर्विस और KM के हिसाब से (Reminders पेज वाली ही सूची)</p>
             </div>
             {dueReminders.filter(r => r.service.status === 'overdue').length > 0 && (
               <button onClick={handleBulkSendReminders}
@@ -515,13 +509,16 @@ function BirthdayCard({ customer, isToday, onSend }) {
   );
 }
 
+const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'], ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
+const dmy = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(v || '')); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+
 function CustomerSelfServiceView({ customer, services, onSendReminder }) {
   const phone = customer.phone || customer.mobileNo;
-  const myServices = services.filter(s => s.phone === phone || s.mobileNo === phone);
+  const ten = p => String(p || '').replace(/\D/g, '').slice(-10), nums = String(phone || '').match(/\d{10}/g) || [];
+  const myServices = services.filter(s => (customer._id && s.customerId === customer._id) || nums.includes(ten(s.phone)));
   const purchaseDate = customer.linkedVehicle?.purchaseDate || customer.purchaseDate;
-  const schedule = purchaseDate ? getServiceSchedule(purchaseDate) : [];
   const insuranceCheck = checkExpiry(customer.linkedVehicle?.insuranceExpiry, 'Insurance');
-  const points = (customer._id ? POINTS_RULES.perVehiclePurchase : 0) + myServices.length * POINTS_RULES.perServiceVisit;
+  const points = (customer._id ? POINTS_RULES.perVehiclePurchase : 0) + myServices.reduce((n, v) => n + (Number(v.visitCount) || 0), 0) * POINTS_RULES.perServiceVisit;
   const tier = getCustomerTier(points);
 
   return (
@@ -561,48 +558,14 @@ function CustomerSelfServiceView({ customer, services, onSendReminder }) {
         </div>
       )}
 
-      {/* Service Schedule */}
-      {schedule.length > 0 && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 12, padding: 14 }}>
-          <h4 style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase' }}>📅 Service Schedule</h4>
-          {schedule.map((s, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: i < schedule.length - 1 ? '1px solid #1e293b' : 'none' }}>
-              <span style={{ fontSize: 16 }}>{s.status === 'overdue' ? '🚨' : s.status === 'upcoming' ? '⏰' : '✅'}</span>
-              <div style={{ flex: 1 }}>
-                <p style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>{s.label}</p>
-                <p style={{ color: '#94a3b8', fontSize: 11, margin: '2px 0 0' }}>
-                  {s.dueDateFormatted} · {s.km} km
-                  {s.status === 'overdue' ? ` · 🚨 ${Math.abs(s.daysRemaining)} दिन overdue` :
-                   s.status === 'upcoming' ? ` · ${s.daysRemaining} दिन में` : ` · ${s.daysRemaining} दिन बाद`}
-                </p>
-              </div>
-              {(s.status === 'overdue' || s.status === 'upcoming') && (
-                <button onClick={() => onSendReminder({ customer, service: s })}
-                  style={{ background: '#25D366', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: 4, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>
-                  📱
-                </button>
-              )}
-            </div>
-          ))}
+      {/* 🆕 असली सर्विस: कौन-सी कब हुई, कितने KM पर, अगली कब (Reminders पेज वाला ही हिसाब) */}
+      {myServices.map((v, k) => (
+        <div key={k} style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 12, padding: 14 }}>
+          <h4 style={{ fontSize: 13, fontWeight: 700, color: '#94a3b8', margin: '0 0 8px' }}>🔧 सर्विस — {v.vehicle || ''} {/^[A-Z]{2}\d/.test(v.regNo || '') ? v.regNo : ''}</h4>
+          {NTH.map((w, i) => v[`${w}ServiceDate`] && <p key={w} style={{ fontSize: 13.5, margin: '5px 0' }}>✅ <b>{ORD[i]} सर्विस</b> · {dmy(v[`${w}ServiceDate`])}{v[`${w}ServiceKm`] ? ` · ${Number(v[`${w}ServiceKm`]).toLocaleString('en-IN')} KM` : ''}</p>)}
+          {v.nextServiceDate && <p style={{ fontSize: 13.5, margin: '8px 0 0', color: '#fdba74', fontWeight: 700 }}>⏰ अगली{v.nextServiceNo ? ` (${ORD[v.nextServiceNo - 1] || `${v.nextServiceNo}th`})` : ''}: {dmy(v.nextServiceDate)}{v.nextServiceKm ? ` या ${Number(v.nextServiceKm).toLocaleString('en-IN')} KM` : ''}</p>}
         </div>
-      )}
-
-      {/* Service History */}
-      {myServices.length > 0 && (
-        <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 12, padding: 14 }}>
-          <h4 style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase' }}>🔧 Service History ({myServices.length})</h4>
-          {myServices.slice(0, 10).map((s, i) => (
-            <div key={i} style={{ padding: '6px 0', borderBottom: i < 9 ? '1px solid #1e293b' : 'none' }}>
-              <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>
-                {s.serviceType || `Service #${i + 1}`} · ₹{(s.amount || 0).toLocaleString('en-IN')}
-              </p>
-              <p style={{ color: '#94a3b8', fontSize: 10, margin: '2px 0 0' }}>
-                📅 {s.date ? new Date(s.date).toLocaleDateString('en-IN') : '-'}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+      ))}
 
       {/* Insurance Alert */}
       {insuranceCheck && insuranceCheck.status !== 'ok' && (

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 import { Upload, Download, Filter, TrendingUp, Calendar, FileText, Share2, Trash2, Edit2, Plus, Eye, EyeOff, Activity, Bike } from 'lucide-react';
+import BillActions from '../components/BillActions';   // 🖨️ छापें / PDF / WhatsApp
 import { makeVehicleInvoice, suggestVehicleNo, vehicleBills, sameFrame, NO_FROM } from '../utils/vehicleInvoice';
 import { api } from '../utils/apiConfig';
 import { sendWhatsApp, buildInvoiceWAMessage, showInAppToast } from '../utils/smartUtils';
@@ -48,6 +49,7 @@ export default function VehDashboard() {
   // 🧾 गाड़ी के bill — server से (पहले सिर्फ़ इस फ़ोन में बने bill दिखते थे)
   const [generatedInvoices, setGeneratedInvoices] = useState([]);
   const [invBusy, setInvBusy] = useState(false);
+  const [madeBill, setMadeBill] = useState(null);                 // 🆕 { bill, saved, msg } — सेव होते ही यहीं से छापें / भेजें
   const [noFrom, setNoFrom] = useState('');
   useEffect(() => { vehicleBills().then(setGeneratedInvoices).catch(() => {}); }, []);
   const billOf = (vehicle) => generatedInvoices.find(i => sameFrame(i.frameNo, vehicle.chassisNo))
@@ -449,7 +451,7 @@ const syncToMongoDB = async (data) => {
       invoiceDate: purchaseDate,                                   // ⭐ FIX: use purchase date
       gstin: '23BCYPD9538B1ZG', pan: 'BCYPD9538B', customerId: vehicle._id || (/^[0-9a-f]{24}$/i.test(vehicle.id) ? vehicle.id : ''), regNo: vehicle.regNo || '', invoiceNumber: ''
     });
-    setNoFrom('');
+    setNoFrom(''); setMadeBill(null);
     setShowInvoiceModal(true);
     suggestVehicleNo({ frameNo: vehicle.chassisNo, customerId: vehicle._id || vehicle.id }).then(s => {
       setNoFrom(s ? s.from : 'none');
@@ -491,8 +493,8 @@ const syncToMongoDB = async (data) => {
       const o = await makeVehicleInvoice(invoiceData, no, invoiceData.customerId);
       const row = { id: o.doc?._id || Date.now(), invoiceNo: no, invoiceNumber: no, invoiceType: 'vehicle', customerName: invoiceData.customerName, frameNo: invoiceData.chassisNo, vehicleModel: invoiceData.vehicleModel, amount: o.total, date: invoiceData.invoiceDate };
       setGeneratedInvoices(l => [row, ...l.filter(x => !sameFrame(x.frameNo, row.frameNo) && x.invoiceNo !== no)]);
-      setShowInvoiceModal(false);
-      showInAppToast(o.saved ? '✅ Invoice सेव हुआ' : '⚠️ सिर्फ़ PDF बनी', o.saved ? `#${no} — Invoice पेज पर भी दिखेगा` : o.msg, o.saved ? 'success' : 'warning');
+      setMadeBill(o);
+      showInAppToast(o.saved ? '✅ Invoice सेव हुआ' : '⚠️ server पर सेव नहीं हुआ', o.saved ? `#${no} — Invoice पेज पर भी दिखेगा` : o.msg, o.saved ? 'success' : 'warning');
     } catch (e) { alert('❌ ' + e.message); }
     setInvBusy(false);
   };
@@ -901,11 +903,17 @@ const syncToMongoDB = async (data) => {
                     </div>
                   )}
 
+                  {madeBill && (
+                    <div className="mb-3 p-3 bg-slate-900/60 border border-green-700 rounded">
+                      <p className={`font-bold text-sm mb-2 ${madeBill.saved ? 'text-green-400' : 'text-yellow-400'}`}>{madeBill.saved ? `✅ bill #${invoiceData.invoiceNumber} सेव हो गया` : `⚠️ ${madeBill.msg}`}</p>
+                      <BillActions bill={madeBill.bill} stamp={madeBill.bill?.updatedAt} />
+                    </div>
+                  )}
                   <div className="flex gap-2 flex-wrap">
                     <Button onClick={generateInvoicePDF} disabled={invBusy} className="flex-1 min-w-[120px] bg-green-600 hover:bg-green-700 text-white font-bold">
-                      <Download size={16} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : 'सेव + PDF'}
+                      <Download size={16} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : madeBill ? 'बदलाव फिर से सेव करें' : '✅ bill सेव करें'}
                     </Button>
-                    {invoiceData.mobileNo && (
+                    {invoiceData.mobileNo && !madeBill && (
                       <Button
                         onClick={() => {
                           const msg = buildInvoiceWAMessage({

@@ -100,7 +100,7 @@ export default function DiagnosticPage() {
     if (online) {
       try { dbInvoices    = await (await fetch(api('/api/invoices?lite=1'))).json(); } catch {}
       try { dbParts       = await (await fetch(api('/api/parts'))).json(); } catch {}
-      try { dbServiceData = await (await fetch(api('/api/service-data'))).json(); } catch {}
+      try { dbServiceData = await (await fetch(api('/api/service-data?raw=1'))).json(); } catch {}
       try { dbFollowUps   = await (await fetch(api('/api/follow-ups'))).json(); } catch {}
 
       // ⭐ NEW: Check salary system

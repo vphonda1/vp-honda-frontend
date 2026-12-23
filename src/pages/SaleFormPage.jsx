@@ -9,6 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
+import VehicleBill from '../components/VehicleBill';   // 🧾 सेव होते ही गाड़ी का Tax Invoice यहीं
 import ItemPick, { Qty } from '../components/ItemPick';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Pick, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId, CopyBtn } from '../components/EntryKit';
 
@@ -254,9 +255,10 @@ function Done({ d, navigate, fresh, edit }) {
       <div style={{ fontSize: 14.5, fontWeight: 700, margin: '2px 0 8px' }}>{d.name} · {d.model}</div>
       {rows.map(([i, a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>{i} <b>{a}</b>{b && <div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div>}</div>)}
       {!d.fullChassis && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '8px 10px', fontSize: 13, color: '#854d0e', margin: '6px 0' }}>चेसिस नंबर अभी अधूरा है। Tax Invoice से पहले "सुधारें" में पूरा भरें, या Excel import से अपने-आप आ जाएगा।</div>}
+      <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
       <div style={{ ...grid2, marginTop: 10 }}>
         <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button><button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>
-        <button onClick={() => navigate(`/veh-dashboard?bill=${d.id}`)} style={btn(C.navy)}>🧾 Tax Invoice</button><button onClick={() => navigate('/documents')} style={btn('#fff', C.ink, C.line)}>📂 दस्तावेज़ डालें</button>
+        <button onClick={() => navigate('/documents')} style={btn('#fff', C.ink, C.line)}>📂 दस्तावेज़ डालें</button>
       </div>
     </div>
   );
