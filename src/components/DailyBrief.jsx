@@ -224,6 +224,23 @@ function AttendanceStep({ user, brief, done, onDone, next }) {
 // ── 2️⃣ आज का काम ──────────────────────────────────────────────────────────────
 // ── 🆕 🚗 RTO की याद — insurance + 3 दिन से रोज़; 7वें दिन के बाद पेनल्टी ─────────
 const RTO_ST = { penalty: ['#fee2e2', '#b91c1c', '🚨'], last: ['#ffedd5', '#c2410c', '⏰'], due: ['#fef9c3', '#854d0e', '🚗'] };
+/** 🆕 🔔 आज किन ग्राहकों को याद करना है — Reminders पेज वाली ही गिनती */
+function RemindBox({ d, go, owner }) {
+  if (!d) return null;
+  const T = [['service', '🔧', 'सर्विस', 'service'], ['insurance', '🛡️', 'बीमा', 'insurance-renewal'], ['payment', '💳', 'पैसे', 'payment'], ['call', '📞', 'Call', 'call']].map(([k, i, l, t]) => ({ k, i, l, t, x: d[k] || {} })).filter(o => (o.x.today || 0) + (o.x.tomorrow || 0) + (o.x.week || 0) + (o.x.overdue || 0) > 0);
+  const top = [...(d.service?.top || []).map(x => ({ ...x, i: '🔧' })), ...(d.insurance?.top || []).map(x => ({ ...x, i: '🛡️', what: 'बीमा' })), ...(d.payment?.top || []).map(x => ({ ...x, i: '💳', what: `₹${Number(x.amount).toLocaleString('en-IN')} बाक़ी` }))].sort((a, b) => Math.abs(a.left) - Math.abs(b.left)).slice(0, owner ? 4 : 6);
+  if (!T.length && !d.parts?.length) return null;
+  const when = n => (n === 0 ? 'आज' : n === 1 ? 'कल' : n > 0 ? `${n} दिन में` : `${-n} दिन निकले`);
+  return (
+    <div style={{ border: '1px solid #bfdbfe', background: '#eff6ff', borderRadius: 12, padding: 10, marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}><b style={{ fontSize: 14 }}>🔔 आज इन्हें याद करना है</b><button onClick={() => go('/reminders')} style={{ ...btn('#fff', C.blue, C.line), padding: '4px 9px', fontSize: 12 }}>सब देखें →</button></div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 4 }}>{T.map(o => <button key={o.k} onClick={() => go(`/reminders?type=${o.t}`)} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 9, padding: '6px 9px', fontSize: 13, cursor: 'pointer', color: C.ink }}>{o.i} <b>{o.l}</b> · {[o.x.today ? <b key="t" style={{ color: C.red }}>आज {o.x.today}</b> : (o.x.tomorrow || 0) + (o.x.week || 0) ? `7 दिन में ${(o.x.tomorrow || 0) + (o.x.week || 0)}` : null, o.x.overdue ? <span key="o" style={{ color: C.amber }}>{o.x.overdue} निकल चुके</span> : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</button>)}</div>
+      {top.map(r => <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', padding: '5px 0', borderTop: `1px dashed ${C.line}`, fontSize: 13 }}><span style={{ minWidth: 0 }}>{r.i} <b>{r.name}</b> <span style={{ color: C.sub }}>· {[r.what, r.vehicle].filter(Boolean).join(' · ')}</span></span><span style={{ whiteSpace: 'nowrap', fontWeight: 800, color: r.left <= 0 ? C.red : C.ink }}>{when(r.left)}{r.phone?.length === 10 && <a href={`tel:${r.phone}`} aria-label={`${r.name} को कॉल`} style={{ textDecoration: 'none', fontSize: 16, marginLeft: 6 }}>📞</a>}</span></div>)}
+      {d.parts?.length > 0 && <button onClick={() => go('/reminders?type=parts')} style={{ width: '100%', textAlign: 'left', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 9, padding: '7px 9px', marginTop: 6, fontSize: 13, cursor: 'pointer', color: C.ink }}>🔩 <b>आने वाली सर्विस में कम पड़ेंगे:</b> {d.parts.slice(0, 3).map(p => `${p.name} (${p.short})`).join(', ')}{d.parts.length > 3 ? ` और ${d.parts.length - 3}` : ''}</button>}
+    </div>
+  );
+}
+
 function RtoDue({ list, go }) {
   if (!list?.length) return null;
   const fmt = (s) => (s ? new Date(`${s}T12:00:00`).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' }) : '');
@@ -260,6 +277,7 @@ function TasksStep({ brief, reload, next, close }) {
   const tasks = brief.tasks || [];
   return (
     <>
+      <RemindBox d={brief.remind} go={(p) => { close?.(); navigate(p); }} />
       <RtoDue list={brief.rto} go={() => { close?.(); navigate('/rto'); }} />
       <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 2 }}>📋 आज का काम ({tasks.length})</div>
       <div style={{ fontSize: 12, color: C.sub, marginBottom: 10 }}>हर काम पर बताएँ कि क्या हुआ — मालिक को उसी समय दिख जाता है।</div>
@@ -469,6 +487,9 @@ function OwnerBrief({ brief, needPin, user, reload, close }) {
 
       {/* 🆕 🌴 छुट्टी — मंज़ूरी बाक़ी */}
       <LeaveBox leave={brief.leave} owner go={go} />
+
+      {/* 🆕 🔔 सर्विस, बीमा, पैसे, parts */}
+      <RemindBox d={brief.remind} go={go} owner />
 
       {/* 🆕 🚗 RTO की याद */}
       <RtoDue list={brief.rto} go={() => go('/rto')} />
