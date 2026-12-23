@@ -1,7 +1,28 @@
 // ════════════════════════════════════════════════════════════════════════════
 // src/components/EntryKit.jsx — 🆕 ✍️ बिक्री और सर्विस फ़ॉर्म के साझा हिस्से
 // ════════════════════════════════════════════════════════════════════════════
-import { useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { FORMS } from '../utils/formDock';
+
+// ── 📝 फ़ॉर्म दो जगह खुलते हैं: अपने पन्ने पर, और दाईं तरफ़ की खिड़की (components/FormDock.jsx) में ──
+export const Dock = createContext(null);
+/** कहीं और जाना: खिड़की में हों और दूसरा फ़ॉर्म चाहिए → वहीं खुले; कोई पेज चाहिए → खिड़की बंद करके जाए */
+export function useFormNav() {
+  const dock = useContext(Dock), nav = useNavigate();
+  return useCallback(to => {
+    if (!dock) return nav(to);
+    const [path, query = ''] = to.split('?'), f = FORMS.find(x => x.path === path);
+    if (f) return dock.pick(f.key, query);
+    dock.close(true); return nav(to, { replace: true });
+  }, [dock, nav]);
+}
+export function useFormQuery() {
+  const dock = useContext(Dock), [sp] = useSearchParams(), q = dock?.query;
+  return useMemo(() => (dock ? new URLSearchParams(q || '') : sp), [dock, q, sp]);
+}
+const root = () => document.querySelector('[data-form-dock]') || document;
+export const goTop = () => { const el = document.querySelector('[data-form-scroll]'); if (el) el.scrollTo(0, 0); else window.scrollTo(0, 0); };
 
 export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
 export const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' });
@@ -17,6 +38,13 @@ export const fmt = s => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? `${Number(
 export const daysAgo = s => (s ? Math.round((Date.parse(today()) - Date.parse(s)) / 864e5) : null);
 
 export function Page({ icon, title, sub, color, right, children }) {
+  const dock = useContext(Dock);
+  if (dock) return (
+    <div style={{ color: C.ink, padding: '10px 10px 40px' }}>
+      {right && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', background: `linear-gradient(135deg, ${C.navy}, ${color})`, borderRadius: 12, padding: 8, marginBottom: 10 }}>{right}</div>}
+      {children}
+    </div>
+  );
   return (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
       <div style={{ maxWidth: 760, margin: '0 auto' }}>
@@ -65,7 +93,7 @@ export const Err = ({ children }) => (children ? <div role="alert" style={{ colo
 export const linkBtn = { background: 'none', border: 'none', color: C.blue, fontWeight: 800, cursor: 'pointer', padding: '4px 0', textDecoration: 'underline', fontSize: 13.5, textAlign: 'left' };
 
 /** जिस खाने में गड़बड़ी है वहाँ ले जाओ */
-export const goField = name => setTimeout(() => { const el = document.querySelector(`[data-f="${name}"]`); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('input,select,textarea')?.focus({ preventScroll: true }); }, 60);
+export const goField = name => setTimeout(() => { const el = root().querySelector(`[data-f="${name}"]`); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('input,select,textarea')?.focus({ preventScroll: true }); }, 60);
 
 /** अधूरा फ़ॉर्म — app के इसी tab में (ग्राहक का आधार फ़ोन में हमेशा के लिए न पड़ा रहे) */
 export const draft = key => ({

@@ -83,7 +83,7 @@ export default function UniversalSearch() {
           position: 'fixed',
           top: 80,
           right: 16,
-          zIndex: 40,
+          zIndex: 49,            // Dashboard की ऊपरी पट्टी (40) इसे ढक लेती थी
           background: 'linear-gradient(135deg, #DC0000, #B91C1C)',
           color: '#fff',
           border: 'none',

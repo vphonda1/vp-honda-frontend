@@ -4,51 +4,12 @@ import { createPortal } from 'react-dom';
 import { Menu, X, LogOut, Bell, MessageCircle, Video } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 
-// ✨ "कुछ भी मदद" सहायक — भारी हिस्सा सिर्फ़ बटन दबाने पर download होता है
-const HelpAssistant = lazy(() => import('./HelpAssistant'));
 // 🆕 🔑 मेरा login — username / password बदलना (नाम पर दबाने से; तभी download)
 const AccountModal = lazy(() => import('./AccountModal'));
-
-/** बटन का लोगो: सफ़ेद बातचीत-बुलबुला, अंदर VP Honda लोगो (पहले से cache वाला /logo.png), कोने में सुनहरा तारा */
-function HelpBubbleLogo() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" style={{ flexShrink: 0, display: 'block' }}>
-      <defs><clipPath id="vpHelpClip"><circle cx="15" cy="14" r="9.2" /></clipPath></defs>
-      <path d="M15 2.5C8 2.5 2.5 7.6 2.5 14c0 3 1.2 5.7 3.2 7.8L4.4 28.5l6.3-3.1c1.4.4 2.8.6 4.3.6 7 0 12.5-5.1 12.5-11.5S22 2.5 15 2.5z" fill="#fff" />
-      <image href="/logo.png" x="5.8" y="4.8" width="18.4" height="18.4" clipPath="url(#vpHelpClip)" preserveAspectRatio="xMidYMid slice" />
-      <path d="M27 1.2l1.1 2.6 2.7.3-2 1.9.6 2.7L27 7.3l-2.4 1.4.6-2.7-2-1.9 2.7-.3z" fill="#facc15" stroke="#fff" strokeWidth=".6" />
-    </svg>
-  );
-}
-
-/** header का चमकदार बटन — "← वापस" ऐप में नहीं है, इसलिए VP Honda लोगो के बग़ल में */
-function HelpButton({ open, onClick }) {
-  return (
-    <>
-      <style>{`
-        .vp-help-btn{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;height:32px;padding:0 10px 0 5px;border-radius:999px;
-          border:1.5px solid #fff;color:#fff;font-weight:900;font-size:12px;white-space:nowrap;cursor:pointer;
-          background:linear-gradient(135deg,#f97316,#ec4899 55%,#8b5cf6);box-shadow:0 0 0 0 rgba(236,72,153,.55);
-          animation:vpHelpGlow 2.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
-        .vp-help-btn.is-open{box-shadow:0 0 0 3px #facc15;animation:none}
-        @keyframes vpHelpGlow{0%,100%{box-shadow:0 0 0 0 rgba(236,72,153,.5)}50%{box-shadow:0 0 0 6px rgba(236,72,153,0)}}
-        @media (prefers-reduced-motion:reduce){.vp-help-btn{animation:none}}
-        @media (max-width:360px){.vp-help-btn{font-size:11px;padding:0 8px 0 4px}}
-      `}</style>
-      <button type="button" onClick={onClick} className={`vp-help-btn${open ? ' is-open' : ''}`}
-        aria-label="कुछ भी मदद — सहायक खोलें" aria-expanded={open}>
-        <HelpBubbleLogo />
-        <span>कुछ भी मदद</span>
-      </button>
-    </>
-  );
-}
 
 export default function Navbar({ user, onLogout }) {
   const [open, setOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null); // track which dropdown is open
-  // ✨ सहायक — खुला/बंद यहीं (किसी दूसरी file के event पर निर्भर नहीं)
-  const [helpOpen, setHelpOpen] = useState(false);
   const [accOpen, setAccOpen] = useState(false);
   useEffect(() => {                                       // Admin पन्ने का बटन भी यही खोलता है
     const f = () => setAccOpen(true);
@@ -110,24 +71,10 @@ export default function Navbar({ user, onLogout }) {
     { label:'Diagnostic',      path:'/diagnostic',          show: isAdmin, icon:'🔍' },
   ].filter(i => i.show);
 
-  // logo + मदद + दो icon + Smart/Manage/और + दाईं ओर के बटन ≈ 900px; बाक़ी जगह links के लिए
-  let room = winW - 900, fit = 0;
+  // logo + Smart/Manage/और + दाईं ओर के बटन ≈ 700px; बाक़ी जगह links के लिए  (📝 फ़ॉर्म और ✨ मदद अब दाईं तरफ़ — SideDock.jsx)
+  let room = winW - 700, fit = 0;
   while (fit < mainItems.length && (room -= 40 + mainItems[fit].label.length * 6.6) >= 0) fit += 1;
   const moreItems = mainItems.slice(fit);
-
-  // ── 🆕 ✍️ हर पेज के ऊपर दो icon — दबाते ही फ़ॉर्म (ढूँढना न पड़े) ─────────────────
-  const quick = [['/sale-form', '🏍️', 'बिक्री', 'नई बिक्री का फ़ॉर्म'], ['/service-form', '🔧', 'सर्विस', 'सर्विस का फ़ॉर्म']];
-  const QuickForms = () => (
-    <div className="flex items-center gap-1.5 flex-shrink-0">
-      {quick.map(([to, icon, label, title]) => (
-        <Link key={to} to={to} title={title} aria-label={title} onClick={() => setOpen(false)}
-          style={{ width: 46, height: 40, borderRadius: 11, background: isActive(to) ? '#fde68a' : '#fff', color: '#0f172a', textDecoration: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1, boxShadow: '0 2px 8px rgba(0,0,0,.25)', position: 'relative' }}>
-          <span style={{ fontSize: 17 }}>{icon}</span><span style={{ fontSize: 10, fontWeight: 900, marginTop: 2 }}>{label}</span>
-          <span aria-hidden="true" style={{ position: 'absolute', top: -4, right: -4, width: 15, height: 15, borderRadius: 8, background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>+</span>
-        </Link>
-      ))}
-    </div>
-  );
 
   // ── Dropdown component with absolute positioning (no gap) ─────────────────
   const Dropdown = ({ label, icon, items, id }) => {
@@ -288,7 +235,7 @@ function SyncStatus() {
       <div className="max-w-full mx-auto px-3">
         <div className="flex justify-between items-center h-12">
 
-          {/* Logo — असली VP Honda logo + ✨ "कुछ भी मदद" बटन (एक ही लाइन) */}
+          {/* Logo — असली VP Honda logo */}
           <div className="flex items-center gap-2 flex-shrink-0 min-w-0">
             <Link to="/dashboard" className="flex items-center gap-2 flex-shrink-0">
               <img
@@ -300,8 +247,6 @@ function SyncStatus() {
               />
               <span className="text-white font-black text-sm hidden sm:block">VP Honda</span>
             </Link>
-            <HelpButton open={helpOpen} onClick={() => { setHelpOpen(o => !o); setOpen(false); }} />
-            {isStaff && <div className="hidden lg:block"><QuickForms /></div>}
           </div>
 
           {/* Desktop nav */}
@@ -335,7 +280,6 @@ function SyncStatus() {
           {/* Mobile — offline/sync बिल्ला + hamburger */}
           <div className="lg:hidden flex items-center gap-1.5">
             <SyncStatus />
-            {isStaff && <QuickForms />}
           <button onClick={() => setOpen(!open)} className="p-2 rounded hover:bg-white/20 text-white">
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -403,14 +347,6 @@ function SyncStatus() {
         )}
       </div>
 
-      {/* ✨ सहायक — header के अंदर ही, नीचे आधी स्क्रीन में (खुलने पर ही download) */}
-      {/*    portal से body में — ताकि नीचे की पट्टियों/बटनों के ऊपर सही परत में रहे */}
-      {helpOpen && createPortal(
-        <Suspense fallback={null}>
-          <HelpAssistant open onClose={() => setHelpOpen(false)} user={user} anchorRef={navRef} />
-        </Suspense>,
-        document.body
-      )}
       {accOpen && createPortal(
         <Suspense fallback={null}><AccountModal onClose={() => setAccOpen(false)} /></Suspense>,
         document.body
