@@ -55,6 +55,7 @@ import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from
 import Navbar from './components/Navbar';
 import SmartFAB from './components/SmartFAB';
 import UniversalSearch from './components/UniversalSearch';
+import SideDock from './components/SideDock';   // 🆕
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoginPage, { doLogout } from './pages/LoginPage';
@@ -104,6 +105,7 @@ const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
+const StockFormPage              = lazy(() => import('./pages/StockFormPage'));     // 🆕 🔩 Parts / 🎁 Accessories का फ़ॉर्म
 const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
 const PdfImportPill              = lazy(() => import('./components/PdfImportPill'));   // 🆕 🧾 PDF import की पट्टी (सिर्फ़ import चलने पर load)
 const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
@@ -312,6 +314,7 @@ export default function App() {
       <div className="min-h-screen bg-gray-50">
         <Navbar user={user} onLogout={handleLogout} />
         <UniversalSearch />
+        <SideDock user={user} />      {/* 🆕 दाईं तरफ़: 📝 फ़ॉर्म + ✨ कुछ भी मदद — हर पेज पर */}
 
         <PageBoundary>
           <Suspense fallback={<PageLoader />}>
@@ -386,8 +389,10 @@ export default function App() {
 
               {/* ❓ मदद और गाइड — सबके लिए */}
               <Route path="/help" element={<HelpSupportPage user={user} />} />
-              <Route path="/sale-form"    element={<SaleFormPage user={user} />} />      {/* 🆕 ऊपर के icon से */}
+              <Route path="/sale-form"    element={<SaleFormPage user={user} />} />      {/* दाईं तरफ़ के 📝 बटन से भी */}
               <Route path="/service-form" element={<ServiceFormPage user={user} />} />
+              <Route path="/parts-form"     element={<StockFormPage key="parts" user={user} kind="parts" />} />
+              <Route path="/accessory-form" element={<StockFormPage key="acc" user={user} kind="acc" />} />
               <Route path="/leave" element={<LeavePage user={user} />} />   {/* 🆕 🌴 छुट्टी — आवेदन, मंज़ूरी, रिकॉर्ड */}
               <Route path="/sop" element={<SopPage user={user} />} />   {/* 🆕 SOP v1.2 — staff: रिपोर्ट; मालिक: टीम का लेखा-जोखा */}
 
