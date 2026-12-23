@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Plus, Edit2, Trash2, Search, FileSpreadsheet, CheckCircle, AlertCircle, RefreshCw, Eye, ArrowLeft, Package, TrendingUp, AlertTriangle } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { api } from '../utils/apiConfig';
+import { invType, invItems, itemQty, invKey, mergeInvoices, noKey, partKey } from '../utils/invoiceKey';   // 🆕
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const getLS = (k, fb = []) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
@@ -61,10 +63,8 @@ export default function PartsManagement({ user }) {
   const fileInputRef = useRef(null);
 
   const [isAdmin, setIsAdmin] = useState(false);
-  const handleAdminLogin = () => {
-    const pass = prompt('Admin Password:');
-    if (pass === 'vphonda@123') { setIsAdmin(true); alert('✅ Admin access granted!'); }
-    else alert('❌ Wrong password!');
+  const handleAdminLogin = async () => {
+    if (await checkOwner(prompt('Admin Password:'))) { setIsAdmin(true); alert('✅ Admin access granted!'); }
   };
 
   const [formData, setFormData] = useState({
@@ -106,97 +106,70 @@ export default function PartsManagement({ user }) {
       setParts(lsParts);
     }
 
-    // ⭐ STEP 1: Scan ALL invoices (localStorage + MongoDB) for parts usage
-    let allInvoices = [...getLS('invoices', []), ...getLS('generatedInvoices', [])];
-    try {
-      const invRes = await fetch(api('/api/invoices'));
-      if (invRes.ok) {
-        const dbInv = await invRes.json();
-        const seen = new Set(allInvoices.map(i => String(i.invoiceNumber || i._id)));
-        dbInv.forEach(inv => {
-          const k = String(inv.invoiceNumber || inv._id);
-          if (!seen.has(k)) { allInvoices.push(inv); seen.add(k); }
-        });
-      }
-    } catch {}
+    // ⭐ गिनती सिर्फ़ 🔧 पार्ट्स/सर्विस bill से, हर bill एक ही बार.
+    //    (पहले: गाड़ी के bill भी गिने जाते थे, फ़ोन की पुरानी copy server वाले से पहले आती थी,
+    //     और जॉब कार्ड के parts दो बार — एक बार bill से, एक बार history से)
+    let dbInv = [], dbOk = false;
+    const [invRes, histRes] = await Promise.all([
+      fetch(api('/api/invoices')).catch(() => null), fetch(api('/api/parts/history/all')).catch(() => null),
+    ]);
+    try { if (invRes?.ok) { dbInv = await invRes.json(); dbOk = true; } } catch {}
+    const bills = mergeInvoices(dbInv, getLS('invoices', []), dbOk).filter(i => invType(i) === 'service');
 
     const usage = [];
-    allInvoices.forEach(inv => {
-      (inv.items || inv.parts || []).forEach(item => {
-        if (!item.partNo && !item.description) return;
+    const have = new Set();                         // जो bill गिन लिए
+    bills.forEach(inv => {
+      const items = invItems(inv);
+      if (!items.length) return;
+      if (inv._id) have.add(String(inv._id));
+      have.add(invKey(inv));
+      items.forEach(item => {
+        if (!item.partNo && !item.partNumber && !item.description) return;
+        const quantity = itemQty(item);
         usage.push({
           partNo:      item.partNo || item.partNumber || '',
           description: item.description || item.partName || item.partNo || '',
           mrp:         item.mrp || 0,
           unitPrice:   item.unitPrice || 0,
           hsn:         item.hsn || item.hsnCode || '',
-          quantity:    item.quantity || item.qty || 1,
-          total:       item.total || item.taxableAmount || 0,
+          quantity,
+          total:       item.taxableAmount || item.total || 0,
           vehicle:     inv.vehicle || inv.vehicleDetails?.name || '—',
           regNo:       inv.regNo || inv.vehicleDetails?.regNo || '—',
           customer:    inv.customerName || '—',
           invoiceNo:   inv.invoiceNumber || inv.invoiceNo || '',
+          invoiceId:   inv._id || '',
           invoiceDate: inv.invoiceDate || '',
         });
       });
     });
 
-    // ⭐ STEP 2: Also add MongoDB consumption history (from new JobCards via /consume route)
+    // history से सिर्फ़ वे, जिनका bill ऊपर नहीं आया
     try {
-      const histRes = await fetch(api('/api/parts/history/all'));
-      if (histRes.ok) {
-        const dbHistory = await histRes.json();
-        dbHistory.filter(c => !c.reverted).forEach(c => {
-          // Avoid duplicates (if we already have it from invoice scan)
-          const exists = usage.find(u => u.invoiceNo === c.invoiceNumber && u.partNo === c.partNumber);
-          if (!exists) {
-            usage.push({
-              partNo:      c.partNumber || '',
-              description: c.partName || c.partNumber || '',
-              mrp:         c.unitPrice || 0,
-              unitPrice:   c.unitPrice || 0,
-              hsn:         '',
-              quantity:    c.quantity || 1,
-              total:       c.totalValue || 0,
-              vehicle:     '—',
-              regNo:       c.regNo || '—',
-              customer:    c.customerName || '—',
-              invoiceNo:   c.invoiceNumber || '',
-              invoiceDate: c.consumedAt || c.createdAt || '',
-            });
-          }
+      if (histRes?.ok) {
+        (await histRes.json()).forEach(c => {
+          if (have.has(String(c.invoiceId || '-')) || have.has(`service:${noKey(c.invoiceNumber)}`)) return;
+          usage.push({
+            partNo:      c.partNumber || '',
+            description: c.partName || c.partNumber || '',
+            mrp:         c.unitPrice || 0,
+            unitPrice:   c.unitPrice || 0,
+            hsn:         '',
+            quantity:    c.quantity || 1,
+            total:       c.totalValue || 0,
+            vehicle:     '—',
+            regNo:       c.regNo || '—',
+            customer:    c.customerName || '—',
+            invoiceNo:   c.invoiceNumber || '',
+            invoiceId:   c.invoiceId || '',
+            invoiceDate: c.consumedAt || '',
+          });
         });
       }
     } catch {}
 
     setInvoiceUsage(usage);
     setLoading(false);
-  };
-
-  // ── NEW: Scan all invoices for parts usage ─────────────────────────────────
-  const loadInvoiceUsage = () => {
-    const allInvoices = [...getLS('invoices', []), ...getLS('generatedInvoices', [])];
-    const usage = [];
-    allInvoices.forEach(inv => {
-      (inv.items || inv.parts || []).forEach(item => {
-        if (!item.partNo) return;
-        usage.push({
-          partNo:      item.partNo,
-          description: item.description || item.partNo,
-          mrp:         item.mrp || 0,
-          unitPrice:   item.unitPrice || 0,
-          hsn:         item.hsn || '',
-          quantity:    item.quantity || 1,
-          total:       item.total || 0,
-          vehicle:     inv.vehicle || '—',
-          regNo:       inv.regNo || '—',
-          customer:    inv.customerName || '—',
-          invoiceNo:   inv.invoiceNumber || '',
-          invoiceDate: inv.invoiceDate || '',
-        });
-      });
-    });
-    setInvoiceUsage(usage);
   };
 
   // ── ORIGINAL: Excel Import ─────────────────────────────────────────────────
@@ -245,16 +218,17 @@ export default function PartsManagement({ user }) {
   // ── NEW: Dashboard Stats ───────────────────────────────────────────────────
   const stats = useMemo(() => {
     const totalParts = parts.length;
-    const totalUsed = invoiceUsage.reduce((s, u) => s + (u.quantity || 1), 0);
+    const totalUsed = invoiceUsage.reduce((s, u) => s + (u.quantity || 0), 0);
     const totalRevenue = invoiceUsage.reduce((s, u) => s + (u.total || 0), 0);
     const stockValue = parts.reduce((s, p) => s + ((p.mrp || p.unitPrice || 0) * (p.stock || 0)), 0);
 
     // Parts usage count map
     const usageMap = {};
     invoiceUsage.forEach(u => {
-      if (!usageMap[u.partNo]) usageMap[u.partNo] = { ...u, usedCount: 0, vehicles: [] };
-      usageMap[u.partNo].usedCount += (u.quantity || 1);
-      if (u.vehicle !== '—') usageMap[u.partNo].vehicles.push({ vehicle: u.vehicle, regNo: u.regNo, customer: u.customer, invoiceNo: u.invoiceNo, date: u.invoiceDate, qty: u.quantity });
+      const k = partKey(u.partNo) || partKey(u.description);      // "08233-2MA-F1LG1" = "082332MAF1LG1"
+      if (!usageMap[k]) usageMap[k] = { ...u, usedCount: 0, vehicles: [] };
+      usageMap[k].usedCount += (u.quantity || 0);
+      if (u.vehicle !== '—') usageMap[k].vehicles.push({ vehicle: u.vehicle, regNo: u.regNo, customer: u.customer, invoiceNo: u.invoiceNo, date: u.invoiceDate, qty: u.quantity });
     });
     const topUsed = Object.values(usageMap).sort((a, b) => b.usedCount - a.usedCount).slice(0, 10);
 
@@ -265,16 +239,17 @@ export default function PartsManagement({ user }) {
 
     // Revenue by category from invoices
     const revByCat = {};
+    const catOf = new Map(parts.map(p => [partKey(p.partNo || p.partNumber), p.category]));
     invoiceUsage.forEach(u => {
-      const part = parts.find(p => p.partNo === u.partNo);
-      const cat = part?.category || autoDetectCategory(u.hsn, u.description);
+      const cat = catOf.get(partKey(u.partNo)) || autoDetectCategory(u.hsn, u.description);
       revByCat[cat] = (revByCat[cat] || 0) + (u.total || 0);
     });
     const revenueData = Object.entries(revByCat).map(([name, value]) => ({ name, value: Math.round(value) })).sort((a, b) => b.value - a.value);
 
     const topUsedChart = topUsed.map(p => ({ name: (p.description || p.partNo).slice(0, 15), used: p.usedCount }));
 
-    return { totalParts, totalUsed, totalRevenue, stockValue, topUsed, categoryData, revenueData, topUsedChart };
+    const usedOf = Object.fromEntries(Object.entries(usageMap).map(([k, v]) => [k, v.usedCount]));
+    return { totalParts, totalUsed, totalRevenue, stockValue, topUsed, categoryData, revenueData, topUsedChart, usedOf };
   }, [parts, invoiceUsage]);
 
   if (loading) return <div className="max-w-7xl mx-auto p-6"><p>Loading...</p></div>;
@@ -506,12 +481,13 @@ export default function PartsManagement({ user }) {
                     <th className="px-4 py-3 text-left font-bold text-gray-700 text-sm">Unit Price</th>
                     <th className="px-4 py-3 text-left font-bold text-gray-700 text-sm">GST%</th>
                     <th className="px-4 py-3 text-left font-bold text-gray-700 text-sm">Stock</th>
+                    <th className="px-4 py-3 text-left font-bold text-gray-700 text-sm">कुल लगे</th>
                     <th className="px-4 py-3 text-left font-bold text-gray-700 text-sm">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedParts.length === 0 ? (
-                    <tr><td colSpan="10" className="px-6 py-6 text-center text-gray-500">No parts found</td></tr>
+                    <tr><td colSpan="11" className="px-6 py-6 text-center text-gray-500">No parts found</td></tr>
                   ) : (
                     paginatedParts.map((part, idx) => (
                       <tr key={part._id} className="border-b hover:bg-gray-50 bg-white">
@@ -527,7 +503,8 @@ export default function PartsManagement({ user }) {
                         <td className="px-4 py-3 text-sm">₹{part.mrp?.toFixed(2)}</td>
                         <td className="px-4 py-3 font-bold text-green-700 text-sm">₹{part.unitPrice?.toFixed(2)}</td>
                         <td className="px-4 py-3 text-sm">{part.gstRate || 18}%</td>
-                        <td className="px-4 py-3 text-sm">{part.stock}</td>
+                        <td className="px-4 py-3 text-sm font-bold">{part.stock}</td>
+                        <td className="px-4 py-3 text-sm text-green-700 font-bold">{stats.usedOf[partKey(part.partNo)] || 0}</td>
                         <td className="px-4 py-3 flex gap-2">
                           <button onClick={() => handleEditPart(part)} className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm" title="Edit">
                             <Edit2 size={14} />
@@ -570,7 +547,7 @@ export default function PartsManagement({ user }) {
           <p className="text-sm text-blue-700">
             <b>Total Parts:</b> {parts.length} &nbsp;|&nbsp;
             <b>Filtered:</b> {filteredParts.length} &nbsp;|&nbsp;
-            <b>Stock Value:</b> ₹{parts.reduce((sum, p) => sum + ((p.unitPrice || 0) * (p.stock || 0)), 0).toFixed(2)}
+            <b>Stock Value:</b> ₹{parts.reduce((sum, p) => sum + ((p.mrp || p.unitPrice || 0) * (p.stock || 0)), 0).toFixed(2)}
           </p>
         </div>
       </>)}
@@ -604,7 +581,7 @@ export default function PartsManagement({ user }) {
                         <td className="px-4 py-2 text-blue-600">{u.vehicle}</td>
                         <td className="px-4 py-2 text-gray-500 font-mono">{u.regNo}</td>
                         <td className="px-4 py-2">
-                          <button onClick={() => navigate(`/invoice/${u.invoiceNo}`)} className="text-orange-600 hover:underline font-bold">#{u.invoiceNo}</button>
+                          <button onClick={() => navigate(`/invoice/${encodeURIComponent(u.invoiceId || u.invoiceNo)}`)} className="text-orange-600 hover:underline font-bold">#{u.invoiceNo}</button>
                         </td>
                         <td className="px-4 py-2 text-gray-400">{u.invoiceDate ? new Date(u.invoiceDate).toLocaleDateString('en-IN') : '—'}</td>
                         <td className="px-4 py-2 text-green-700 font-bold">{u.quantity}×</td>

@@ -75,13 +75,15 @@ export default function ManualInvoiceEntryPage() {
 
     try {
       // Generate invoice number
-      const invoiceNumber = Math.floor(Math.random() * 100000) + Date.now() % 1000;
+      // ⚠️ पहले random नंबर था — किसी असली bill (#522) से टकराकर उसे मिटा सकता था. अब अलग पहचान: M261223-101530
+      const invoiceNumber = 'M' + new Date(Date.now() + 330 * 60000).toISOString().slice(2, 19).replace(/[-:]/g, '').replace('T', '-');
       const totalAmount = calculateTotal();
       const taxAmount = Math.round(totalAmount * 0.18);
 
       // Create invoice object
       const invoice = {
         invoiceNumber,
+        invoiceType: 'service',
         customerName,
         customerPhone,
         vehicleName,

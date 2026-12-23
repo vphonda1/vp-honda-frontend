@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Save, ChevronDown, ChevronUp, ArrowLeft, RefreshCw, Clock, X } from 'lucide-react';
+import { mergeInvoices } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
 
@@ -12,7 +13,7 @@ const PAGE_SIZE = 5;
 
 // Helpers — get name/regNo/vehicle from any field variant
 const getName    = (c) => c?.name || c?.customerName || c?.fullName || '';
-const getRegNo   = (c) => c?.linkedVehicle?.regNo || c?.regNo || c?.vehicleNo || '';
+const getRegNo   = (c) => c?.linkedVehicle?.regNo || c?.regNo || c?.registrationNo || c?.vehicleNo || '';
 const getVehicle = (c) => c?.linkedVehicle?.name || c?.vehicleModel || c?.vehicle || '';
 
 // Look up service data by multiple keys
@@ -36,7 +37,7 @@ export default function CustomerServiceDataManager() {
   const [searchTerm,        setSearchTerm]        = useState('');
   const [currentPage,       setCurrentPage]       = useState(0);
   const [lastRefresh,       setLastRefresh]       = useState(new Date());
-  const [invoiceCount,      setInvoiceCount]      = useState(0);
+  const [bills,             setBills]             = useState([]);        // server के सारे bill (हल्की सूची)
   const [savingId,          setSavingId]          = useState(null);
   const intervalRef = useRef(null);
 
@@ -111,8 +112,10 @@ export default function CustomerServiceDataManager() {
     setCustomers([...custData]);
     setServiceData(merged);
 
-    const allInv = [...getLS('invoices',[]), ...getLS('generatedInvoices',[]), ...getLS('jobCards',[])];
-    setInvoiceCount(allInv.length);
+    // पहले सिर्फ़ इस फ़ोन की सूची गिनी जाती थी, और एक ही bill तीन जगह से
+    let db = [], ok = false;
+    try { const r = await fetch(api('/api/invoices?lite=1')); if (r.ok) { db = await r.json(); ok = true; } } catch {}
+    setBills(mergeInvoices(db, getLS('invoices',[]), ok));
     setLastRefresh(new Date());
   };
 
@@ -180,34 +183,25 @@ export default function CustomerServiceDataManager() {
   const customersWithoutData = customers.filter(c => Object.keys(findServiceData(c, serviceData)).length === 0);
 
   // ── Filtered display ───────────────────────────────────────────────────────
+  // जिनका कोई bill है (गाड़ी या पार्ट्स) — id / मोबाइल / गाड़ी नंबर / चेसिस / नाम से
+  const customersWithBill = useMemo(() => {
+    const up = v => String(v || '').toUpperCase().replace(/\s/g, ''), ph = v => String(v || '').replace(/\D/g, '').slice(-10);
+    const has = new Set();
+    bills.forEach(i => {
+      if (i.customerId) has.add(`i:${i.customerId}`);
+      if (ph(i.customerPhone || i.phone).length === 10) has.add(`p:${ph(i.customerPhone || i.phone)}`);
+      if (up(i.regNo)) has.add(`r:${up(i.regNo)}`);
+      if (up(i.frameNo)) has.add(`f:${up(i.frameNo)}`);
+      if (up(i.customerName)) has.add(`n:${up(i.customerName)}`);
+    });
+    return customers.filter(c => has.has(`i:${c._id}`) || has.has(`p:${ph(c.phone)}`) || has.has(`r:${up(getRegNo(c))}`) || has.has(`f:${up(c.chassisNo || c.linkedVehicle?.frameNo)}`) || has.has(`n:${up(getName(c))}`));
+  }, [bills, customers]);
+
   const getDisplayCustomers = () => {
     let result = customers;
     if (filterView === 'with-data')    result = customersWithData;
     if (filterView === 'without-data') result = customersWithoutData;
-    if (filterView === 'with-invoices') {
-      // Combine localStorage + state invoices for accurate count
-      const allInv = [...getLS('invoices',[]), ...getLS('generatedInvoices',[]), ...getLS('jobCards',[])];
-      const custIds = new Set(allInv.map(i => i.customerId).filter(Boolean));
-      const phones  = new Set();
-      const regs    = new Set();
-      const names   = new Set();
-      allInv.forEach(i => {
-        if (i.customerPhone) phones.add(String(i.customerPhone).replace(/\D/g,''));
-        if (i.phone)         phones.add(String(i.phone).replace(/\D/g,''));
-        if (i.regNo)         regs.add(String(i.regNo).toUpperCase().trim());
-        if (i.customerName)  names.add(i.customerName.toLowerCase().trim());
-      });
-      result = result.filter(c => {
-        if (custIds.has(c._id)) return true;
-        const cphone = String(c.phone||'').replace(/\D/g,'');
-        if (cphone && phones.has(cphone)) return true;
-        const creg = getRegNo(c).toUpperCase().trim();
-        if (creg && regs.has(creg)) return true;
-        const cname = getName(c).toLowerCase().trim();
-        if (cname && names.has(cname)) return true;
-        return false;
-      });
-    }
+    if (filterView === 'with-invoices') result = customersWithBill;
     if (searchTerm) {
       const s = searchTerm.toLowerCase();
       result = result.filter(c =>
@@ -227,7 +221,7 @@ export default function CustomerServiceDataManager() {
     total:       customers.length,
     withData:    customersWithData.length,
     withoutData: customersWithoutData.length,
-    invoices:    invoiceCount,
+    invoices:    customersWithBill.length,
   };
 
   return (

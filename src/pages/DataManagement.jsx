@@ -4,7 +4,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Upload, Download, AlertCircle, CheckCircle } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { mergeInvoices, invType, invAmount, invItems } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 export default function DataManagement() {
   const navigate = useNavigate();
@@ -23,75 +25,40 @@ export default function DataManagement() {
     setMessageType('info');
 
     try {
-      // Try API first
-      let exportDone = false;
-      try {
-        const response = await fetch(api('/api/export-customer-data'));
-        if (response.ok) {
-          const blob = await response.blob();
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `VP_Honda_Customer_Data_${new Date().toISOString().split('T')[0]}.xlsx`;
-          document.body.appendChild(a);
-          a.click();
-          window.URL.revokeObjectURL(url);
-          document.body.removeChild(a);
-          exportDone = true;
-        }
-      } catch (e) {}
-
-      // Fallback: export from localStorage
-      if (!exportDone) {
-        const vehicleData = JSON.parse(localStorage.getItem('vehDashboardData') || '[]');
-        const invoices = JSON.parse(localStorage.getItem('generatedInvoices') || '[]');
-        
-        if (vehicleData.length === 0) {
-          setMessage('❌ No data to export! Import data first.');
-          setMessageType('error');
-          setLoading(false);
-          return;
-        }
-
-        const wb = XLSX.utils.book_new();
-        
-        // Vehicle sheet
-        const vehSheet = XLSX.utils.json_to_sheet(vehicleData.map(v => ({
-          'Customer Name': v.customerName,
-          'Father Name': v.fatherName,
-          'Mobile': v.mobileNo,
-          'Address': v.address,
-          'District': v.dist,
-          'Pin Code': v.pinCode,
-          'DOB': v.dob,
-          'Vehicle': v.vehicleModel,
-          'Variant': v.variant,
-          'Color': v.color,
-          'Engine No': v.engineNo,
-          'Chassis No': v.chassisNo,
-          'Key No': v.keyNo,
-          'Battery No': v.batteryNo,
-          'Financer': v.financerName,
-          'Reg No': v.regNo,
-          'Price': v.price,
-          'Date': v.date
-        })));
-        XLSX.utils.book_append_sheet(wb, vehSheet, 'Vehicle Data');
-
-        // Invoices sheet
-        if (invoices.length > 0) {
-          const invSheet = XLSX.utils.json_to_sheet(invoices.map(inv => ({
-            'Invoice No': inv.invoiceNo,
-            'Customer': inv.customerName,
-            'Vehicle': inv.vehicleModel,
-            'Amount': inv.amount,
-            'Date': inv.date
-          })));
-          XLSX.utils.book_append_sheet(wb, invSheet, 'Invoices');
-        }
-
-        XLSX.writeFile(wb, `VP_Honda_Data_${new Date().toISOString().split('T')[0]}.xlsx`);
+      // server से ताज़ा डेटा. पहले server का जवाब सीधे .xlsx नाम से सेव होता था — वह Excel में खुलता
+      // ही नहीं था (असल में JSON था), और bill सिर्फ़ इसी फ़ोन वाले जाते थे.
+      const get = async (u) => { try { const r = await fetch(api(u)); if (r.ok) return await r.json(); } catch {} return null; };
+      const [cust, inv] = await Promise.all([get('/api/customers'), get('/api/invoices')]);
+      const local = JSON.parse(localStorage.getItem('vehDashboardData') || '[]');
+      const people = cust?.length ? cust : local;
+      const bills = mergeInvoices(inv || [], JSON.parse(localStorage.getItem('invoices') || '[]'), !!inv);
+      if (!people.length && !bills.length) {
+        setMessage('❌ No data to export! Import data first.');
+        setMessageType('error');
+        setLoading(false);
+        return;
       }
+      const wb = XLSX.utils.book_new();
+      const day = (d) => (d ? String(d).slice(0, 10) : '');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(people.map(v => ({
+        'S No': v.sNo || '', 'Customer Name': v.customerName || v.name || '', 'Father Name': v.fatherName || '', 'Mobile': v.phone || v.mobileNo || '',
+        'Address': v.address || '', 'District': v.district || v.dist || '', 'Pin Code': v.pinCode || '', 'DOB': v.dob || '',
+        'Vehicle': v.vehicleModel || '', 'Variant': v.variant || '', 'Color': v.vehicleColor || v.color || '',
+        'Engine No': v.engineNo || '', 'Chassis No': v.chassisNo || '', 'Key No': v.keyNo || '', 'Battery No': v.batteryNo || '',
+        'Financer': v.financeCompany || v.financerName || '', 'Reg No': v.registrationNo || v.regNo || '', 'Price': Number(v.price) || 0, 'Date': day(v.invoiceDate || v.date),
+      }))), 'Vehicle Data');
+      // 🧾 bill — गाड़ी और पार्ट्स अलग-अलग sheet में
+      const billSheet = (type, name) => {
+        const list = bills.filter(i => invType(i) === type);
+        if (list.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(i => ({
+          'Invoice No': i.invoiceNumber || i.invoiceNo || '', 'Date': day(i.invoiceDate || i.date), 'Customer': i.customerName || '', 'Mobile': i.customerPhone || '',
+          'Vehicle': i.vehicle || i.vehicleModel || '', 'Reg No': i.regNo || '', 'Chassis No': i.frameNo || '', ...(type === 'service' ? { 'Service': i.serviceType || '', 'Parts': invItems(i).length } : {}),
+          'Amount': invAmount(i),
+        }))), name);
+      };
+      billSheet('vehicle', 'Vehicle Bills');
+      billSheet('service', 'Parts Bills');
+      XLSX.writeFile(wb, `VP_Honda_Data_${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)}.xlsx`);
 
       setMessage('✅ Data exported successfully!');
       setMessageType('success');
@@ -105,10 +72,9 @@ export default function DataManagement() {
   };
 
   // Clear all data
-  const handleClearData = () => {
+  const handleClearData = async () => {
     if (!window.confirm('⚠️ Are you sure? This will clear ALL data from all pages!')) return;
-    const pass = prompt('Admin Password:');
-    if (pass !== 'vphonda@123') { alert('❌ Wrong password!'); return; }
+    if (!(await checkOwner(prompt('Admin Password:')))) return;
     localStorage.removeItem('vehDashboardData');
     localStorage.removeItem('vehDashboardModels');
     localStorage.removeItem('sharedCustomerData');

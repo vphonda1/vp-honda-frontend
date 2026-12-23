@@ -1,19 +1,25 @@
-import { useState, useEffect } from 'react';
-import { AlertCircle, Eye, EyeOff, Shield, Users, LogIn, Lock, Key } from 'lucide-react';
+// ════════════════════════════════════════════════════════════════════════════
+// src/pages/LoginPage.jsx — 🔐 Login: username + password + captcha · OTP से नया password
+// ════════════════════════════════════════════════════════════════════════════
+// मालिक और स्टाफ़ दोनों का एक ही login. जाँच पूरी तरह सर्वर पर (/api/auth) —
+// इस file में या फ़ोन पर कोई password / PIN नहीं रहता, सिर्फ़ पहचान का token.
+//   क़दम: login → (नया फ़ोन हो और मालिक ने चालू किया हो तो otp) → (पहली बार हो तो first) → ऐप
+//         पासवर्ड भूल गए: forgot → otp → newpw → ऐप
+// ════════════════════════════════════════════════════════════════════════════
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { api } from '../utils/apiConfig';
-// 🆕 "कुछ भी मदद" सहायक की पहचान — login के समय चुपचाप token ले लेते हैं
-import { requestAssistSession, clearAssistSession } from '../utils/assistantSession';
+import { clearAssistSession, saveAssistSession, wrongRole } from '../utils/assistantSession';
+import { authPost, pushEndpoint } from '../utils/authClient';
+import { clearApiCache, purgePrivate, unlockAs } from '../utils/apiGuard';
 
-// ════════════════════════════════════════════════════════════════════════════
-// LOGOUT UTILITY — App.jsx में import करके use करें:
-//   import { doLogout } from './LoginPage';
-//   <button onClick={() => { doLogout(); setUser(null); }}>Logout</button>
-// ════════════════════════════════════════════════════════════════════════════
+// App.jsx यहीं से doLogout लेता है
 export const doLogout = () => {
   localStorage.removeItem('vpSession');
   localStorage.removeItem('vpAdminSession');
   localStorage.removeItem('vpStaffSession');
   clearAssistSession();
+  unlockAs(null); clearApiCache(); purgePrivate(true);      // 🆕 अगला आदमी पिछले वाले का data न देखे
 };
 
 // ── Role-wise permissions ───────────────────────────────────────────────────
@@ -58,426 +64,261 @@ export const ROLE_PERMISSIONS = {
   },
 };
 
-const ADMIN_EMAIL    = 'admin@vphonda.com';
-const ADMIN_PASSWORD = 'vphonda@123';
+const INPUT = 'w-full border-2 border-gray-300 focus:border-blue-600 rounded-lg px-4 py-3 text-gray-800 text-base outline-none bg-white';
+const BTN   = 'w-full bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold py-3 rounded-lg text-base';
+const LINK  = 'text-blue-700 font-bold text-sm py-2';
 
-// ════════════════════════════════════════════════════════════════════════════
+function Field({ label, hint, children }) {
+  return (
+    <label className="block">
+      <span className="block text-gray-700 text-sm font-bold mb-1">{label}</span>
+      {children}
+      {hint && <span className="block text-gray-500 text-xs mt-1">{hint}</span>}
+    </label>
+  );
+}
+
+function PassInput({ value, onChange, auto, autoFocus }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="relative block">
+      <input type={show ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={auto} autoFocus={autoFocus}
+        maxLength={72} className={`${INPUT} pr-12`} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'छिपाएँ' : 'दिखाएँ'} className="absolute right-1 top-1 p-3 text-gray-500">
+        {show ? <EyeOff size={20} /> : <Eye size={20} />}
+      </button>
+    </span>
+  );
+}
+
+/** तस्वीर वाले अंक. सर्वर सो रहा हो तो ख़ुद दोबारा कोशिश करता है */
+function Captcha({ cap, reload, value, onChange }) {
+  return (
+    <div>
+      <span className="block text-gray-700 text-sm font-bold mb-1">तस्वीर में दिख रहे 5 अंक लिखें</span>
+      <span className="flex gap-2 items-center">
+        <span className="flex items-center justify-center rounded-lg bg-slate-100 border-2 border-gray-300 overflow-hidden flex-shrink-0" style={{ width: 160, height: 52 }}>
+          {cap.svg ? <img alt="5 अंक" width={160} height={51} src={`data:image/svg+xml;utf8,${encodeURIComponent(cap.svg)}`} />
+            : <span className="text-xs text-gray-600 text-center px-2">{cap.msg || '⏳ आ रही है…'}</span>}
+        </span>
+        <button type="button" onClick={reload} aria-label="दूसरी तस्वीर" className="p-2 text-gray-600"><RefreshCw size={20} /></button>
+        <input inputMode="numeric" autoComplete="off" maxLength={5} value={value} onChange={e => onChange(e.target.value.replace(/\D/g, ''))}
+          aria-label="तस्वीर वाले अंक" className={`${INPUT} tracking-widest`} style={{ minWidth: 0, paddingLeft: 10, paddingRight: 4 }} />
+      </span>
+    </div>
+  );
+}
+
 export default function LoginPage({ onLogin }) {
-  const [mode,      setMode]      = useState('landing');
-  const [error,     setError]     = useState('');
-  const [loading,   setLoading]   = useState(false);
-  const [staffList, setStaffList] = useState([]);
+  const [step, setStep]   = useState('login');
+  const [f, setF]         = useState({ username: '', password: '', cap: '', code: '', user2: '', new1: '', new2: '' });
+  const [cap, setCap]     = useState({});
+  const [otp, setOtp]     = useState({});              // {rid, sent, at}
+  const [ticket, setTicket] = useState('');
+  const [got, setGot]     = useState(null);            // login हो चुका, पहले password बनाना है
+  const [busy, setBusy]   = useState(false);
+  const [error, setError] = useState('');
+  const [note, setNote]   = useState(() => {
+    try { const m = sessionStorage.getItem('vpLoginMsg') || ''; sessionStorage.removeItem('vpLoginMsg'); return m; } catch { return ''; }
+  });
+  const [now, setNow]     = useState(Date.now());
+  const capRun = useRef(0), lock = useRef(false);
+  const set = k => v => { setF(x => ({ ...x, [k]: v })); setError(''); };
 
-  // Admin form
-  const [adminEmail,  setAdminEmail]   = useState('');
-  const [adminPw,     setAdminPw]      = useState('');
-  const [showAdminPw, setShowAdminPw]  = useState(false);
+  const loadCap = useCallback(async () => {
+    const run = ++capRun.current;
+    setCap({}); setF(x => ({ ...x, cap: '' }));
+    const slow = setTimeout(() => { if (run === capRun.current) setCap(c => (c.svg ? c : { msg: '⏳ सर्वर जाग रहा है… 30–50 सेकंड' })); }, 4000);
+    for (let i = 0; i < 12 && run === capRun.current; i++) {
+      try {
+        const d = await authPost('/captcha');
+        if (run === capRun.current) setCap(d);
+        break;
+      } catch (e) {
+        if (run !== capRun.current) break;
+        if (e.status === 404 || e.status === 429) { setCap({ msg: '⚠️ नहीं आई' }); setError(e.message); break; }
+        setCap({ msg: '⏳ सर्वर से जोड़ रहे हैं…' });
+        await new Promise(r => setTimeout(r, 5000));
+      }
+    }
+    clearTimeout(slow);
+  }, []);
 
-  // Staff form
-  const [staffSelId, setStaffSelId] = useState('');
-  const [staffPin,   setStaffPin]   = useState('');
-  const [showPin,    setShowPin]    = useState(false);
-  const [showChangePIN, setShowChangePIN] = useState(false);
-  const [changePinData, setChangePinData] = useState({ staffId:'', oldPin:'', newPin:'', confirmPin:'' });
-  const [changePinMsg, setChangePinMsg] = useState('');
-
-  // ── Load data + Auto-restore session ──────────────────────────────────────
   useEffect(() => {
-    // Load staff list from localStorage first, then MongoDB as fallback
-    const loadStaff = async () => {
-      // MongoDB PRIMARY — always fetch fresh staff list
-      try {
-        const res = await fetch(api('/api/staff'));
-        if (res.ok) {
-          const dbStaff = await res.json();
-          if (dbStaff.length > 0) {
-            setStaffList(dbStaff);
-            localStorage.setItem('staffData', JSON.stringify(dbStaff));
-            return;
-          }
-        }
-      } catch(e) { console.log('Server offline, using cache'); }
-      // Fallback: localStorage cache
-      try {
-        const s = localStorage.getItem('staffData');
-        if (s) { const parsed = JSON.parse(s); if (parsed.length > 0) setStaffList(parsed); }
-      } catch {}
-    };
-    loadStaff();
-
-    // Auto-restore session ONLY if session exists AND was not manually logged out
+    loadCap();
+    // पहले से login है → सीधे अंदर
     try {
-      const raw = localStorage.getItem('vpSession');
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.role) return;
-      if (parsed.role === 'staff') {
-        const staffData = JSON.parse(localStorage.getItem('staffData') || '[]');
-        const found = staffData.find(s => String(s.id) === String(parsed.staffId));
-        if (found) { onLogin({ ...parsed }); } else { doLogout(); }
-      } else if (parsed.role === 'admin') {
-        onLogin(parsed);
+      const u = JSON.parse(localStorage.getItem('vpSession') || 'null');
+      if (u?.role && wrongRole(u.role)) doLogout();
+      else if (u?.role === 'admin') onLogin(u);
+      else if (u?.role === 'staff') {
+        const list = JSON.parse(localStorage.getItem('staffData') || '[]');
+        if (list.some(s => String(s.id) === String(u.staffId))) onLogin({ ...u }); else doLogout();
       }
     } catch { doLogout(); }
+    return () => { capRun.current++; };
   }, []); // eslint-disable-line
 
-  // ── Save session and call onLogin ─────────────────────────────────────────
-  const persistLogin = (userObj) => {
-    localStorage.setItem('vpSession', JSON.stringify(userObj));
-    if (userObj.role === 'admin') {
-      localStorage.setItem('vpAdminSession', 'true');
-    } else {
+  useEffect(() => {                                    // "दोबारा भेजें" की गिनती
+    if (step !== 'otp') return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step, otp.at]);
+
+  const go = (s) => { setStep(s); setError(''); setNote(''); if (s === 'login' || s === 'forgot') loadCap(); };
+
+  /** ऐप में दाख़िल — session की शक्ल पहले जैसी ही */
+  const enter = (d) => {
+    saveAssistSession(d);
+    const user = { ...d.user, permissions: d.user.role === 'admin' ? ROLE_PERMISSIONS.admin : { ...ROLE_PERMISSIONS.staff, staffId: d.user.staffId } };
+    localStorage.setItem('vpSession', JSON.stringify(user));
+    if (user.role === 'admin') localStorage.setItem('vpAdminSession', 'true');
+    else {
       localStorage.removeItem('vpAdminSession');
-      const staffSession = { id: userObj.staffId, name: userObj.name, position: userObj.position };
-      localStorage.setItem('vpStaffSession', JSON.stringify(staffSession));
+      localStorage.setItem('vpStaffSession', JSON.stringify({ id: user.staffId, name: user.name, position: user.position }));
     }
-    setLoading(false);
-    onLogin(userObj);
+    // स्टाफ़ सूची ताज़ा — ऐप के बाक़ी पन्ने इसी से चलते हैं (सर्वर अब इसे login के बाद ही देता है)
+    try { localStorage.removeItem('staffData'); } catch {}
+    fetch(api('/api/staff')).then(r => (r.ok ? r.json() : [])).then(l => {
+      if (Array.isArray(l) && l.length) localStorage.setItem('staffData', JSON.stringify(l));
+    }).catch(() => {});
+    onLogin(user);
+  };
+  const landed = (d) => {
+    if (!d.must && !d.first) return enter(d);
+    saveAssistSession(d);
+    setGot(d); setF(x => ({ ...x, user2: d.username === 'admin' ? '' : d.username })); go('first');
   };
 
-  // ── Admin Login ────────────────────────────────────────────────────────────
-  const handleAdminLogin = (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    const emailOk    = adminEmail === ADMIN_EMAIL || adminEmail === 'admin';
-    const passwordOk = adminPw    === ADMIN_PASSWORD;
-    if (!emailOk || !passwordOk) {
-      setError('❌ गलत Email या Password!');
-      setLoading(false);
-      return;
+  const run = (fn) => async (e) => {
+    e?.preventDefault?.();
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setError('');
+    try { await fn(); }
+    catch (x) {
+      setError(x.message);
+      if (x.data?.expired) { setStep(otp.reset ? 'forgot' : 'login'); loadCap(); }
+      else if (step === 'login' || step === 'forgot') loadCap();       // captcha एक ही बार चलती है
     }
-    // सहायक का token — इंतज़ार नहीं करते; न मिले तो सहायक बाद में पूछ लेगा
-    requestAssistSession({ mode: 'admin', password: adminPw }).catch(() => {});
-    setTimeout(() => {
-      persistLogin({
-        id: 'admin-1', email: ADMIN_EMAIL, name: 'Admin User',
-        role: 'admin', staffId: null,
-        permissions: ROLE_PERMISSIONS.admin,
-      });
-    }, 500);
+    lock.current = false; setBusy(false);
   };
+  const needCap = () => { if (f.cap.length !== 5) throw new Error('तस्वीर वाले 5 अंक लिखें।'); };
+  const match2  = () => { if (f.new1 !== f.new2) throw new Error('दोनों बार एक जैसा password लिखें।'); };
 
-  // ── Staff Login ────────────────────────────────────────────────────────────
-  // ── Change PIN ──────────────────────────────────────────────────────────
-  const handleChangePIN = async () => {
-    const { staffId, oldPin, newPin, confirmPin } = changePinData;
-    if (!staffId) { setChangePinMsg('❌ अपना नाम चुनें'); return; }
-    if (!oldPin) { setChangePinMsg('❌ पुराना PIN डालें'); return; }
-    if (!newPin || newPin.length < 4) { setChangePinMsg('❌ नया PIN 4+ अंक का हो'); return; }
-    if (newPin !== confirmPin) { setChangePinMsg('❌ नया PIN match नहीं हो रहा'); return; }
-    // Try backend first
-    try {
-      const res = await fetch(api('/api/staff/change-pin'), {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId: parseInt(staffId), oldPin, newPin }),
-      });
-      if (res.ok) {
-        // Also update localStorage
-        const sd = JSON.parse(localStorage.getItem('staffData') || '[]');
-        const idx = sd.findIndex(s => String(s.id) === String(staffId));
-        if (idx >= 0) { sd[idx].pin = newPin; localStorage.setItem('staffData', JSON.stringify(sd)); }
-        setChangePinMsg('✅ PIN बदल गया! नए PIN से login करें');
-        setTimeout(() => { setShowChangePIN(false); setChangePinMsg(''); setChangePinData({staffId:'',oldPin:'',newPin:'',confirmPin:''}); }, 2000);
-        return;
-      }
-      const err = await res.json();
-      setChangePinMsg('❌ ' + (err.error || 'पुराना PIN गलत है'));
-    } catch {
-      // Offline — try localStorage only
-      const sd = JSON.parse(localStorage.getItem('staffData') || '[]');
-      const staff = sd.find(s => String(s.id) === String(staffId));
-      if (!staff) { setChangePinMsg('❌ Staff नहीं मिला'); return; }
-      if (staff.pin !== oldPin && oldPin !== '1234') { setChangePinMsg('❌ पुराना PIN गलत है'); return; }
-      staff.pin = newPin;
-      localStorage.setItem('staffData', JSON.stringify(sd));
-      setChangePinMsg('✅ PIN बदल गया!');
-      setTimeout(() => { setShowChangePIN(false); setChangePinMsg(''); }, 2000);
-    }
-  };
+  const login = run(async () => {
+    needCap();
+    const d = await authPost('/login', { username: f.username, password: f.password, capId: cap.id, cap: f.cap, endpoint: await pushEndpoint() });
+    if (d.needOtp) { setOtp({ ...d, at: Date.now() }); setF(x => ({ ...x, code: '' })); setStep('otp'); } else landed(d);
+  });
+  const forgot = run(async () => {
+    needCap();
+    const d = await authPost('/forgot', { username: f.username, capId: cap.id, cap: f.cap });
+    setOtp({ ...d, reset: true, at: Date.now() }); setF(x => ({ ...x, code: '' })); setNote(''); setStep('otp');
+  });
+  const verify = run(async () => {
+    const d = await authPost('/otp/verify', { rid: otp.rid, code: f.code, endpoint: await pushEndpoint() });
+    if (d.ticket) { setTicket(d.ticket); setF(x => ({ ...x, username: d.username, new1: '', new2: '' })); setStep('newpw'); } else landed(d);
+  });
+  const resend = run(async () => {
+    const d = await authPost('/otp/resend', { rid: otp.rid });
+    setOtp(o => ({ ...o, ...d, at: Date.now() })); setF(x => ({ ...x, code: '' })); setNote('नया OTP भेज दिया।');
+  });
+  const newpw = run(async () => { match2(); enter(await authPost('/reset', { ticket, password: f.new1, endpoint: await pushEndpoint() })); });
+  const first = run(async () => {
+    match2();
+    const d = await authPost('/account/save', { old: f.password, password: f.new1, ...(f.user2.trim() ? { username: f.user2 } : {}), endpoint: await pushEndpoint() });
+    enter(d.session);
+  });
 
-  const handleStaffLogin = (e) => {
-    e.preventDefault();
-    setError('');
-    if (!staffSelId) { setError('कृपया अपना नाम चुनें।'); return; }
-    const staff = staffList.find(s => String(s.id) === String(staffSelId));
-    if (!staff) { setError('कर्मचारी नहीं मिला।'); return; }
-    const correctPin = staff.pin || '1234';
-    if (staffPin !== correctPin) { setError('❌ गलत PIN! दोबारा कोशिश करें।'); return; }
-    setLoading(true);
-    // सहायक का token — इंतज़ार नहीं करते; न मिले तो सहायक बाद में PIN पूछ लेगा
-    requestAssistSession({ mode: 'staff', staffId: staff.id, pin: staffPin }).catch(() => {});
-    setTimeout(() => {
-      persistLogin({
-        id:       `staff-${staff.id}`,
-        email:    staff.email || '',
-        name:     staff.name,
-        role:     'staff',
-        staffId:  staff.id,
-        position: staff.position,
-        phone:    staff.phone || '',
-        permissions: { ...ROLE_PERMISSIONS.staff, staffId: staff.id },
-      });
-    }, 500);
-  };
+  const wait = Math.min(60, Math.max(0, 60 - Math.floor((now - (otp.at || 0)) / 1000)));
+  const TITLE = { login: 'Login करें', forgot: 'पासवर्ड भूल गए?', otp: 'OTP डालें', newpw: 'नया password बनाएँ', first: got?.must ? 'अपना password बनाएँ' : 'नया password बना लें' };
+  const passHint = `कम से कम ${got?.user?.role === 'admin' ? 8 : 6} अक्षर। नाम, मोबाइल या 123456 जैसा न रखें।`;
 
-  // ── Quick Demo Admin ───────────────────────────────────────────────────────
-  const quickAdmin = () => {
-    setLoading(true);
-    setTimeout(() => {
-      persistLogin({
-        id: 'admin-1', email: ADMIN_EMAIL, name: 'Admin User',
-        role: 'admin', staffId: null,
-        permissions: ROLE_PERMISSIONS.admin,
-      });
-    }, 400);
-  };
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // LANDING
-  // ════════════════════════════════════════════════════════════════════════════
-  if (mode === 'landing') return (
+  return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-
-          {/* Branding */}
-          <div className="text-white text-center md:text-left">
-            <img
-              src="/logo.png"
-              alt="VP Honda"
-              width={112}
-              height={112}
-              className="h-28 w-28 mx-auto mb-4 object-contain drop-shadow-2xl"
-            />
-            <h1 className="text-4xl md:text-5xl font-black tracking-widest mb-3">VP HONDA</h1>
-            <p className="text-blue-300 text-lg mb-2 font-medium">Parwaliya Sadak, Bhopal (M.P.)</p>
-            <div className="h-0.5 bg-gradient-to-r from-blue-500 to-transparent my-5 max-w-xs"></div>
-            <p className="text-slate-300 text-sm mb-6">Dealership Management System</p>
-            <ul className="space-y-2.5 text-sm text-slate-300">
-              {['✅ Job Card & Invoice Management','✅ Staff Attendance & Salary',
-                '✅ Customer Database','✅ Sales Reports & Analytics',
-                '✅ Role-Based Access Control','✅ Pay Slip & Form 16 Generator'].map((f,i)=><li key={i}>{f}</li>)}
-            </ul>
-          </div>
-
-          {/* Login options */}
-          <div className="space-y-4">
-            <div className="text-center text-white mb-6">
-              <p className="text-slate-400 text-sm">अपना Role चुनें</p>
-              <h2 className="text-xl font-bold mt-1">Login करें</h2>
-            </div>
-
-            <button onClick={() => { setMode('admin'); setError(''); }}
-              className="w-full bg-gradient-to-r from-yellow-600 to-orange-600 hover:from-yellow-500 hover:to-orange-500 text-white rounded-2xl p-5 flex items-center gap-4 shadow-xl transition-all group">
-              <div className="bg-white/20 p-3 rounded-xl group-hover:bg-white/30 transition-all"><Shield size={28}/></div>
-              <div className="text-left">
-                <p className="font-black text-lg">Admin Login</p>
-                <p className="text-yellow-200 text-sm">सभी features & records देखें</p>
-              </div>
-              <div className="ml-auto text-white/60">→</div>
-            </button>
-
-            <button onClick={() => { setMode('staff'); setError(''); setStaffPin(''); setStaffSelId(''); }}
-              className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white rounded-2xl p-5 flex items-center gap-4 shadow-xl transition-all group">
-              <div className="bg-white/20 p-3 rounded-xl group-hover:bg-white/30 transition-all"><Users size={28}/></div>
-              <div className="text-left">
-                <p className="font-black text-lg">Staff Login</p>
-                <p className="text-blue-200 text-sm">सिर्फ अपना account देखें</p>
-              </div>
-              <div className="ml-auto text-white/60">→</div>
-            </button>
-
-            <div className="bg-white/5 border border-white/10 rounded-xl p-4 text-xs text-slate-400 space-y-2">
-              <p className="font-bold text-slate-300 mb-2">🔐 Access Control:</p>
-              <div className="flex gap-2"><span className="text-yellow-400 font-bold flex-shrink-0">Admin:</span><span>सब कुछ — Dashboard, Reports, Staff Mgmt, Payments, Delete, Data Management</span></div>
-              <div className="flex gap-2"><span className="text-blue-400 font-bold flex-shrink-0">Staff:</span><span>अपना Card, Check-in/out, Quotation बनाएं, Pay Slip। Delete/Data Mgmt नहीं।</span></div>
-            </div>
-            <p className="text-center text-slate-600 text-xs">© 2026 VP Honda Dealership, Bhopal</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // ADMIN LOGIN FORM
-  // ════════════════════════════════════════════════════════════════════════════
-  if (mode === 'admin') return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-orange-950 to-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <button onClick={() => setMode('landing')} className="text-slate-400 hover:text-white text-sm mb-6 flex items-center gap-2">← वापस जाएं</button>
+        <div className="text-center text-white mb-4">
+          <img src="/logo.png" alt="VP Honda" width={72} height={72} className="mx-auto mb-2 object-contain" style={{ width: 72, height: 72 }} />
+          <h1 className="text-2xl font-black tracking-widest">VP HONDA</h1>
+          <p className="text-blue-300 text-sm">Parwaliya Sadak, Bhopal (M.P.)</p>
+        </div>
 
-        <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
-          <div className="bg-gradient-to-r from-yellow-600 to-orange-600 px-8 py-6 text-white">
-            <div className="flex items-center gap-3">
-              <div className="bg-white/20 p-2 rounded-xl"><Shield size={24}/></div>
-              <div>
-                <h2 className="text-xl font-black">Admin Login</h2>
-                <p className="text-yellow-200 text-xs">VP Honda — Full Access</p>
-              </div>
-            </div>
-          </div>
+        <div className="bg-white rounded-2xl shadow-2xl p-5">
+          <h2 className="text-xl font-black text-gray-800 mb-3">{TITLE[step]}</h2>
+          {note && <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">{note}</div>}
+          {error && <div role="alert" className="mb-3 p-3 bg-red-50 border border-red-300 rounded-lg text-red-700 text-sm font-medium">{error}</div>}
 
-          <div className="px-8 py-6">
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 border-2 border-red-400 rounded-lg text-red-700 text-sm flex items-center gap-2">
-                <AlertCircle size={16}/> {error}
-              </div>
-            )}
-            <form onSubmit={handleAdminLogin} className="space-y-4">
-              <div>
-                <label className="block text-gray-700 text-sm font-bold mb-1">Email</label>
-                <input type="text" value={adminEmail} onChange={e=>{setAdminEmail(e.target.value);setError('');}}
-                  placeholder="admin@vphonda.com" autoFocus
-                  className="w-full border-2 border-gray-300 focus:border-orange-500 rounded-lg px-4 py-3 text-gray-800 text-sm outline-none"/>
-              </div>
-              <div>
-                <label className="block text-gray-700 text-sm font-bold mb-1">Password</label>
-                <div className="relative">
-                  <input type={showAdminPw?'text':'password'} value={adminPw} onChange={e=>{setAdminPw(e.target.value);setError('');}}
-                    placeholder="Admin password"
-                    className="w-full border-2 border-gray-300 focus:border-orange-500 rounded-lg px-4 py-3 pr-12 text-gray-800 text-sm outline-none"/>
-                  <button type="button" onClick={()=>setShowAdminPw(!showAdminPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                    {showAdminPw?<EyeOff size={18}/>:<Eye size={18}/>}
-                  </button>
-                </div>
-              </div>
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
-                <p className="font-bold">💡 Hint: Dealership email और password डालें</p>
-              </div>
-              <button type="submit" disabled={loading}
-                className="w-full bg-gradient-to-r from-yellow-600 to-orange-600 hover:from-yellow-500 hover:to-orange-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-base flex items-center justify-center gap-2">
-                <LogIn size={18}/> {loading?'Logging in...':'Admin Login'}
-              </button>
+          {step === 'login' && (
+            <form onSubmit={login} className="space-y-4">
+              <Field label="Username" hint="username, मोबाइल नंबर या पूरा नाम">
+                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus className={INPUT} />
+              </Field>
+              <Field label="Password" hint="स्टाफ़ पहली बार: password की जगह अपना पुराना PIN लिखें">
+                <PassInput value={f.password} onChange={set('password')} auto="current-password" />
+              </Field>
+              <Captcha cap={cap} reload={loadCap} value={f.cap} onChange={set('cap')} />
+              <button type="submit" disabled={busy || !cap.svg} className={BTN}>{busy ? '⏳ जाँच रहे हैं…' : 'Login'}</button>
+              <div className="text-center"><button type="button" onClick={() => go('forgot')} className={LINK}>पासवर्ड भूल गए?</button></div>
             </form>
+          )}
 
-          </div>
+          {step === 'forgot' && (
+            <form onSubmit={forgot} className="space-y-4">
+              <Field label="Username या मोबाइल नंबर" hint="OTP आपके जुड़े हुए फ़ोन पर notification से आएगा। स्टाफ़ का OTP मालिक के फ़ोन पर भी जाता है।">
+                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus className={INPUT} />
+              </Field>
+              <Captcha cap={cap} reload={loadCap} value={f.cap} onChange={set('cap')} />
+              <button type="submit" disabled={busy || !cap.svg} className={BTN}>{busy ? '⏳ भेज रहे हैं…' : 'OTP भेजें'}</button>
+              <div className="text-center"><button type="button" onClick={() => go('login')} className={LINK}>← वापस login पर</button></div>
+            </form>
+          )}
+
+          {step === 'otp' && (
+            <form onSubmit={verify} className="space-y-4">
+              <div className="text-sm text-gray-700">
+                {!otp.reset && <p className="mb-1">यह फ़ोन नया है, इसलिए OTP चाहिए।</p>}
+                OTP यहाँ गया है:
+                <ul className="mt-1 space-y-1">{(otp.sent || []).map(x => <li key={x} className="font-bold">✅ {x}</li>)}</ul>
+              </div>
+              <Field label="6 अंक का OTP" hint="10 मिनट तक चलेगा">
+                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={f.code} onChange={e => set('code')(e.target.value.replace(/\D/g, ''))}
+                  className={`${INPUT} text-center font-bold tracking-widest`} style={{ fontSize: 24 }} />
+              </Field>
+              <button type="submit" disabled={busy || f.code.length !== 6} className={BTN}>{busy ? '⏳ जाँच रहे हैं…' : 'आगे बढ़ें'}</button>
+              <div className="flex justify-between">
+                <button type="button" onClick={() => go('login')} className={LINK}>← वापस</button>
+                <button type="button" onClick={resend} disabled={busy || wait > 0} className={`${LINK} disabled:text-gray-500`}>{wait ? `दोबारा भेजें (${wait})` : 'दोबारा भेजें'}</button>
+              </div>
+            </form>
+          )}
+
+          {step === 'newpw' && (
+            <form onSubmit={newpw} className="space-y-4">
+              <p className="text-sm text-gray-700">आपका username: <b>{f.username}</b></p>
+              <input type="text" value={f.username} autoComplete="username" readOnly hidden />
+              <Field label="नया password" hint="कम से कम 6 अक्षर (मालिक का 8)। नाम, मोबाइल या 123456 जैसा न रखें।"><PassInput value={f.new1} onChange={set('new1')} auto="new-password" autoFocus /></Field>
+              <Field label="वही password दोबारा"><PassInput value={f.new2} onChange={set('new2')} auto="new-password" /></Field>
+              <button type="submit" disabled={busy || !f.new1 || !f.new2} className={BTN}>{busy ? '⏳ सेव हो रहा है…' : 'सेव करके login करें'}</button>
+            </form>
+          )}
+
+          {step === 'first' && (
+            <form onSubmit={first} className="space-y-4">
+              <p className="text-sm text-gray-700">{got.must
+                ? `नमस्ते ${got.name}! अब अपना password बनाएँ — आगे इसी से login होगा। पुराना PIN बंद हो जाएगा।`
+                : 'अभी आप Render वाले password से आए हैं। ऐप में अपना नया password बना लें — फिर वह पुराना बंद हो जाएगा।'}</p>
+              <Field label="अपना username" hint="अंग्रेज़ी में, 3–20 अक्षर। आगे login में यही लिखना है।">
+                <input value={f.user2} onChange={e => set('user2')(e.target.value)} placeholder={got.username} autoComplete="username" autoCapitalize="none" className={INPUT} />
+              </Field>
+              <Field label="नया password" hint={passHint}><PassInput value={f.new1} onChange={set('new1')} auto="new-password" /></Field>
+              <Field label="वही password दोबारा"><PassInput value={f.new2} onChange={set('new2')} auto="new-password" /></Field>
+              <button type="submit" disabled={busy || !f.new1 || !f.new2} className={BTN}>{busy ? '⏳ सेव हो रहा है…' : 'सेव करके आगे बढ़ें'}</button>
+              {!got.must && <div className="text-center"><button type="button" onClick={() => enter(got)} className={LINK}>बाद में बनाऊँगा</button></div>}
+            </form>
+          )}
         </div>
+        <p className="text-center text-slate-400 text-xs mt-4">© 2026 VP Honda Dealership, Bhopal</p>
       </div>
     </div>
   );
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // STAFF LOGIN FORM
-  // ════════════════════════════════════════════════════════════════════════════
-  if (mode === 'staff') return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <button onClick={() => setMode('landing')} className="text-slate-400 hover:text-white text-sm mb-6 flex items-center gap-2">← वापस जाएं</button>
-
-        <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
-          <div className="bg-gradient-to-r from-blue-600 to-cyan-600 px-8 py-6 text-white">
-            <div className="flex items-center gap-3">
-              <div className="bg-white/20 p-2 rounded-xl"><Users size={24}/></div>
-              <div>
-                <h2 className="text-xl font-black">Staff Login</h2>
-                <p className="text-blue-200 text-xs">सिर्फ अपना account दिखेगा</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-8 py-6">
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 border-2 border-red-400 rounded-lg text-red-700 text-sm flex items-center gap-2">
-                <AlertCircle size={16}/> {error}
-              </div>
-            )}
-
-            {staffList.length === 0 ? (
-              <div className="text-center py-8">
-                <div className="text-4xl mb-3">👥</div>
-                <p className="text-gray-600 font-semibold">कोई Staff नहीं मिला</p>
-                <p className="text-gray-400 text-sm mt-2">Admin Login करके पहले staff add करें।</p>
-                <button onClick={()=>setMode('landing')} className="mt-4 text-blue-600 text-sm font-bold">← वापस जाएं</button>
-              </div>
-            ) : (
-              <form onSubmit={handleStaffLogin} className="space-y-4">
-                <div>
-                  <label className="block text-gray-700 text-sm font-bold mb-1">👤 अपना नाम चुनें *</label>
-                  <select value={staffSelId} onChange={e=>{setStaffSelId(e.target.value);setError('');}} autoFocus
-                    className="w-full border-2 border-gray-300 focus:border-blue-500 rounded-lg px-4 py-3 text-gray-800 text-sm outline-none bg-white">
-                    <option value="">-- अपना नाम चुनें --</option>
-                    {staffList.map(s=>(
-                      <option key={s.id} value={s.id}>{s.name} ({s.position})</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-gray-700 text-sm font-bold mb-1">🔐 PIN डालें</label>
-                  <div className="relative">
-                    <input type={showPin?'text':'password'} value={staffPin}
-                      onChange={e=>{setStaffPin(e.target.value.replace(/\D/g,'').slice(0,6));setError('');}}
-                      placeholder="4-6 अंक PIN" maxLength="6"
-                      className="w-full border-2 border-gray-300 focus:border-blue-500 rounded-lg px-4 py-3 pr-12 text-gray-800 text-base tracking-widest font-mono outline-none"/>
-                    <button type="button" onClick={()=>setShowPin(!showPin)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      {showPin?<EyeOff size={18}/>:<Eye size={18}/>}
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between mt-1.5">
-                    <p className="text-gray-400 text-xs flex items-center gap-1"><Lock size={11}/> Admin से PIN लें</p>
-                    <button type="button" onClick={()=>setShowChangePIN(true)} className="text-blue-600 text-xs font-bold hover:underline">🔑 PIN बदलें</button>
-                  </div>
-                </div>
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700 space-y-1">
-                  <p className="font-bold mb-1.5">ℹ️ Staff को मिलेगा:</p>
-                  <p>✅ अपना attendance card · Check-in/out</p>
-                  <p>✅ अपनी salary details · Pay Slip download</p>
-                  <p>✅ Quotation बनाना (Edit भी)</p>
-                  <p className="text-red-500 mt-1">❌ Quotation Delete नहीं · Data Management नहीं</p>
-                  <p className="text-red-500">❌ दूसरे staff के records नहीं · Admin Panel नहीं</p>
-                </div>
-                <button type="submit" disabled={loading}
-                  className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-base flex items-center justify-center gap-2">
-                  <LogIn size={18}/> {loading?'Logging in...':'Staff Login'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-
-        {/* ── Change PIN Modal ── */}
-        {showChangePIN && (
-          <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
-              <div className="bg-gradient-to-r from-green-600 to-teal-600 px-6 py-4 text-white">
-                <h3 className="font-black text-lg flex items-center gap-2"><Key size={20}/> PIN बदलें</h3>
-                <p className="text-green-200 text-xs">अपना पुराना PIN डालें, फिर नया PIN set करें</p>
-              </div>
-              <div className="px-6 py-5 space-y-3">
-                {changePinMsg && <div className={`p-2 rounded-lg text-sm font-bold text-center ${changePinMsg.includes('✅') ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{changePinMsg}</div>}
-                <div>
-                  <label className="text-gray-600 text-xs font-bold">👤 अपना नाम चुनें</label>
-                  <select value={changePinData.staffId} onChange={e=>setChangePinData(d=>({...d,staffId:e.target.value}))} className="w-full border-2 rounded-lg px-3 py-2 text-sm mt-1">
-                    <option value="">-- चुनें --</option>
-                    {staffList.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-gray-600 text-xs font-bold">🔒 पुराना PIN</label>
-                  <input type="password" value={changePinData.oldPin} onChange={e=>setChangePinData(d=>({...d,oldPin:e.target.value.replace(/\D/g,'').slice(0,6)}))} placeholder="पुराना PIN" maxLength="6" className="w-full border-2 rounded-lg px-3 py-2 text-sm mt-1 tracking-widest font-mono"/>
-                </div>
-                <div>
-                  <label className="text-gray-600 text-xs font-bold">🔑 नया PIN</label>
-                  <input type="password" value={changePinData.newPin} onChange={e=>setChangePinData(d=>({...d,newPin:e.target.value.replace(/\D/g,'').slice(0,6)}))} placeholder="नया PIN (4-6 अंक)" maxLength="6" className="w-full border-2 rounded-lg px-3 py-2 text-sm mt-1 tracking-widest font-mono"/>
-                </div>
-                <div>
-                  <label className="text-gray-600 text-xs font-bold">🔑 नया PIN दोबारा</label>
-                  <input type="password" value={changePinData.confirmPin} onChange={e=>setChangePinData(d=>({...d,confirmPin:e.target.value.replace(/\D/g,'').slice(0,6)}))} placeholder="Confirm PIN" maxLength="6" className="w-full border-2 rounded-lg px-3 py-2 text-sm mt-1 tracking-widest font-mono"/>
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button onClick={()=>{setShowChangePIN(false);setChangePinMsg('');}} className="flex-1 border-2 border-gray-300 rounded-xl py-2.5 font-bold text-gray-600 text-sm">❌ Cancel</button>
-                  <button onClick={handleChangePIN} className="flex-1 bg-gradient-to-r from-green-600 to-teal-600 text-white rounded-xl py-2.5 font-bold text-sm">✅ PIN बदलें</button>
-                </div>
-                <p className="text-gray-400 text-xs text-center mt-1">PIN भूल गए? Admin से reset करवाएं</p>
-              </div>
-            </div>
-          </div>
-        )}
-
-      </div>
-    </div>
-  );
-
-  return null;
 }

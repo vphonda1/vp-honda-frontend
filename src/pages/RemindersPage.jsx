@@ -43,6 +43,7 @@ import {
   Shield, Wrench, CreditCard, Car, Search, RotateCcw, Plus, Filter, User, Calendar, Trash2,
 } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+import { mergeInvoices } from '../utils/invoiceKey';
 import { visibleInterval } from '../utils/pollControl';
 import { showInAppToast } from '../utils/smartUtils';
 import { normKey, isRealRegNo, consolidateServiceData, displayRegNo } from '../utils/vehicleIdentity';
@@ -249,11 +250,8 @@ export default function RemindersPage() {
       // 1. Invoices
       let dbInv = [];
       try { const r = await fetch(api('/api/invoices')); if (r.ok) dbInv = await r.json(); } catch {}
-      const seen = new Set();
-      const all = [...dbInv, ...getLS('invoices', [])].filter(inv => {
-        const k = String(inv.invoiceNumber || inv._id || Math.random());
-        if (seen.has(k)) return false; seen.add(k); return true;
-      });
+      // पहचान = type + नंबर (पहले गाड़ी #5 और पार्ट्स #5 में से एक छूट जाता था)
+      const all = mergeInvoices(dbInv, getLS('invoices', []), dbInv.length > 0);
 
       // 2. Service data — MongoDB source of truth, localStorage में merge
       try {

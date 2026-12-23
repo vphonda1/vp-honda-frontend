@@ -23,8 +23,10 @@ import {
   Activity, Database, Package, CreditCard, FileWarning, Trash2, Zap,
   Search, Eye, Wrench, ChevronDown, ChevronUp, Server, Wifi, WifiOff
 } from 'lucide-react';
+import { mergeInvoices, invType, invKey } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 const getLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
 
@@ -96,7 +98,7 @@ export default function DiagnosticPage() {
     }
 
     if (online) {
-      try { dbInvoices    = await (await fetch(api('/api/invoices'))).json(); } catch {}
+      try { dbInvoices    = await (await fetch(api('/api/invoices?lite=1'))).json(); } catch {}
       try { dbParts       = await (await fetch(api('/api/parts'))).json(); } catch {}
       try { dbServiceData = await (await fetch(api('/api/service-data'))).json(); } catch {}
       try { dbFollowUps   = await (await fetch(api('/api/follow-ups'))).json(); } catch {}
@@ -163,10 +165,12 @@ export default function DiagnosticPage() {
         r.sync.items.push({ kind: 'ok', title: `✅ Customer sync OK`, detail: `${dbCustomers.length} customers in both stores` });
       }
 
-      if (Math.abs(lsInvoices.length - dbInvoices.length) > 5) {
-        r.sync.items.push({ kind: 'warning', title: `⚠️ Invoice count mismatch`, detail: `MongoDB: ${dbInvoices.length} | localStorage: ${lsInvoices.length}` });
+      // server ही सच है — फ़ोन की सूची सिर्फ़ copy है. दिक़्क़त तभी जब कोई bill सिर्फ़ इसी फ़ोन में अटका हो.
+      const stuck = mergeInvoices(dbInvoices, lsInvoices).length - mergeInvoices(dbInvoices, []).length;
+      if (stuck > 0) {
+        r.sync.items.push({ kind: 'warning', title: `⚠️ ${stuck} bill सिर्फ़ इस फ़ोन में हैं`, detail: 'server तक नहीं पहुँचे — Invoice पेज पर देखें', action: { label: 'Invoice पेज', fn: () => navigate('/invoice-management') } });
       } else {
-        r.sync.items.push({ kind: 'ok', title: `✅ Invoice sync OK`, detail: `${dbInvoices.length} invoices` });
+        r.sync.items.push({ kind: 'ok', title: `✅ Invoice sync OK`, detail: `${dbInvoices.length} bill server पर` });
       }
 
       const lsSDCount = Object.keys(lsServiceData).length;
@@ -231,25 +235,27 @@ export default function DiagnosticPage() {
     r.data.status = orphans.length === 0 ? 'healthy' : (orphans.length > 50 ? 'critical' : 'warning');
 
     // ── 3. INVOICE INTEGRITY ─────────────────────────────────────────────────
-    const allInvoices = online ? dbInvoices : lsInvoices;
+    const allInvoices = online ? dbInvoices : mergeInvoices([], lsInvoices, false);
+    const nVeh = allInvoices.filter(i => invType(i) === 'vehicle').length;
     let invNoCustomer = 0, invNoRegNo = 0, invNoDate = 0, invDuplicates = [];
     const invByNumber = {};
     allInvoices.forEach(inv => {
       if (!inv.customerId && !inv.customerPhone && !inv.customerName) invNoCustomer++;
-      if (!inv.regNo) invNoRegNo++;
+      if (!inv.regNo && invType(inv) === 'service') invNoRegNo++;           // नई गाड़ी के bill में नंबर होता ही नहीं
       if (!inv.invoiceDate) invNoDate++;
-      const key = inv.invoiceNumber || inv.invoiceNo;
+      // पहचान = type + नंबर. गाड़ी #5 और पार्ट्स #5 दो अलग bill हैं, दोहरे नहीं
+      const key = (inv.invoiceNumber || inv.invoiceNo) && invKey(inv);
       if (key) {
-        if (invByNumber[key]) invDuplicates.push(key);
+        if (invByNumber[key]) invDuplicates.push(`${invType(inv) === 'vehicle' ? '🏍️' : '🔧'} ${inv.invoiceNumber || inv.invoiceNo}`);
         invByNumber[key] = (invByNumber[key] || 0) + 1;
       }
     });
 
-    r.invoice.items.push({ kind: 'info', title: `Total Invoices: ${allInvoices.length}`, detail: 'सभी sources combined' });
+    r.invoice.items.push({ kind: 'info', title: `Total Invoices: ${allInvoices.length}`, detail: `🏍️ गाड़ी ${nVeh} · 🔧 पार्ट्स/सर्विस ${allInvoices.length - nVeh}` });
     if (invNoCustomer > 0) r.invoice.items.push({ kind: 'warning', title: `⚠️ ${invNoCustomer} invoices without customer info`, detail: 'न customerId, न phone, न name' });
     if (invNoRegNo > 0)    r.invoice.items.push({ kind: 'warning', title: `⚠️ ${invNoRegNo} invoices without regNo`, detail: 'Service reminders के लिए regNo जरूरी है' });
     if (invNoDate > 0)     r.invoice.items.push({ kind: 'warning', title: `⚠️ ${invNoDate} invoices without invoice date`, detail: 'Date के बिना service timeline detect नहीं होगा' });
-    if (invDuplicates.length > 0) r.invoice.items.push({ kind: 'error', title: `❌ ${invDuplicates.length} duplicate invoice numbers`, detail: `Examples: ${invDuplicates.slice(0,3).join(', ')}` });
+    if (invDuplicates.length > 0) r.invoice.items.push({ kind: 'error', title: `❌ ${invDuplicates.length} duplicate invoice numbers`, detail: `जैसे: ${invDuplicates.slice(0,3).join(', ')} — इंपोर्ट केंद्र में "🧹 दोहरे bill" से हटाएँ`, action: { label: '🧹 साफ़ करें', fn: () => navigate('/data-import') } });
     if (invNoCustomer === 0 && invNoRegNo === 0 && invNoDate === 0 && invDuplicates.length === 0) {
       r.invoice.items.push({ kind: 'ok', title: '✅ All invoices have complete data' });
     }
@@ -260,9 +266,9 @@ export default function DiagnosticPage() {
 
     // ── 4. PARTS INVENTORY ───────────────────────────────────────────────────
     const allParts = online ? dbParts : getLS('parts', []);
-    const outOfStock = allParts.filter(p => Number(p.stock || p.quantity || 0) <= 0);
+    const outOfStock = allParts.filter(p => Number(p.stock ?? p.quantity ?? 0) <= 0);
     const lowStock = allParts.filter(p => {
-      const s = Number(p.stock || p.quantity || 0);
+      const s = Number(p.stock ?? p.quantity ?? 0);
       const m = Number(p.minStock || 0);
       return m > 0 && s > 0 && s <= m;
     });
@@ -273,7 +279,7 @@ export default function DiagnosticPage() {
         kind: 'error',
         title: `🚨 ${outOfStock.length} parts OUT OF STOCK`,
         detail: 'तुरंत reorder करें',
-        items: outOfStock.slice(0, 10).map(p => ({ name: p.partName, detail: `${p.partNumber || ''} | Min: ${p.minStock || 0}` })),
+        items: outOfStock.slice(0, 10).map(p => ({ name: p.description || p.partName || p.partNo, detail: `${p.partNo || p.partNumber || ''} | Min: ${p.minStock || 0}` })),
         action: { label: 'View Parts', fn: () => navigate('/parts') },
       });
     }
@@ -282,7 +288,7 @@ export default function DiagnosticPage() {
         kind: 'warning',
         title: `⚠️ ${lowStock.length} parts running LOW`,
         detail: 'Min stock से कम बचा है',
-        items: lowStock.slice(0, 10).map(p => ({ name: p.partName, detail: `Stock: ${p.stock || p.quantity || 0} (Min: ${p.minStock})` })),
+        items: lowStock.slice(0, 10).map(p => ({ name: p.description || p.partName || p.partNo, detail: `${p.partNo || p.partNumber || ''} | Stock: ${p.stock ?? p.quantity ?? 0} (Min: ${p.minStock})` })),
       });
     }
     if (outOfStock.length === 0 && lowStock.length === 0) {
@@ -416,11 +422,10 @@ export default function DiagnosticPage() {
     runDiagnostic();
   };
 
-  const fullCacheClear = () => {
-    const pwd = prompt('Admin password:');
-    if (pwd !== 'vphonda@123') { alert('❌ Wrong password!'); return; }
+  const fullCacheClear = async () => {
+    if (!(await checkOwner(prompt('Admin password:')))) return;
     if (!window.confirm('⚠️ पूरा localStorage cache clear होगा!\nMongoDB data unaffected रहेगा।\nContinue?')) return;
-    const keepKeys = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'deletedServiceKeys'];
+    const keepKeys = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'vpAssistToken', 'vpDev', 'deletedServiceKeys'];   // 🆕 login की पहचान भी रहे
     Object.keys(localStorage).forEach(k => { if (!keepKeys.includes(k)) localStorage.removeItem(k); });
     setMsg('✅ Cache cleared! Reloading...');
     setTimeout(() => window.location.reload(), 1500);

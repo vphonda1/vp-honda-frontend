@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Edit2, Download, Printer, Trash2, Plus, AlertCircle } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+import { invItems, itemQty, noKey } from '../utils/invoiceKey';
 import html2pdf from 'html2pdf.js';
 
 const getLS = (k, fb=null) => {
@@ -24,6 +25,17 @@ const saveLS = (k, v) => {
   }
 };
 
+// 🆕 bill की पंक्तियाँ इस पेज के रूप में: यहाँ total = GST समेत, जबकि सेव में total = taxable.
+//    (PDF वाले bill में taxableAmount / sgst न होने से यह पेज खुलता ही नहीं था)
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const toRow = (it) => {
+  const qty = itemQty(it), taxableAmount = r2(it.taxableAmount || it.total);
+  const gstRate = Number(it.gstRate ?? (it.hsnCode === 'NA' || it.hsn === 'NA' ? 0 : 18)) || 0;
+  const sgst = r2(it.sgst || taxableAmount * gstRate / 200), cgst = r2(it.cgst || sgst);
+  return { ...it, partNo: it.partNo || '', description: it.description || '', mrp: Number(it.mrp || it.unitPrice) || 0, qty, quantity: qty, taxableAmount, gstRate, sgst, cgst, total: r2(taxableAmount + sgst + cgst) };
+};
+const fromRow = (it) => ({ ...it, quantity: Number(it.qty) || 0, total: r2(it.taxableAmount), gstAmount: r2(it.sgst + it.cgst) });
+
 export default function InvoiceDetailsPage() {
   const { invoiceNo } = useParams();
   const navigate = useNavigate();
@@ -40,11 +52,11 @@ export default function InvoiceDetailsPage() {
   const loadInvoice = async () => {
     // Try database first
     try {
-      const res = await fetch(api(`/api/invoices/${invoiceNo}`));
+      const res = await fetch(api(`/api/invoices/${encodeURIComponent(invoiceNo)}`));
       if (res.ok) {
         const inv = await res.json();
         setInvoice(inv);
-        setEditedItems(inv.items || []);
+        setEditedItems(invItems(inv).map(toRow));
         setLoading(false);
         return;
       }
@@ -52,11 +64,11 @@ export default function InvoiceDetailsPage() {
 
     // Try localStorage
     const allInvoices = getLS('invoices', []);
-    const inv = allInvoices.find(i => String(i.invoiceNumber) === String(invoiceNo));
+    const inv = allInvoices.find(i => String(i._id) === String(invoiceNo)) || allInvoices.find(i => noKey(i.invoiceNumber) === noKey(invoiceNo));
     
     if (inv) {
       setInvoice(inv);
-      setEditedItems(inv.items || []);
+      setEditedItems(invItems(inv).map(toRow));
     }
     
     setLoading(false);
@@ -116,7 +128,8 @@ export default function InvoiceDetailsPage() {
     const totals = calculateTotals();
     const updated = {
       ...invoice,
-      items: editedItems,
+      items: editedItems.map(fromRow),
+      totals: { ...(invoice.totals || {}), subtotal: totals.subtotal, gstAmount: totals.totalGST, totalAmount: Math.round(totals.grandTotal) },
       subtotal: totals.subtotal,
       totalGST: totals.totalGST,
       grandTotal: totals.grandTotal,
@@ -125,7 +138,7 @@ export default function InvoiceDetailsPage() {
 
     // Update localStorage
     const allInvoices = getLS('invoices', []);
-    const idx = allInvoices.findIndex(i => String(i.invoiceNumber) === String(invoiceNo));
+    const idx = allInvoices.findIndex(i => (invoice._id ? String(i._id) === String(invoice._id) : noKey(i.invoiceNumber) === noKey(invoice.invoiceNumber)));
     if (idx >= 0) {
       allInvoices[idx] = updated;
       saveLS('invoices', allInvoices);
@@ -133,7 +146,7 @@ export default function InvoiceDetailsPage() {
 
     // Try to save to database
     try {
-      await fetch(api(`/api/invoices/${invoiceNo}`), {
+      await fetch(api(`/api/invoices/${encodeURIComponent(invoice._id || invoiceNo)}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
@@ -152,7 +165,7 @@ export default function InvoiceDetailsPage() {
     const element = document.getElementById('invoice-print');
     const opt = {
       margin: 10,
-      filename: `invoice-${invoiceNo}.pdf`,
+      filename: `invoice-${String(invoice?.invoiceNumber || invoiceNo).replace(/[^\w-]+/g, '-')}.pdf`,
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2 },
       jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
@@ -210,7 +223,7 @@ export default function InvoiceDetailsPage() {
           >
             <ArrowLeft size={18} /> Back
           </Button>
-          <h1 className="text-2xl font-bold text-white">Invoice #{invoiceNo}</h1>
+          <h1 className="text-2xl font-bold text-white">Invoice #{invoice.invoiceNumber || invoiceNo}</h1>
           <div className="flex gap-2">
             <Button 
               onClick={() => setIsEditing(!isEditing)}
@@ -264,8 +277,8 @@ export default function InvoiceDetailsPage() {
                 <p className="text-xs text-slate-400">Type</p>
                 <p className="text-lg font-bold">
                   {invoice.invoiceType === 'vehicle' 
-                    ? <span className="text-orange-400">🏍️ Vehicle</span>
-                    : <span className="text-green-400">🔧 Service</span>
+                    ? <span className="text-orange-400">🏍️ गाड़ी</span>
+                    : <span className="text-green-400">🔧 पार्ट्स / सर्विस</span>
                   }
                 </p>
               </div>

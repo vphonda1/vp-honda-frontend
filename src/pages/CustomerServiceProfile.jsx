@@ -64,7 +64,10 @@ export default function CustomerServiceProfile() {
       // ✅ TRY 5: Imported invoices से customer build करो
       if (!foundCustomer) {
         const allInvoices = [...(JSON.parse(localStorage.getItem('invoices'))||[]), ...(JSON.parse(localStorage.getItem('generatedInvoices'))||[])];
-        const inv = allInvoices.find(i => i.customerId === customerId);
+        // PDF से आए bill में customerId नहीं होती — गाड़ी नंबर / चेसिस / मोबाइल से मिलाओ
+        const key = String(customerId || '').toUpperCase().replace(/\s/g, '');
+        const inv = allInvoices.find(i => i.customerId && i.customerId === customerId)
+          || allInvoices.find(i => key.length >= 6 && [i.regNo, i.frameNo && `IMPORTED-${i.frameNo}`, i.customerPhone && `IMPORTED-${i.customerPhone}`].some(k => k && String(k).toUpperCase().replace(/\s/g, '') === key));
         if (inv) {
           foundCustomer = {
             _id: customerId,

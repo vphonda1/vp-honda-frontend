@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Trash2, Search, FileText, Download, FileSpreadsheet, CheckCircle, AlertCircle, Eye, EyeOff, Users, Car, MapPin, TrendingUp } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import html2pdf from 'html2pdf.js';
+import { makeVehicleInvoice, suggestVehicleNo, NO_FROM } from '../utils/vehicleInvoice';
+import { showInAppToast } from '../utils/smartUtils';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 const COLORS = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
 
@@ -92,6 +94,7 @@ export default function CustomerManagement({ user }) {
     nomineeName: c.nomineeName || c.nominee || '',
     financerName: c.financeCompany || c.financerName || '',
     vehiclePrice: c.price || 0,
+    sNo: c.sNo || '', insurance: c.insurance || 0, rto: c.rto || 0,      // sync में ये मिट न जाएँ
     linkedVehicle: {
       name: c.vehicleModel || '',
       regNo: c.registrationNo || c.regNo || '',
@@ -192,8 +195,9 @@ export default function CustomerManagement({ user }) {
         invoiceDate: c.linkedVehicle?.purchaseDate || '',
         financeCompany: c.financerName || '',
         price: c.vehiclePrice || c.linkedVehicle?.price || 0,
-        insurance: 0,
-        rto: 0,
+        sNo: c.sNo || '',
+        insurance: c.insurance || 0,
+        rto: c.rto || 0,
       }));
       const res = await fetch(api('/api/customers/sync'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -218,7 +222,7 @@ export default function CustomerManagement({ user }) {
         await fetch(api(`/api/customers/${editingId}`), {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData)
         });
-        updatedList = customers.map(c => c._id === editingId ? formData : c);
+        updatedList = customers.map(c => c._id === editingId ? { ...c, ...formData, linkedVehicle: { ...c.linkedVehicle, ...formData.linkedVehicle } } : c);
       } else {
         await fetch(api('/api/customers'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData)
@@ -357,11 +361,21 @@ export default function CustomerManagement({ user }) {
   //    पहचान, पूरी सूची बदलकर server पर sync — यहाँ वाले नियम वही).
 
   // ── Invoice Generation (keep your existing) ──────────────────────────────
+  const [invBusy, setInvBusy] = useState(false);
+  const [noFrom, setNoFrom] = useState('');
   const handleTaxInvoice = (customer) => {
     setSelectedCustomer(customer);
     const veh = customer.linkedVehicle || {};
+    const frame = veh.chassisNo || veh.frameNo || '';
+    setNoFrom('');
+    suggestVehicleNo({ frameNo: frame, customerId: customer._id }).then(x => {
+      setNoFrom(x ? x.from : 'none');
+      if (x?.next) setInvoiceData(d => (d.chassisNo === frame && !d.invoiceNumber ? { ...d, invoiceNumber: x.next } : d));
+    });
     setInvoiceData({
-      invoiceDate: new Date().toISOString().split('T')[0],
+      invoiceNumber: '',
+      // bill गाड़ी बिकने की तारीख़ का बनता है, आज का नहीं (Veh Sales जैसा)
+      invoiceDate: /^\d{4}-\d\d-\d\d/.test(veh.purchaseDate || '') ? veh.purchaseDate.slice(0, 10) : new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
       vehicleModel: veh.name || '',
       color: veh.color || '',
       variant: veh.model || '',
@@ -375,52 +389,22 @@ export default function CustomerManagement({ user }) {
     setShowInvoiceModal(true);
   };
 
-  const amountToWords = (num) => {
-    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
-                   'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
-                   'Seventeen', 'Eighteen', 'Nineteen'];
-    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    if (num === 0) return 'Zero';
-    const n = Math.floor(num);
-    const b100 = (x) => x < 20 ? ones[x] : tens[Math.floor(x/10)] + (x%10 ? ' '+ones[x%10] : '');
-    const b1000 = (x) => x < 100 ? b100(x) : ones[Math.floor(x/100)] + ' Hundred' + (x%100 ? ' '+b100(x%100) : '');
-    let w = '';
-    const lk = Math.floor(n/100000);
-    if (lk > 0) w += b100(lk) + ' Lakh ';
-    const th = Math.floor((n%100000)/1000);
-    if (th > 0) w += b100(th) + ' Thousand ';
-    const r = n%1000;
-    if (r > 0) w += b1000(r);
-    return w.trim() + ' Only';
-  };
-
-  const generateInvoicePDF = () => {
-    if (!selectedCustomer || invoiceData.price === 0) {
-      alert('Please fill all required fields');
-      return;
-    }
-    const invoiceNo = `SMH/${new Date(invoiceData.invoiceDate).getFullYear()}-${String(new Date(invoiceData.invoiceDate).getMonth() + 1).padStart(2, '0')} ${Math.floor(Math.random() * 999)}`;
-    const invoiceDate = invoiceData.invoiceDate;
-    const enteredAmount = parseFloat(invoiceData.price) || 0;
-    const taxablePrice = Math.round((enteredAmount / 1.18) * 100) / 100;
-    const sgst = Math.round((taxablePrice * 0.09) * 100) / 100;
-    const cgst = Math.round((taxablePrice * 0.09) * 100) / 100;
-    const invoiceSubTotal = taxablePrice + sgst + cgst;
-    const invoiceTotal = Math.round(invoiceSubTotal);
-    const roundOff = Math.round((invoiceTotal - invoiceSubTotal) * 100) / 100;
-    const fmt = (v) => v.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
-
-    const invoiceHTML = `...`; // (your existing HTML template – keep as is)
-
-    const opt = {
-      margin: [5, 6, 5, 6],
-      filename: 'Invoice_' + selectedCustomer.name + '_' + invoiceDate + '.pdf',
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
-    };
-    html2pdf().set(opt).from(invoiceHTML).save();
-    setShowInvoiceModal(false);
+  // 🧾 bill — नंबर, PDF का रूप और server पर सेव, सब utils/vehicleInvoice.js में (Veh Sales वाला ही)
+  const generateInvoicePDF = async () => {
+    if (!selectedCustomer || !(Number(invoiceData.price) > 0)) { alert('गाड़ी का दाम भरें'); return; }
+    const no = String(invoiceData.invoiceNumber || '').trim();
+    if (!no) { alert('Invoice No लिखें — जैसे SMH/25-26 301'); return; }
+    if (invBusy) return;
+    setInvBusy(true);
+    try {
+      const o = await makeVehicleInvoice({ ...invoiceData,
+        customerName: selectedCustomer.name, fatherName: selectedCustomer.fatherName, mobileNo: selectedCustomer.phone, address: selectedCustomer.address,
+        dist: selectedCustomer.district, pinCode: selectedCustomer.pinCode, dob: selectedCustomer.dob, regNo: selectedCustomer.linkedVehicle?.regNo }, no, selectedCustomer._id);
+      if (o.doc) setInvoices(l => [o.doc, ...l.filter(x => x._id !== o.doc._id)]);
+      setShowInvoiceModal(false);
+      showInAppToast(o.saved ? '✅ Invoice सेव हुआ' : '⚠️ सिर्फ़ PDF बनी', o.saved ? `#${no} — Invoice पेज पर भी दिखेगा` : o.msg, o.saved ? 'success' : 'warning');
+    } catch (e) { alert('❌ ' + e.message); }
+    setInvBusy(false);
   };
 
   // ⭐ NEW: Cross-page integration - load related data
@@ -525,7 +509,7 @@ export default function CustomerManagement({ user }) {
       totalRevenue, vehicleData, districtData, monthlyData, financeCompanyData,
       // ⭐ NEW
       pendingPayment, pendingCount, overdueCount, withService,
-      totalInvoices: invoices.length, partsConsumed: partHistory.length,
+      totalInvoices: invoices.length, partsConsumed: Math.round(partHistory.filter(h => !h.reverted).reduce((t, h) => t + Number(h.quantity || 0), 0)),       // कितने नग लगे (पंक्तियाँ नहीं)
       topCustByInvoices,
     };
   }, [customers, serviceData, invoices, partHistory]);
@@ -547,6 +531,10 @@ export default function CustomerManagement({ user }) {
   const totalPages = Math.ceil(filteredCustomers.length / CUSTOMERS_PER_PAGE);
   const paginatedCustomers = filteredCustomers.slice((currentPage-1)*CUSTOMERS_PER_PAGE, currentPage*CUSTOMERS_PER_PAGE);
 
+  const doAdminLogin = async () => {
+    if (await checkOwner(adminPass)) { setIsAdmin(true); setShowAdminModal(false); setAdminPass(''); }
+  };
+
   if (loading) return <div className="max-w-7xl mx-auto p-6 text-center text-gray-500">Loading customers...</div>;
 
   return (
@@ -558,12 +546,12 @@ export default function CustomerManagement({ user }) {
             <h3 className="font-bold text-lg mb-4 text-gray-800">🔒 Admin Login</h3>
             <div className="relative mb-4">
               <input type={showPass?'text':'password'} placeholder="Admin Password" value={adminPass}
-                onChange={e=>setAdminPass(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && adminPass==='vphonda@123'){setIsAdmin(true);setShowAdminModal(false);setAdminPass('');}else if(e.key==='Enter') alert('❌ Wrong password!');}}
+                onChange={e=>setAdminPass(e.target.value)} onKeyDown={e=>{if(e.key==='Enter') doAdminLogin();}}
                 className="w-full border-2 border-gray-300 rounded px-3 py-2 pr-10 text-sm focus:border-red-500 outline-none" autoFocus/>
               <button onClick={()=>setShowPass(!showPass)} className="absolute right-2 top-2.5 text-gray-500 hover:text-gray-700">{showPass?<EyeOff size={18}/>:<Eye size={18}/>}</button>
             </div>
             <div className="flex gap-3">
-              <button onClick={()=>{if(adminPass==='vphonda@123'){setIsAdmin(true);setShowAdminModal(false);setAdminPass('');}else alert('❌ Wrong password!');}} className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded font-bold">Login</button>
+              <button onClick={doAdminLogin} className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded font-bold">Login</button>
               <button onClick={()=>{setShowAdminModal(false);setAdminPass('');}} className="flex-1 bg-gray-400 hover:bg-gray-500 text-white py-2 rounded font-bold">Cancel</button>
             </div>
           </div>
@@ -786,7 +774,7 @@ export default function CustomerManagement({ user }) {
             );
           })}</tbody></table></div>{filteredCustomers.length>CUSTOMERS_PER_PAGE&&(<div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t"><p className="text-sm text-gray-600">Page <b>{currentPage}</b> of <b>{totalPages}</b> &nbsp;|&nbsp; Total: <b>{filteredCustomers.length}</b> customers</p><div className="flex gap-2"><button onClick={()=>setCurrentPage(p=>Math.max(1,p-1))} disabled={currentPage===1} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">◀ Previous</button><button onClick={()=>setCurrentPage(p=>Math.min(totalPages,p+1))} disabled={currentPage===totalPages} className="px-4 py-2 text-sm font-bold bg-purple-600 text-white rounded disabled:opacity-40">Next ▶</button></div></div>)}</CardContent></Card>
           {showInvoiceModal && selectedCustomer && (
-            <Card className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"><Card className="bg-white w-full max-w-2xl max-h-96 overflow-y-auto"><CardHeader className="bg-green-600 text-white sticky top-0"><CardTitle className="flex items-center gap-2"><FileText size={20}/> Tax Invoice - {selectedCustomer.name}</CardTitle></CardHeader><CardContent className="pt-6"><div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"><Input type="date" value={invoiceData.invoiceDate} onChange={e=>setInvoiceData({...invoiceData,invoiceDate:e.target.value})} className="border-2"/><Input placeholder="Vehicle Model" value={invoiceData.vehicleModel} onChange={e=>setInvoiceData({...invoiceData,vehicleModel:e.target.value})} className="border-2"/><Input placeholder="Color" value={invoiceData.color} onChange={e=>setInvoiceData({...invoiceData,color:e.target.value})} className="border-2"/><Input placeholder="Variant" value={invoiceData.variant} onChange={e=>setInvoiceData({...invoiceData,variant:e.target.value})} className="border-2"/><Input placeholder="Chassis No" value={invoiceData.chassisNo} onChange={e=>setInvoiceData({...invoiceData,chassisNo:e.target.value})} className="border-2"/><Input placeholder="Engine No" value={invoiceData.engineNo} onChange={e=>setInvoiceData({...invoiceData,engineNo:e.target.value})} className="border-2"/><Input placeholder="Key No" value={invoiceData.keyNo} onChange={e=>setInvoiceData({...invoiceData,keyNo:e.target.value})} className="border-2"/><Input placeholder="Battery No" value={invoiceData.batteryNo} onChange={e=>setInvoiceData({...invoiceData,batteryNo:e.target.value})} className="border-2"/><Input placeholder="Price" type="number" value={invoiceData.price} onChange={e=>setInvoiceData({...invoiceData,price:parseFloat(e.target.value)||0})} className="border-2"/><Input placeholder="Financer Name" value={invoiceData.financerName} onChange={e=>setInvoiceData({...invoiceData,financerName:e.target.value})} className="border-2"/></div><div className="flex gap-4"><Button onClick={generateInvoicePDF} className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"><Download size={18} className="mr-2"/> Generate & Download PDF</Button><Button onClick={()=>setShowInvoiceModal(false)} className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-bold">Cancel</Button></div></CardContent></Card></Card>
+            <Card className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"><Card className="bg-white w-full max-w-2xl max-h-96 overflow-y-auto"><CardHeader className="bg-green-600 text-white sticky top-0"><CardTitle className="flex items-center gap-2"><FileText size={20}/> Tax Invoice - {selectedCustomer.name}</CardTitle></CardHeader><CardContent className="pt-6"><div className="mb-4"><label className="text-xs font-bold text-gray-600 block mb-1">Invoice No</label><Input value={invoiceData.invoiceNumber || ''} placeholder={noFrom ? 'SMH/25-26 301' : '⏳ नंबर देख रहे हैं…'} onChange={e=>setInvoiceData({...invoiceData,invoiceNumber:e.target.value})} className="border-2 font-bold"/>{noFrom && <p className="text-xs text-gray-500 mt-1">{NO_FROM[noFrom]}</p>}</div><div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"><Input type="date" value={invoiceData.invoiceDate} onChange={e=>setInvoiceData({...invoiceData,invoiceDate:e.target.value})} className="border-2"/><Input placeholder="Vehicle Model" value={invoiceData.vehicleModel} onChange={e=>setInvoiceData({...invoiceData,vehicleModel:e.target.value})} className="border-2"/><Input placeholder="Color" value={invoiceData.color} onChange={e=>setInvoiceData({...invoiceData,color:e.target.value})} className="border-2"/><Input placeholder="Variant" value={invoiceData.variant} onChange={e=>setInvoiceData({...invoiceData,variant:e.target.value})} className="border-2"/><Input placeholder="Chassis No" value={invoiceData.chassisNo} onChange={e=>setInvoiceData({...invoiceData,chassisNo:e.target.value})} className="border-2"/><Input placeholder="Engine No" value={invoiceData.engineNo} onChange={e=>setInvoiceData({...invoiceData,engineNo:e.target.value})} className="border-2"/><Input placeholder="Key No" value={invoiceData.keyNo} onChange={e=>setInvoiceData({...invoiceData,keyNo:e.target.value})} className="border-2"/><Input placeholder="Battery No" value={invoiceData.batteryNo} onChange={e=>setInvoiceData({...invoiceData,batteryNo:e.target.value})} className="border-2"/><Input placeholder="Price" type="number" value={invoiceData.price} onChange={e=>setInvoiceData({...invoiceData,price:parseFloat(e.target.value)||0})} className="border-2"/><Input placeholder="Financer Name" value={invoiceData.financerName} onChange={e=>setInvoiceData({...invoiceData,financerName:e.target.value})} className="border-2"/></div><div className="flex gap-4"><Button onClick={generateInvoicePDF} disabled={invBusy} className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"><Download size={18} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : 'सेव + PDF'}</Button><Button onClick={()=>setShowInvoiceModal(false)} className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-bold">Cancel</Button></div></CardContent></Card></Card>
           )}
           <div className="mt-6 p-4 bg-purple-50 border-2 border-purple-300 rounded"><p className="text-sm text-purple-700"><b>Total Customers:</b> {customers.length}</p></div>
         </>

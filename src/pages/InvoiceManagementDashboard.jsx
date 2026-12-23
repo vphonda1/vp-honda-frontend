@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Search, Trash2, Download, ArrowLeft, Eye, FileText, RefreshCw, Clock } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+import { invType, invKey, invItems, itemQty, invAmount, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';   // 🆕 पहचान = type + नंबर
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 const getLS = (k, fb=[]) => { try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;} };
 
@@ -27,30 +29,23 @@ const exportInvoicesAsPDF = (invoices) => {
   </head><body>
   <h2>🏍️ VP Honda — Invoice Report</h2>
   <p style="color:#6b7280;font-size:10px">Generated: ${new Date().toLocaleString('en-IN')} | ${invoices.length} invoices | ₹${total.toLocaleString('en-IN')}</p>
-  <table><tr><th>#</th><th>Invoice No</th><th>Customer</th><th>Phone</th><th>Vehicle</th><th>Reg No</th><th>Date</th><th>Amount</th><th>Parts</th><th>Source</th></tr>
-  ${invoices.map((inv,i)=>`<tr><td>${i+1}</td><td><b>#${inv.invoiceNumber||inv.id}</b></td>
+  <table><tr><th>#</th><th>Invoice No</th><th>Type</th><th>Customer</th><th>Phone</th><th>Vehicle</th><th>Reg No</th><th>Date</th><th>Amount</th><th>Parts</th><th>Source</th></tr>
+  ${invoices.map((inv,i)=>`<tr><td>${i+1}</td><td><b>#${inv.invoiceNumber||inv.invoiceNo||inv.id}</b></td><td>${invType(inv)==='vehicle'?'गाड़ी':'पार्ट्स'}</td>
   <td>${inv.customerName||'—'}</td><td>${inv.customerPhone||'—'}</td>
   <td>${inv.vehicle||'—'}</td><td>${inv.regNo||'—'}</td>
   <td>${new Date(inv.invoiceDate||Date.now()).toLocaleDateString('en-IN')}</td>
   <td><b>₹${(inv.totals?.totalAmount||inv.amount||0).toLocaleString('en-IN')}</b></td>
-  <td>${(inv.items||inv.parts||[]).length}</td>
+  <td>${invItems(inv).length}</td>
   <td>${inv.importedFrom?'PDF':'Manual'}</td></tr>`).join('')}
-  <tr class="total"><td colspan="7">TOTAL</td><td>₹${total.toLocaleString('en-IN')}</td><td colspan="2"></td></tr>
+  <tr class="total"><td colspan="8">TOTAL</td><td>₹${total.toLocaleString('en-IN')}</td><td colspan="2"></td></tr>
   </table><div class="footer">VP Honda Dealership, Bhopal</div></body></html>`;
   const w = window.open('','_blank');
   w.document.write(html); w.document.close();
   setTimeout(()=>w.print(), 500);
 };
 
-// Detect type of already-saved invoices (generatedInvoices = vehicle, imported service = service)
-const getInvoiceType = (inv) => {
-  if (inv.invoiceType) return inv.invoiceType;
-  if (inv._src === 'g' || inv.source === 'generated') return 'vehicle';
-  const amt = inv.totals?.totalAmount || inv.totalAmount || inv.amount || 0;
-  if (amt > 50000) return 'vehicle';
-  if (inv.serviceType || inv.jobCardNo || inv.serviceKm) return 'service';
-  return 'service';
-};
+// type की पहचान अब पूरे app में एक ही जगह — utils/invoiceKey.js
+const getInvoiceType = invType;
 
 // ═══════════════════════════════════════════════════════════════════════════
 export default function InvoiceManagementDashboard() {
@@ -60,7 +55,9 @@ export default function InvoiceManagementDashboard() {
   const [message,        setMessage]        = useState('');
   const [loading,        setLoading]        = useState(true);
   const [lastRefresh,    setLastRefresh]    = useState(new Date());
-  const [activeTab,      setActiveTab]      = useState('all'); // 'all' | 'vehicle' | 'service'
+  // 🏍️ गाड़ी और 🔧 पार्ट्स अलग-अलग — जो पिछली बार खुला था वही खुलता है
+  const [activeTab, setTab] = useState(() => { try { return localStorage.getItem('vpInvoiceTab') || 'vehicle'; } catch { return 'vehicle'; } }); // 'vehicle' | 'service' | 'all'
+  const setActiveTab = (t) => { setTab(t); setCurrentPage(1); try { localStorage.setItem('vpInvoiceTab', t); } catch { /* ज़रूरी नहीं */ } };
   const [currentPage,   setCurrentPage]   = useState(1);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const INVOICES_PER_PAGE = 5;
@@ -78,35 +75,55 @@ export default function InvoiceManagementDashboard() {
 
   const loadInvoices = async () => {
     // MongoDB PRIMARY — fetch fresh data first
-    let dbInv = [];
+    let dbInv = [], dbOk = false;
     try {
       const res = await fetch(api('/api/invoices'));
-      if (res.ok) dbInv = await res.json();
+      if (res.ok) { dbInv = await res.json(); dbOk = true; }
     } catch(e) { console.log('DB offline, using localStorage only'); }
-    
-    // Merge with localStorage (generated invoices may only be local)
-    const lsInv = [...getLS('invoices'), ...getLS('generatedInvoices').map(i=>({...i,_s:'g'}))];
-    const all = [...dbInv.map(i=>({...i, _s:'db'})), ...lsInv];
-    const seen = new Set();
-    const unique = all.filter(i => {
-      const k = String(i.invoiceNumber||i.id||i._id||Math.random());
-      if (seen.has(k)) return false; seen.add(k); return true;
-    }).sort((a,b)=>new Date(b.invoiceDate||b.importedAt||b.createdAt||b.date||0)-new Date(a.invoiceDate||a.importedAt||a.createdAt||a.date||0));
+
+    // server की सूची + इस फ़ोन के वे bill जो server तक नहीं पहुँचे. पुरानी PDF-copy वापस नहीं आतीं.
+    const merged = mergeInvoices(dbInv, getLS('invoices'), dbOk);
+    if (dbOk) cacheInvoices(merged);
+    const all = mergeInvoices(merged.map(i=>({...i, _s:'db'})), getLS('generatedInvoices').map(i=>({...i,_s:'g'})));
+    const when = (i) => new Date(i.invoiceDate||i.importedAt||i.createdAt||i.date||0).getTime() || 0;
+    const unique = all.map(i => [when(i), i]).sort((a,b)=>b[0]-a[0]).map(x => x[1]);
     setInvoices(unique);
     setLastRefresh(new Date());
     setLoading(false);
   };
 
-  const handleDelete = async (no) => {
-    if (!window.confirm('Delete?')) return;
-    try { await fetch(api(`/api/invoices/${no}`), { method:'DELETE' }); } catch(e) { console.log('DB delete failed'); }
-    const upd = invoices.filter(i=>String(i.invoiceNumber||i.id)!==String(no));
-    localStorage.setItem('invoices', JSON.stringify(upd.filter(i=>!i._s)));
-    loadInvoices(); setMessage('✅ Deleted!'); setTimeout(()=>setMessage(''),2000);
+  // हटाना हमेशा उसी एक bill का — पहले सिर्फ़ नंबर से हटता था, इसलिए गाड़ी #5 के साथ पार्ट्स #5 भी चला जाता था
+  const handleDelete = async (inv) => {
+    const no = inv.invoiceNumber || inv.invoiceNo || inv.id, t = getInvoiceType(inv);
+    if (!window.confirm(`${t === 'vehicle' ? '🏍️ गाड़ी' : '🔧 पार्ट्स'} bill #${no} (${inv.customerName || '—'}) हटाएँ?` + (t === 'service' && inv._s !== 'g' ? '\n\nइसके parts stock में वापस जुड़ जाएँगे.' : ''))) return;
+    let ok = true;
+    if (inv._s === 'g') {
+      try { localStorage.setItem('generatedInvoices', JSON.stringify(getLS('generatedInvoices').filter(i => i.id !== inv.id))); } catch { ok = false; }
+    } else {
+      try {
+        const id = /^[0-9a-f]{24}$/i.test(String(inv._id || '')) ? inv._id : encodeURIComponent(no);
+        const r = await fetch(api(`/api/invoices/${id}?type=${t}`), { method:'DELETE' });
+        ok = r.ok || r.status === 404;
+      } catch { ok = false; }
+      if (ok) cacheInvoices(getLS('invoices').filter(i => invKey(i) !== invKey(inv)));
+    }
+    loadInvoices(); setMessage(ok ? `✅ #${no} हट गया` : '❌ नहीं हटा — net देखकर दोबारा करें'); setTimeout(()=>setMessage(''),3000);
+  };
+
+  // type ग़लत हो तो एक बटन से दूसरी सूची में
+  const changeType = async (inv) => {
+    const to = getInvoiceType(inv) === 'vehicle' ? 'service' : 'vehicle';
+    if (!window.confirm(`इस bill को ${to === 'vehicle' ? '🏍️ गाड़ी' : '🔧 पार्ट्स / सर्विस'} में डालें?`)) return;
+    try {
+      const r = await fetch(api(`/api/invoices/${inv._id}`), { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ invoiceType: to }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'नहीं बदला');
+      setSelectedInvoice(null); setMessage('✅ type बदल गया'); loadInvoices();
+    } catch (e) { setMessage('❌ ' + e.message); }
+    setTimeout(()=>setMessage(''),4000);
   };
   const handleClearAll = async () => {
-    const pwd = prompt('Admin password:');
-    if (pwd !== 'vphonda@123') { alert('❌ गलत password!'); return; }
+    if (!(await checkOwner(prompt('Admin password:')))) return;
     if (!window.confirm(`⚠️ सभी ${invoices.length} invoices delete होंगे!`)) return;
     try { await fetch(api('/api/invoices/clear'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:'all'}) }); } catch(e) {}
     localStorage.setItem('invoices', JSON.stringify([]));
@@ -118,24 +135,20 @@ export default function InvoiceManagementDashboard() {
   const serviceInvoices = invoices.filter(i => getInvoiceType(i) === 'service');
 
   const handleClearVehicle = async () => {
-    const pwd = prompt('Admin password:');
-    if (pwd !== 'vphonda@123') { alert('❌ गलत password!'); return; }
+    if (!(await checkOwner(prompt('Admin password:')))) return;
     const vCount = vehicleInvoices.length;
     if (!window.confirm(`⚠️ ${vCount} Vehicle Tax Invoices delete होंगे!`)) return;
     try { await fetch(api('/api/invoices/clear'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:'vehicle'}) }); } catch(e) {}
-    const remaining = invoices.filter(i => getInvoiceType(i) !== 'vehicle');
-    localStorage.setItem('invoices', JSON.stringify(remaining.filter(i=>!i._s)));
+    cacheInvoices(getLS('invoices').filter(i => getInvoiceType(i) !== 'vehicle'));
     loadInvoices(); setMessage(`✅ ${vCount} Vehicle invoices deleted!`); setTimeout(()=>setMessage(''),3000);
   };
 
   const handleClearService = async () => {
-    const pwd = prompt('Admin password:');
-    if (pwd !== 'vphonda@123') { alert('❌ गलत password!'); return; }
+    if (!(await checkOwner(prompt('Admin password:')))) return;
     const sCount = serviceInvoices.length;
     if (!window.confirm(`⚠️ ${sCount} Service/Parts Invoices delete होंगे!`)) return;
     try { await fetch(api('/api/invoices/clear'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:'service'}) }); } catch(e) {}
-    const remaining = invoices.filter(i => getInvoiceType(i) !== 'service');
-    localStorage.setItem('invoices', JSON.stringify(remaining.filter(i=>!i._s)));
+    cacheInvoices(getLS('invoices').filter(i => getInvoiceType(i) !== 'service'));
     loadInvoices(); setMessage(`✅ ${sCount} Service invoices deleted!`); setTimeout(()=>setMessage(''),3000);
   };
 
@@ -146,7 +159,7 @@ export default function InvoiceManagementDashboard() {
     if (activeTab === 'service' && type !== 'service') return false;
     // Search filter
     return !searchTerm ||
-      String(inv.invoiceNumber||inv.id||'').includes(searchTerm) ||
+      String(inv.invoiceNumber||inv.invoiceNo||inv.id||'').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (inv.customerName||'').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (inv.customerPhone||'').includes(searchTerm) ||
       (inv.vehicle||'').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -215,7 +228,7 @@ export default function InvoiceManagementDashboard() {
               <Button onClick={()=>navigate('/data-import')} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 flex items-center justify-center gap-2 text-base">
                 <FileText size={22}/> 📥 बिल PDF import — इंपोर्ट केंद्र में
               </Button>
-              <p className="text-blue-400 text-xs mt-2 text-center">Vehicle Tax Invoice और Service PDFs — दोनों वहीं से</p>
+              <p className="text-blue-400 text-xs mt-2 text-center">🏍️ गाड़ी और 🔧 पार्ट्स/सर्विस Tax Invoice — और 🧹 दोहरे bill की सफ़ाई भी वहीं</p>
             </CardContent>
           </Card>
           <Card className="bg-purple-900/20 border-purple-500">
@@ -257,14 +270,14 @@ export default function InvoiceManagementDashboard() {
           </Card>
           <Card className="bg-orange-900/20 border-orange-500">
             <CardContent className="pt-4 pb-4">
-              <p className="text-xs text-slate-400">🏍️ Vehicle Tax Invoices</p>
+              <p className="text-xs text-slate-400">🏍️ गाड़ी Tax Invoice</p>
               <h3 className="text-3xl font-black text-orange-400 mt-1">{vehicleInvoices.length}</h3>
               <p className="text-xs text-slate-500 mt-1">₹{vehicleRev.toLocaleString('en-IN')}</p>
             </CardContent>
           </Card>
           <Card className="bg-green-900/20 border-green-500">
             <CardContent className="pt-4 pb-4">
-              <p className="text-xs text-slate-400">🔧 Service/Parts Invoices</p>
+              <p className="text-xs text-slate-400">🔧 पार्ट्स / सर्विस Invoice</p>
               <h3 className="text-3xl font-black text-green-400 mt-1">{serviceInvoices.length}</h3>
               <p className="text-xs text-slate-500 mt-1">₹{serviceRev.toLocaleString('en-IN')}</p>
             </CardContent>
@@ -274,15 +287,15 @@ export default function InvoiceManagementDashboard() {
         {/* TYPE TABS */}
         <div className="flex gap-2 flex-wrap">
           {[
-            { id:'all',     label:`📋 सभी (${invoices.length})`,                       col:'blue'   },
-            { id:'vehicle', label:`🏍️ Vehicle Tax Invoice (${vehicleInvoices.length})`, col:'orange' },
-            { id:'service', label:`🔧 Service/Parts Invoice (${serviceInvoices.length})`,col:'green'  },
+            { id:'vehicle', label:`🏍️ गाड़ी Tax Invoice (${vehicleInvoices.length})`,    on:'bg-orange-600 border-orange-400' },
+            { id:'service', label:`🔧 पार्ट्स / सर्विस Invoice (${serviceInvoices.length})`, on:'bg-green-600 border-green-400'  },
+            { id:'all',     label:`📋 दोनों (${invoices.length})`,                      on:'bg-blue-600 border-blue-400'   },
           ].map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all border-2 ${
                 activeTab === t.id
-                  ? `bg-${t.col}-600 border-${t.col}-400 text-white shadow-lg`
-                  : `bg-slate-800 border-slate-600 text-slate-300 hover:border-${t.col}-500`
+                  ? `${t.on} text-white shadow-lg`
+                  : 'bg-slate-800 border-slate-600 text-slate-300'
               }`}>
               {t.label}
             </button>
@@ -295,9 +308,9 @@ export default function InvoiceManagementDashboard() {
           : activeTab === 'service' ? 'bg-green-900/20 border-green-700 text-green-300'
           : 'bg-slate-800 border-slate-700 text-slate-400'
         }`}>
-          {activeTab === 'vehicle' && '🏍️ Vehicle Tax Invoice — गाड़ी बिक्री के invoices (amount > ₹50,000 या Sale Date वाले)'}
-          {activeTab === 'service' && '🔧 Service/Parts Tax Invoice — service, oil change, spare parts के invoices (Jobcard / 1st Service आदि)'}
-          {activeTab === 'all'     && `📋 सभी invoices दिख रहे हैं — ${vehicleInvoices.length} Vehicle + ${serviceInvoices.length} Service`}
+          {activeTab === 'vehicle' && '🏍️ सिर्फ़ गाड़ी बिक्री के bill (नंबर SMH/… वाले). इनके नंबर पार्ट्स के नंबरों से नहीं टकराते.'}
+          {activeTab === 'service' && '🔧 सिर्फ़ पार्ट्स और सर्विस के bill. parts का stock और गिनती इन्हीं से बनती है.'}
+          {activeTab === 'all'     && `📋 दोनों साथ — ${vehicleInvoices.length} गाड़ी + ${serviceInvoices.length} पार्ट्स/सर्विस`}
         </div>
 
         {/* SEARCH */}
@@ -314,7 +327,7 @@ export default function InvoiceManagementDashboard() {
           <Card className="bg-slate-800 border-slate-700">
           <CardHeader className="bg-gradient-to-r from-slate-700 to-slate-800 py-3">
             <CardTitle className="text-white text-base">
-              {activeTab === 'vehicle' ? '🏍️ Vehicle Tax Invoices' : activeTab === 'service' ? '🔧 Service/Parts Invoices' : '📋 Invoice List'} ({filtered.length})
+              {activeTab === 'vehicle' ? '🏍️ गाड़ी Tax Invoice' : activeTab === 'service' ? '🔧 पार्ट्स / सर्विस Invoice' : '📋 सारे bill'} ({filtered.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -332,17 +345,17 @@ export default function InvoiceManagementDashboard() {
                   </thead>
                   <tbody>
                     {paginatedInvs.map((inv,i) => {
-                      const itemCount = (inv.items||inv.parts||[]).length;
+                      const itemCount = invItems(inv).length;
                       const itype     = getInvoiceType(inv);
                       const rowIdx    = (currentPage-1)*INVOICES_PER_PAGE + i;
                       return (
                       <tr key={i} className={`border-b border-slate-700 hover:bg-slate-700/50 ${i%2===0?'':'bg-slate-800/30'}`}>
                         <td className="px-3 py-2 text-slate-500 text-xs">{rowIdx+1}</td>
-                        <td className="px-3 py-2 text-white font-bold text-xs">#{inv.invoiceNumber||inv.id}</td>
+                        <td className="px-3 py-2 text-white font-bold text-xs whitespace-nowrap">#{inv.invoiceNumber||inv.invoiceNo||inv.id}</td>
                         <td className="px-3 py-2 text-xs">
                           {itype === 'vehicle'
-                            ? <span className="bg-orange-900 text-orange-300 px-1.5 py-0.5 rounded font-bold">🏍️ Vehicle</span>
-                            : <span className="bg-green-900 text-green-300 px-1.5 py-0.5 rounded font-bold">🔧 Service</span>
+                            ? <span className="bg-orange-900 text-orange-300 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">🏍️ गाड़ी</span>
+                            : <span className="bg-green-900 text-green-300 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">🔧 पार्ट्स</span>
                           }
                         </td>
                         <td className="px-3 py-2 text-slate-200 text-xs font-medium">{inv.customerName||'—'}</td>
@@ -365,7 +378,7 @@ export default function InvoiceManagementDashboard() {
                               className="bg-blue-600 hover:bg-blue-700 text-white h-7 px-2 text-xs flex items-center gap-1">
                               <Eye size={12}/> View
                             </Button>
-                            <Button onClick={()=>handleDelete(inv.invoiceNumber||inv.id)}
+                            <Button onClick={()=>handleDelete(inv)}
                               className="bg-red-700 hover:bg-red-600 text-white h-7 px-2 text-xs">
                               <Trash2 size={12}/>
                             </Button>
@@ -413,7 +426,7 @@ export default function InvoiceManagementDashboard() {
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={()=>setSelectedInvoice(null)}>
           <div className="bg-slate-800 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-600" onClick={e=>e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold text-white">📋 Invoice #{selectedInvoice.invoiceNumber||selectedInvoice.id}</h2>
+              <h2 className="text-xl font-bold text-white">📋 Invoice #{selectedInvoice.invoiceNumber||selectedInvoice.invoiceNo||selectedInvoice.id}</h2>
               <Button onClick={()=>setSelectedInvoice(null)} className="bg-red-600 hover:bg-red-700 text-white h-8 px-3">✕ Close</Button>
             </div>
             
@@ -440,12 +453,15 @@ export default function InvoiceManagementDashboard() {
               </div>
               <div className="bg-slate-700/50 rounded p-3">
                 <p className="text-slate-400 text-xs">Type</p>
-                <p className="text-white">{getInvoiceType(selectedInvoice) === 'vehicle' ? '🏍️ Vehicle' : '🔧 Service'}</p>
+                <p className="text-white">{getInvoiceType(selectedInvoice) === 'vehicle' ? '🏍️ गाड़ी' : '🔧 पार्ट्स / सर्विस'}
+                  {selectedInvoice._s === 'db' && !(getInvoiceType(selectedInvoice) === 'vehicle' && invAmount(selectedInvoice) >= 50000) && (
+                    <button onClick={() => changeType(selectedInvoice)} className="ml-2 text-blue-300 underline text-xs">type बदलें</button>
+                  )}</p>
               </div>
             </div>
 
             {/* Parts Table */}
-            {(selectedInvoice.items||selectedInvoice.parts||[]).length > 0 && (
+            {invItems(selectedInvoice).length > 0 && (
               <div className="mb-4">
                 <h3 className="text-sm font-bold text-slate-300 mb-2">🔧 Parts / Items</h3>
                 <table className="w-full text-xs">
@@ -460,11 +476,11 @@ export default function InvoiceManagementDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(selectedInvoice.items||selectedInvoice.parts||[]).map((item,idx) => (
+                    {invItems(selectedInvoice).map((item,idx) => (
                       <tr key={idx} className="border-b border-slate-700">
                         <td className="px-2 py-1.5 text-blue-300 font-mono">{item.partNo||'—'}</td>
                         <td className="px-2 py-1.5 text-white">{item.description||'—'}</td>
-                        <td className="px-2 py-1.5 text-right text-slate-300">{item.quantity||1}</td>
+                        <td className="px-2 py-1.5 text-right text-slate-300">{itemQty(item)}</td>
                         <td className="px-2 py-1.5 text-right text-slate-300">₹{(item.mrp||0).toLocaleString('en-IN')}</td>
                         <td className="px-2 py-1.5 text-right text-green-400 font-bold">₹{(item.total||item.taxableAmount||0).toLocaleString('en-IN')}</td>
                         <td className="px-2 py-1.5 text-right text-slate-400">{item.gstRate||0}%</td>

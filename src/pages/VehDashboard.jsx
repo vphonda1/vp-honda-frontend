@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 import { Upload, Download, Filter, TrendingUp, Calendar, FileText, Share2, Trash2, Edit2, Plus, Eye, EyeOff, Activity, Bike } from 'lucide-react';
-import html2pdf from 'html2pdf.js';
+import { makeVehicleInvoice, suggestVehicleNo, vehicleBills, sameFrame, NO_FROM } from '../utils/vehicleInvoice';
 import { api } from '../utils/apiConfig';
 import { sendWhatsApp, buildInvoiceWAMessage, showInAppToast } from '../utils/smartUtils';
 import { HONDA_MODELS, HONDA_COLORS, FINANCE_COMPANIES, findModel, getHSN, getModelsByCategory, calculateTaxBreakdown } from './hondaRateList';
 // 🚚 गाड़ी स्टॉक — इसी पन्ने का तीसरा टैब; उसी Excel की "Challan_(2)" sheet से
 import { costDetlToCustomer } from '../utils/excelImporters';   // 🆕 एक ही cost_detl नियम (server वाला ग्राहक ढाँचा)
+import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
 
 /** app का login (मालिक/स्टाफ़) — स्टॉक टैब और Admin पहचान के लिए */
@@ -41,9 +42,13 @@ export default function VehDashboard() {
   const [ratePrices, setRatePrices] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sharedRatePrices') || '{}'); } catch { return {}; }
   });
-  const [generatedInvoices, setGeneratedInvoices] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('generatedInvoices') || '[]'); } catch { return []; }
-  });
+  // 🧾 गाड़ी के bill — server से (पहले सिर्फ़ इस फ़ोन में बने bill दिखते थे)
+  const [generatedInvoices, setGeneratedInvoices] = useState([]);
+  const [invBusy, setInvBusy] = useState(false);
+  const [noFrom, setNoFrom] = useState('');
+  useEffect(() => { vehicleBills().then(setGeneratedInvoices).catch(() => {}); }, []);
+  const billOf = (vehicle) => generatedInvoices.find(i => sameFrame(i.frameNo, vehicle.chassisNo))
+    || generatedInvoices.find(i => !i.frameNo && i.customerName && i.customerName === vehicle.customerName);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editVehicle, setEditVehicle] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -146,6 +151,7 @@ const syncToMongoDB = async (data) => {
       panNo: c.pan || c.panNo || '',
       dob: c.dob || '',
       nomineeName: c.nomineeName || '',
+      sNo: c.sNo || '',                                   // Excel वाला S No = गाड़ी के bill का नंबर
       price: parseFloat(c.price) || 0,
       insurance: parseFloat(c.insurance) || 0,
       rto: parseFloat(c.rto) || 0,
@@ -237,9 +243,9 @@ const syncToMongoDB = async (data) => {
 
   // Admin login
   const handleAdminLogin = () => setShowAdminModal(true);
-  const doAdminLogin = () => {
-    if (adminPass === 'vphonda@123') { setIsAdmin(true); setShowAdminModal(false); setAdminPass(''); }
-    else { alert('❌ Wrong password!'); setAdminPass(''); }
+  const doAdminLogin = async () => {
+    if (await checkOwner(adminPass)) { setIsAdmin(true); setShowAdminModal(false); }
+    setAdminPass('');
   };
 
   // Old Bike handlers
@@ -268,12 +274,14 @@ const syncToMongoDB = async (data) => {
   // 📥 OLD BIKE का Excel import अब इंपोर्ट केंद्र (/data-import) से — utils/excelImporters.js (readOldBikes).
   //    पहले यहाँ हर import पुरानी सूची में दोबारा जुड़ जाता था (दोहरी गाड़ियाँ) और server पर नहीं जाता था.
 
-  const handleDeleteInvoice = (id) => {
+  const handleDeleteInvoice = async (id) => {
     if (!isAdmin) { alert('❌ Admin only!'); return; }
-    if (!window.confirm('Delete this invoice?')) return;
-    const updated = generatedInvoices.filter(inv => inv.id !== id);
-    setGeneratedInvoices(updated);
-    localStorage.setItem('generatedInvoices', JSON.stringify(updated));
+    if (!window.confirm('यह bill हर जगह से हट जाएगा (Invoice पेज से भी). हटाएँ?')) return;
+    try {
+      const r = await fetch(api(`/api/invoices/${id}?type=vehicle`), { method: 'DELETE' });
+      if (!r.ok && r.status !== 404) throw new Error('server ने मना किया');
+      setGeneratedInvoices(l => l.filter(inv => inv.id !== id));
+    } catch (e) { alert('❌ नहीं हटा: ' + e.message); }
   };
 
   const handleDeleteVehicle = (vehicleId) => {
@@ -428,9 +436,14 @@ const syncToMongoDB = async (data) => {
       year: vehicle.year || new Date(purchaseDate).getFullYear(), // ⭐ year
       financerName: vehicle.financerName || '',
       invoiceDate: purchaseDate,                                   // ⭐ FIX: use purchase date
-      gstin: '23BCYPD9538B1ZG', pan: 'BCYPD9538B'
+      gstin: '23BCYPD9538B1ZG', pan: 'BCYPD9538B', customerId: vehicle._id || (/^[0-9a-f]{24}$/i.test(vehicle.id) ? vehicle.id : ''), regNo: vehicle.regNo || '', invoiceNumber: ''
     });
+    setNoFrom('');
     setShowInvoiceModal(true);
+    suggestVehicleNo({ frameNo: vehicle.chassisNo, customerId: vehicle._id || vehicle.id }).then(s => {
+      setNoFrom(s ? s.from : 'none');
+      if (s?.next) setInvoiceData(d => (d.chassisNo === vehicle.chassisNo && !d.invoiceNumber ? { ...d, invoiceNumber: s.next } : d));
+    });
   };
 
   const handleEditVehicle = (vehicle) => {
@@ -445,125 +458,21 @@ const syncToMongoDB = async (data) => {
     alert('✅ Updated!');
   };
 
-  const amountToWords = (num) => {
-    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    if (num === 0) return 'Zero';
-    const n = Math.floor(num);
-    const b100 = (x) => x < 20 ? ones[x] : tens[Math.floor(x/10)] + (x%10 ? ' '+ones[x%10] : '');
-    const b1000 = (x) => x < 100 ? b100(x) : ones[Math.floor(x/100)] + ' Hundred' + (x%100 ? ' '+b100(x%100) : '');
-    let w = '';
-    const lk = Math.floor(n/100000);
-    if (lk > 0) w += b100(lk) + ' Lakh ';
-    const th = Math.floor((n%100000)/1000);
-    if (th > 0) w += b100(th) + ' Thousand ';
-    const r = n%1000;
-    if (r > 0) w += b1000(r);
-    return w.trim() + ' Only';
-  };
-
-  const generateInvoicePDF = () => {
-    const nextNum = generatedInvoices.length + 1;
-    const invoiceNo = `SMH/${new Date(invoiceData.invoiceDate).getFullYear()}-${String(new Date(invoiceData.invoiceDate).getMonth() + 1).padStart(2, '0')} ${String(nextNum).padStart(3, '0')}`;
-    const invoiceDate = invoiceData.invoiceDate;
-    const enteredAmount = parseFloat(invoiceData.price) || 0;
-    const taxablePrice = Math.round((enteredAmount / 1.18) * 100) / 100;
-    const sgst = Math.round((taxablePrice * 0.09) * 100) / 100;
-    const cgst = Math.round((taxablePrice * 0.09) * 100) / 100;
-    const invoiceSubTotal = taxablePrice + sgst + cgst;
-    const invoiceTotal = Math.round(invoiceSubTotal);
-    const roundOff = Math.round((invoiceTotal - invoiceSubTotal) * 100) / 100;
-    const fmt = (v) => (v||0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
-
-    const invoiceHTML = `
-      <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 950px; margin: 0 auto; background: white; color: #000; font-size: 12px; line-height: 1.5;">
-        <div style="margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
-          <div style="font-weight: bold; font-size: 14px;">V P HONDA</div>
-          <div>NARSINGHGARH ROAD, NEAR BRIDGE, PARWALIYA SADAK</div>
-          <div>BHOPAL , MADHYA PRADESH , 462030</div>
-          <div>9713394738</div>
-          <div>Email :- vphonda1@gmail.com</div>
-          <div>GSTIN No : 23BCYPD9538B1ZG</div>
-          <div style="margin-top: 4px;">PAN No: - BCYPD9538B</div>
-        </div>
-        <div style="text-align: center; margin-bottom: 10px;">
-          <span style="font-weight: bold; font-size: 15px; text-decoration: underline;">TAX INVOICE</span>
-        </div>
-        <hr style="border: 1px solid #000; margin-bottom: 8px;">
-        <table style="width: 100%; margin-bottom: 10px; font-size: 12px; border: none;" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="width: 58%; vertical-align: top; padding: 0; border: none;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 4px;">CUSTOMER NAME &amp; ADDRESS</div>
-              <table style="width: 100%; border: none; font-size: 12px;" cellpadding="2" cellspacing="0">
-                <tr><td style="border:none; width:120px; font-weight:bold;">Sold To</td><td style="border:none; width:10px;">:</td><td style="border:none;">${invoiceData.customerName} &nbsp;&nbsp; <strong>${invoiceData.relation || 'S/O'}</strong> ${invoiceData.fatherName}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Mobile</td><td style="border:none;">:</td><td style="border:none;">${invoiceData.mobileNo}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Address</td><td style="border:none;">:</td><td style="border:none;">${invoiceData.address}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Dist</td><td style="border:none;">:</td><td style="border:none;">${invoiceData.dist} &nbsp;&nbsp;&nbsp; ${invoiceData.pinCode || ''}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">State</td><td style="border:none;">:</td><td style="border:none;">MADHYA PRADESH (State Code: 23)</td></tr>
-                <tr><td style="border:none; font-weight:bold;">DOB</td><td style="border:none;">:</td><td style="border:none;">${invoiceData.dob ? invoiceData.dob.split('-').reverse().join('-') : ''}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Financer Name</td><td style="border:none;">:</td><td style="border:none;">${invoiceData.financerName || ''}</td></tr>
-              </table>
-            </td>
-            <td style="width: 42%; vertical-align: top; padding: 0 0 0 15px; border: none;">
-              <div><strong>Invoice No</strong> &nbsp;: &nbsp;${invoiceNo}</div>
-              <div><strong>Invoice Date</strong> &nbsp;: &nbsp;${invoiceDate}</div>
-              <div><strong>IRN</strong> &nbsp;:</div>
-              <div style="margin-top: 15px;"><strong>Bill book No</strong></div>
-            </td>
-          </tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 11px; border-collapse: collapse;">
-          <tr style="font-weight: bold;"><td style="padding: 5px; border: 1px solid #000; width: 5%; text-align: center;">S No</td><td style="padding: 5px; border: 1px solid #000; width: 16%;">Model</td><td style="padding: 5px; border: 1px solid #000; width: 10%;">Variant</td><td style="padding: 5px; border: 1px solid #000; width: 10%;">Color</td><td style="padding: 5px; border: 1px solid #000; width: 12%;">HSN Number</td><td style="padding: 5px; border: 1px solid #000; width: 17%;">Chassis No</td><td style="padding: 5px; border: 1px solid #000; width: 14%;">Engine No</td><td style="padding: 5px; border: 1px solid #000; width: 16%; text-align: right;">Amount</td></tr>
-          <tr><td style="padding: 5px; border: 1px solid #000; text-align: center;">1</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.vehicleModel}</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.variant}</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.color}</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.hsnNumber || '87112029'}</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.chassisNo}</td><td style="padding: 5px; border: 1px solid #000;">${invoiceData.engineNo}</td><td style="padding: 5px; border: 1px solid #000; text-align: right;">₹ ${fmt(taxablePrice)}</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 12px; border-collapse: collapse;">
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold; width: 70%;">Taxable Price</td><td style="padding: 4px; border: 1px solid #000; text-align: right; width: 30%;">₹ ${fmt(taxablePrice)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">SGST @ 9%</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(sgst)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">CGST @ 9%</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(cgst)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Ex-Showroom Price</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(invoiceSubTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">Invoice Sub Total</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(invoiceSubTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">(Round Off)</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(roundOff)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Invoice Total</td><td style="padding: 4px; border: 1px solid #000; text-align: right; font-weight: bold;">₹ ${fmt(invoiceTotal)}</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 12px; border-collapse: collapse;">
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold; width: 22%;">Amount in Words</td><td style="padding: 4px; border: 1px solid #000;">: ${amountToWords(invoiceTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Remarks</td><td style="padding: 4px; border: 1px solid #000;">:</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 8px; font-size: 12px; border-collapse: collapse;">
-          <tr style="font-weight: bold;"><td style="padding: 4px; border: 1px solid #000; width: 20%;">Battery No. #</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Book No.#</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Key No.#</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">CC #</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Year #</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">${invoiceData.batteryNo || 'NA'}</td><td style="padding: 4px; border: 1px solid #000;">NA</td><td style="padding: 4px; border: 1px solid #000;">${invoiceData.keyNo || ''}</td><td style="padding: 4px; border: 1px solid #000;">${invoiceData.cc || invoiceData.variant || ''}</td><td style="padding: 4px; border: 1px solid #000;">${invoiceData.year || new Date(invoiceDate).getFullYear()}</td></tr>
-        </table>
-        <div style="font-size: 8px; margin-bottom: 4px; line-height: 1.2;">
-          <div style="font-weight: bold;">Terms &amp; conditions-</div>
-          <div>1. E &amp; O.E. 2. Goods once sold will not be returned or exchanged under any circumstances.</div>
-          <div>3. The vehicle/documents has been thoroughly inspected,tested and is free of any kind of defect and is upto my satisfaction.</div>
-          <div>4. I have also read the warranty terms and conditions as explained in the owner's manual &amp; understand that my warranty claims if any, will beconsidered by the manufacturer only in accordance with the scope and limit of warranty as laid down in the warranty certificate.</div>
-          <div>5. All disputes are subjected to the jurisdiction of courts of law at CITY.</div>
-          <div>6. I have checked my particulars and are correct to best of my knowledge.</div>
-          <div>7. I have received the vehicle in good condition along with tool and first aid kit and other compulsary accesories</div>
-          <div>8. Registration and insurance will be done at the owner's risk and liability.</div>
-          <div>9. I have understood all the conditions about Colour, Model and Manufacturing Date.</div>
-        </div>
-        <table style="width: 100%; margin-top: 15px; font-size: 12px; border: none;" cellpadding="0" cellspacing="0">
-          <tr><td style="width: 50%; vertical-align: bottom; padding-top: 20px; border: none;"><strong>Customer Signature</strong></td><td style="width: 50%; text-align: right; vertical-align: bottom; border: none;"><div>For V P HONDA</div><div style="margin-top: 15px;"><strong>Authorized Signature</strong></div></td></tr>
-        </table>
-        <div style="text-align: center; margin-top: 15px; font-weight: bold; font-size: 13px;">THANKS. VISIT AGAIN</div>
-      </div>
-    `;
-
-    const opt = {
-      margin: [8, 8, 8, 8],
-      filename: 'Invoice_' + invoiceData.customerName + '_' + invoiceDate + '.pdf',
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
-    };
-    html2pdf().set(opt).from(invoiceHTML).save();
-    const newInvoice = { invoiceNo, customerName: invoiceData.customerName, vehicleModel: invoiceData.vehicleModel, amount: invoiceTotal, date: invoiceDate, id: Date.now() };
-    const updatedInvoices = [...generatedInvoices, newInvoice];
-    setGeneratedInvoices(updatedInvoices);
-    localStorage.setItem('generatedInvoices', JSON.stringify(updatedInvoices));
-    setShowInvoiceModal(false);
+  // 🧾 bill का नंबर और सेव — utils/vehicleInvoice.js (ग्राहक पेज भी वही)
+  const generateInvoicePDF = async () => {
+    const no = String(invoiceData.invoiceNumber || '').trim();
+    if (!(Number(invoiceData.price) > 0)) { alert('Ex-Showroom Price भरें'); return; }
+    if (!no) { alert('Invoice No लिखें — जैसे SMH/25-26 301'); return; }
+    if (invBusy) return;
+    setInvBusy(true);
+    try {
+      const o = await makeVehicleInvoice(invoiceData, no, invoiceData.customerId);
+      const row = { id: o.doc?._id || Date.now(), invoiceNo: no, invoiceNumber: no, invoiceType: 'vehicle', customerName: invoiceData.customerName, frameNo: invoiceData.chassisNo, vehicleModel: invoiceData.vehicleModel, amount: o.total, date: invoiceData.invoiceDate };
+      setGeneratedInvoices(l => [row, ...l.filter(x => !sameFrame(x.frameNo, row.frameNo) && x.invoiceNo !== no)]);
+      setShowInvoiceModal(false);
+      showInAppToast(o.saved ? '✅ Invoice सेव हुआ' : '⚠️ सिर्फ़ PDF बनी', o.saved ? `#${no} — Invoice पेज पर भी दिखेगा` : o.msg, o.saved ? 'success' : 'warning');
+    } catch (e) { alert('❌ ' + e.message); }
+    setInvBusy(false);
   };
 
   const MobileLoadingBanner = () => {
@@ -742,7 +651,7 @@ const syncToMongoDB = async (data) => {
                     <FileText size={14} className="text-orange-400"/>
                     <span className="text-orange-400 text-[10px] font-bold">INVOICES</span>
                   </div>
-                  <p className="text-slate-300 text-[10px] font-bold">📄 Generated</p>
+                  <p className="text-slate-300 text-[10px] font-bold">📄 गाड़ी के bill</p>
                   <p className="text-white font-black text-lg leading-tight">{generatedInvoices.length}</p>
                   <button onClick={() => navigate('/invoice-management')} className="text-orange-400 text-[10px] hover:underline">View all →</button>
                 </div>
@@ -794,10 +703,10 @@ const syncToMongoDB = async (data) => {
                   <Button
                     onClick={() => handleGenerateInvoice(vehicle)}
                     size="sm"
-                    className={generatedInvoices.some(inv => inv.customerName === vehicle.customerName) ? "bg-green-700 hover:bg-green-800 text-white" : "bg-blue-600 hover:bg-blue-700 text-white"}
+                    className={billOf(vehicle) ? "bg-green-700 hover:bg-green-800 text-white" : "bg-blue-600 hover:bg-blue-700 text-white"}
                     title="Generate/View Invoice"
                   >
-                    {generatedInvoices.some(inv => inv.customerName === vehicle.customerName) ? '✅' : '📄'}
+                    {billOf(vehicle) ? '✅' : '📄'}
                   </Button>
                 )}
                 {/* ⭐ Quick link to service profile — find by customer name */}
@@ -828,7 +737,7 @@ const syncToMongoDB = async (data) => {
                     onClick={() => {
                       const msg = buildInvoiceWAMessage({
                         customerName: vehicle.customerName,
-                        invoiceNumber: vehicle.invoiceNo || '-',
+                        invoiceNumber: billOf(vehicle)?.invoiceNo || vehicle.invoiceNo || '-',
                         vehicleModel: vehicle.vehicleModel,
                         color: vehicle.color,
                         chassisNo: vehicle.chassisNo,
@@ -912,6 +821,11 @@ const syncToMongoDB = async (data) => {
                       <Input type="date" value={invoiceData.invoiceDate} onChange={e=>setInvoiceData({...invoiceData,invoiceDate:e.target.value})} className="bg-slate-700 text-white border-slate-600"/>
                     </div>
                     <div className="md:col-span-2">
+                      <label className="text-slate-400 text-xs font-bold mb-1 block">Invoice No</label>
+                      <Input value={invoiceData.invoiceNumber || ''} placeholder={noFrom ? 'SMH/25-26 301' : '⏳ नंबर देख रहे हैं…'} onChange={e=>setInvoiceData({...invoiceData,invoiceNumber:e.target.value})} className="bg-slate-700 text-white border-slate-600 font-bold"/>
+                      {noFrom && <p className="text-slate-400 text-[11px] mt-1">{NO_FROM[noFrom]}</p>}
+                    </div>
+                    <div className="md:col-span-2">
                       <label className="text-slate-400 text-xs font-bold mb-1 block">Address</label>
                       <Input value={invoiceData.address} onChange={e=>setInvoiceData({...invoiceData,address:e.target.value})} className="bg-slate-700 text-white border-slate-600"/>
                     </div>
@@ -966,15 +880,15 @@ const syncToMongoDB = async (data) => {
                   )}
 
                   <div className="flex gap-2 flex-wrap">
-                    <Button onClick={generateInvoicePDF} className="flex-1 min-w-[120px] bg-green-600 hover:bg-green-700 text-white font-bold">
-                      <Download size={16} className="mr-2"/> PDF Download
+                    <Button onClick={generateInvoicePDF} disabled={invBusy} className="flex-1 min-w-[120px] bg-green-600 hover:bg-green-700 text-white font-bold">
+                      <Download size={16} className="mr-2"/> {invBusy ? '⏳ बन रहा है…' : 'सेव + PDF'}
                     </Button>
                     {invoiceData.mobileNo && (
                       <Button
                         onClick={() => {
                           const msg = buildInvoiceWAMessage({
                             customerName: invoiceData.customerName,
-                            invoiceNumber: invoiceData.invoiceNumber || `SMH/${new Date(invoiceData.invoiceDate).getFullYear() % 100}-${(new Date(invoiceData.invoiceDate).getFullYear() + 1) % 100} ${vehicleData.length + 1}`,
+                            invoiceNumber: invoiceData.invoiceNumber || '-',
                             vehicleModel: invoiceData.vehicleModel,
                             color: invoiceData.color,
                             chassisNo: invoiceData.chassisNo,
@@ -1003,16 +917,16 @@ const syncToMongoDB = async (data) => {
 
           {generatedInvoices.length > 0 && (
             <Card className="mt-6 bg-slate-800 border-slate-700">
-              <CardHeader><CardTitle className="text-white">📄 Generated Invoices ({generatedInvoices.length})</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-white">📄 गाड़ी के bill ({generatedInvoices.length}) — ताज़ा 10</CardTitle></CardHeader>
               <CardContent>
                 <table className="w-full text-sm text-slate-300">
                   <thead className="border-b border-slate-600">
                     <tr><th className="px-3 py-2 text-left">Invoice No</th><th className="px-3 py-2 text-left">Customer</th><th className="px-3 py-2 text-left">Vehicle</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-left">Date</th>{isAdmin && <th className="px-3 py-2 text-center">Action</th>}</tr>
                   </thead>
                   <tbody>
-                    {generatedInvoices.map(inv => (
+                    {generatedInvoices.slice(0, 10).map(inv => (
                       <tr key={inv.id} className="border-b border-slate-700">
-                        <td className="px-3 py-2">{inv.invoiceNo}</td>
+                        <td className="px-3 py-2"><button onClick={() => navigate(`/invoice/${encodeURIComponent(inv.id)}`)} className="text-blue-400 hover:underline">{inv.invoiceNo}</button></td>
                         <td className="px-3 py-2 font-bold">{inv.customerName}</td>
                         <td className="px-3 py-2">{inv.vehicleModel}</td>
                         <td className="px-3 py-2 text-right">₹{(inv.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2})}</td>

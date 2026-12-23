@@ -6,6 +6,18 @@ import { Input } from "@/components/ui/input";
 import { EventBus, EVENTS } from '../utils/EventBus';
 import { Plus, Printer, Eye, Download, Trash2, Search, Filter, X } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+import { invType, invItems, isPdfInvoice, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';
+
+// 🔢 अगला नंबर — सिर्फ़ पार्ट्स/सर्विस bills में से. गाड़ी के bill और पुराने import के
+//    random 6-अंकों वाले नंबर नहीं गिने जाते (वरना अगला bill #330276 बन जाता था)
+const nextBillNo = (list) => {
+  const max = (list || []).reduce((m, i) => {
+    const no = String(i.invoiceNumber || '').trim();
+    if (!/^\d{1,6}$/.test(no) || invType(i) !== 'service' || i.isManualEntry || (isPdfInvoice(i) && no.length === 6)) return m;
+    return Math.max(m, parseInt(no, 10));
+  }, 0);
+  return String(max + 1).padStart(3, '0');
+};
 
 export default function JobCardPage() {
   const navigate = useNavigate();
@@ -126,10 +138,12 @@ export default function JobCardPage() {
         try {
          const response = await fetch(api('/api/invoices'));
          if (response.ok) {
-           const dbInvoices = await response.json();
+           const dbInvoices = mergeInvoices(await response.json(), savedInvoices);   // net न होने पर बने bill न खोएँ
            setInvoiceHistory(dbInvoices);
            // Also save to localStorage as backup
-           localStorage.setItem('invoices', JSON.stringify(dbInvoices));
+           cacheInvoices(dbInvoices);
+           // 🆕 अगला नंबर server की ताज़ा सूची से (दूसरे फ़ोन पर बना bill भी गिना जाए)
+           setFormData(prev => (prev.invoiceNo === nextBillNo(savedInvoices) ? { ...prev, invoiceNo: nextBillNo(dbInvoices) } : prev));   // हाथ से लिखा नंबर न बदले
           }
         } catch (error) {
           console.warn('Could not load from DB, using localStorage:', error);
@@ -159,11 +173,7 @@ export default function JobCardPage() {
          }
        };
       // Calculate next invoice number
-      const maxInvoiceNum = savedInvoices.length > 0 
-        ? Math.max(...savedInvoices.map(inv => parseInt(inv.invoiceNumber) || 0))
-        : 0;
-      const nextNum = (maxInvoiceNum + 1).toString().padStart(3, '0');
-      setFormData(prev => ({...prev, invoiceNo: nextNum}));
+      setFormData(prev => ({...prev, invoiceNo: nextBillNo(savedInvoices)}));
 
       // Load new customers
       const savedNewCustomers = JSON.parse(localStorage.getItem('newCustomers')) || [];
@@ -324,8 +334,15 @@ export default function JobCardPage() {
   };
 
   // ✅ DELETE INVOICE
-  const deleteInvoice = (invoiceId) => {
+  const deleteInvoice = async (invoiceId) => {
     if (window.confirm('❌ क्या आप इस invoice को delete करना चाहते हैं?')) {
+      // 🆕 server से भी हटाओ (पहले सिर्फ़ फ़ोन से हटता था और अगली बार वापस आ जाता था). parts stock में लौटते हैं.
+      const inv0 = invoiceHistory.find(inv => inv._id === invoiceId);
+      try {
+        const id = /^[0-9a-f]{24}$/i.test(String(invoiceId)) ? invoiceId : encodeURIComponent(inv0?.invoiceNumber || '');
+        const r = await fetch(api(`/api/invoices/${id}?type=${invType(inv0)}`), { method: 'DELETE' });
+        if (!r.ok && r.status !== 404) throw new Error();
+      } catch { alert('❌ नहीं हटा — net देखकर दोबारा करें'); return; }
       const updatedInvoices = invoiceHistory.filter(inv => inv._id !== invoiceId);
       setInvoiceHistory(updatedInvoices);
       localStorage.setItem('invoices', JSON.stringify(updatedInvoices));
@@ -338,7 +355,7 @@ export default function JobCardPage() {
     // Rebuild HTML for this saved invoice and open print dialog
     const v = invoice.vehicleDetails || {};
     const s = invoice.serviceDetails || {};
-    const parts = invoice.parts || [];
+    const parts = invItems(invoice).map(p => ({ ...p, hsnCode: p.hsnCode || p.hsn, taxableAmount: p.taxableAmount || p.total || 0 }));
     const t = invoice.totals || {};
 
     const hsnRows = {};
@@ -452,6 +469,18 @@ export default function JobCardPage() {
     // ✅ Fallback chain for all vehicle fields
     const vName    = vehicle.name     || vehicle.model  || selectedCustomer.vehicleModel  || '';
     const vRegNo   = vehicle.regNo    || selectedCustomer.registrationNo || selectedCustomer.regNo || '';
+    // 🆕 यह नंबर इस बीच किसी और के bill पर तो नहीं लग गया? (पहले नया bill पुराने को मिटा देता था)
+    try {
+      const q = new URLSearchParams({ no: formData.invoiceNo, customer: selectedCustomer.customerName || selectedCustomer.name || '', customerId: selectedCustomer._id || '' });
+      const r = await fetch(api('/api/invoices/next-number?' + q));
+      const d = r.ok ? await r.json() : null;
+      if (d?.taken) {
+        setFormData(prev => ({ ...prev, invoiceNo: d.next }));
+        alert(`⚠️ Bill नंबर ${formData.invoiceNo} पहले से ${d.taken.customerName || 'किसी और'} के नाम है.\n\nनया नंबर ${d.next} लगा दिया है — Print दोबारा दबाएँ.`);
+        return;
+      }
+    } catch { /* net नहीं — पहले जैसा चलने दो */ }
+
     const vChassis = vehicle.chassisNo || selectedCustomer.chassisNo || '';
     const vEngine  = vehicle.engineNo  || selectedCustomer.engineNo  || '';
     const vColor   = vehicle.color     || selectedCustomer.color     || '';
@@ -464,6 +493,7 @@ export default function JobCardPage() {
     const invoiceData = {
       _id: Date.now().toString(),
       invoiceNumber: formData.invoiceNo,
+      invoiceType: 'service',
       invoiceDate: new Date(formData.invoiceDate),
       customerId: selectedCustomer._id,
       customerName: selectedCustomer.customerName || selectedCustomer.name || '',

@@ -26,7 +26,9 @@ import {
   Target, Brain, Phone, Activity, UserCheck,
 } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+import { expLine } from '../utils/expenseCats';      // 🆕 बिजली, मेंटेनेंस…
 import { visibleInterval } from '../utils/pollControl';
+import { mergeInvoices, invType, invAmount, partKey } from '../utils/invoiceKey';
 import { sendWhatsApp, getServiceSchedule, showInAppToast } from '../utils/smartUtils';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -43,6 +45,7 @@ import { sendWhatsApp, getServiceSchedule, showInAppToast } from '../utils/smart
 const LS_PL_OVERRIDES = 'vph_expense_overrides';   // पुरानी key — edits सुरक्षित रहेंगी
 const LS_TARGETS      = 'vp_targets';              // पुरानी key — targets सुरक्षित रहेंगे
 
+const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const MONTH_NUM = { Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12 };
 const MONTHS = ['All','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const YEARS  = ['All', 2024, 2025, 2026, 2027];
@@ -204,6 +207,8 @@ export default function Dashboard({ user }) {
   const [pnlMeta,   setPnlMeta]           = useState(null);   // 🆕 Summary की मॉडल-वार तालिका + नोट
   const pulseRef                          = useRef(null);   // आख़िरी बार की "मुहर"
   const [targets, setTargets]             = useState(() => getLS(LS_TARGETS, {}));
+  const [salDues, setSalDues]             = useState(null);
+  const [rtoCount, setRtoCount]           = useState(null);
 
   // ── Load ─────────────────────────────────────────────────────────────────
   const loadAll = useCallback(async (silent = false) => {
@@ -222,8 +227,8 @@ export default function Dashboard({ user }) {
       return lsKey ? getLS(lsKey, fb) : fb;
     };
 
-    const today = new Date().toISOString().split('T')[0];
-    const [cust, inv, prts, pHist, stf, sal, salEnts, att, sdArr, obk] = await Promise.all([
+    const today = istDay();                                   // भारत की तारीख़ (UTC में सुबह 5:30 तक "कल" रहता है)
+    const [cust, inv, prts, pHist, stf, sal, salEnts, att, sdArr, obk, due, rtoQ] = await Promise.all([
       f('/api/customers', 'sharedCustomerData'),
       f('/api/invoices', 'invoices'),
       f('/api/parts', 'partsInventory'),
@@ -234,10 +239,14 @@ export default function Dashboard({ user }) {
       f(`/api/attendance?date=${today}`, null, []),
       f('/api/service-data', null, []),
       f('/api/oldbikes', null, []),
+      isAdmin ? f('/api/salary-entities/dues', null, null) : null,   // 🆕 किसे कितना देना — सैलरी पेज वाला ही हिसाब
+      f('/api/rto', null, null),                                // 🆕 RTO पेज वाली गिनती
     ]);
+    setSalDues(due && due.staff ? due : null);
+    setRtoCount(rtoQ && rtoQ.counts?.total ? rtoQ.counts : null);
 
     setCustomers(cust);
-    setInvoices([...(inv || []), ...getLS('generatedInvoices', [])]);
+    setInvoices(mergeInvoices(inv || [], getLS('generatedInvoices', [])));
     setParts(prts);
     setPartHistory(pHist);
     setStaff(stf);
@@ -266,7 +275,7 @@ export default function Dashboard({ user }) {
     setLastUpd(new Date());
     setLoading(false);
     setBusy(false);
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     loadAll();
@@ -319,9 +328,11 @@ export default function Dashboard({ user }) {
     noFilter ? customers : customers.filter(c => matchDate(c.invoiceDate || c.purchaseDate || c.createdAt)),
   [customers, matchDate, noFilter]);
 
-  const amountOf = i => i.totals?.totalAmount || i.amount || i.price || 0;
-  const vehInvoices = useMemo(() => filtInvoices.filter(i => i.invoiceType === 'vehicle' || amountOf(i) >= 50000), [filtInvoices]);
-  const svcInvoices = useMemo(() => filtInvoices.filter(i => i.invoiceType !== 'vehicle' && amountOf(i) < 50000), [filtInvoices]);
+  const amountOf = i => invAmount(i) || Number(i.price) || 0;
+  const vehInvoices = useMemo(() => filtInvoices.filter(i => invType(i) === 'vehicle'), [filtInvoices]);
+  const svcInvoices = useMemo(() => filtInvoices.filter(i => invType(i) === 'service'), [filtInvoices]);
+  // 🏍️ बिकीं = ग्राहक सूची (Excel cost_detl) से, जैसा सहायक और Veh Sales बताते हैं; bill की PDF कुछ की ही हो सकती है
+  const soldCars = useMemo(() => filtCustomers.filter(c => c.invoiceDate || c.purchaseDate).length, [filtCustomers]);
   const vehInvTotal = useMemo(() => vehInvoices.reduce((s, i) => s + amountOf(i), 0), [vehInvoices]);
   const svcInvTotal = useMemo(() => svcInvoices.reduce((s, i) => s + amountOf(i), 0), [svcInvoices]);
 
@@ -382,9 +393,9 @@ export default function Dashboard({ user }) {
     const filt = partHistory.filter(p => !p.reverted && matchDate(p.consumedAt || p.createdAt));
     const byName = {};
     filt.forEach(c => {
-      const k = c.partName || c.partNumber || 'Unknown';
-      if (!byName[k]) byName[k] = { name:k, qty:0, value:0 };
-      byName[k].qty += c.quantity || 1;
+      const k = partKey(c.partNumber) || partKey(c.partName) || 'Unknown';      // Parts पेज जैसा: पहले नंबर से मिलाओ
+      if (!byName[k]) byName[k] = { name:c.partName || c.partNumber || 'Unknown', qty:0, value:0 };
+      byName[k].qty += c.quantity ?? 1;
       byName[k].value += c.totalValue || 0;
     });
     const all = Object.values(byName);
@@ -406,7 +417,12 @@ export default function Dashboard({ user }) {
 
   // ── Payroll + attendance ─────────────────────────────────────────────────
   const salStats = useMemo(() => {
-    const filt = salaries.filter(s => !s.cancelled && matchDate(s.paymentDate));
+    // किराया वेतन में न जुड़े — मकान-मालिक के नाम अलग
+    const lc = x => String(x || '').trim().toLowerCase();
+    const rentNames = new Set(salaryEntities.filter(e => e.type === 'rent').map(e => lc(e.name)));
+    const inTime = salaries.filter(s => !s.cancelled && matchDate(s.paymentDate));
+    const filt = inTime.filter(s => !rentNames.has(lc(s.staffName)));
+    const rentPaid = inTime.filter(s => rentNames.has(lc(s.staffName)) && ['salary', 'advance'].includes(s.type)).reduce((a, s) => a + (s.amount || 0), 0);
     const sum = t => filt.filter(s => s.type === t).reduce((a, s) => a + (s.amount || 0), 0);
     const salary = sum('salary'), advance = sum('advance'), deduct = sum('deduction');
     const bonus = filt.filter(s => s.type === 'bonus' || s.type === 'incentive').reduce((a, s) => a + (s.amount || 0), 0);
@@ -422,23 +438,20 @@ export default function Dashboard({ user }) {
       activeCount = staff.length;
     }
 
-    let totalPending = 0;
-    salaryEntities.filter(e => e.active).forEach(e => {
-      const start = new Date(e.startDate), today = new Date();
-      const months = Math.max(0, (today.getFullYear() - start.getFullYear()) * 12 + (today.getMonth() - start.getMonth()) + (today.getDate() >= start.getDate() ? 1 : 0));
-      const expected = (e.monthlyAmount || 0) * months;
-      const paid = salaries.filter(p => !p.cancelled && p.staffName === e.name).reduce((s, p) => s + (p.amount || 0), 0);
-      totalPending += Math.max(0, expected - paid);
-    });
+    // 🆕 बक़ाया = सैलरी पेज वाला ही "आज तक देना" (हाज़िरी, एडवांस, वेतन-बढ़ोतरी, जमा सब गिनकर).
+    //    पहले यहाँ मोटा-मोटा महीनों × वेतन होता था, इसलिए दोनों पेज अलग आँकड़ा दिखाते थे.
+    if (salDues) { totalDue = salDues.staff.monthly; activeCount = salDues.staff.count; rentDue = salDues.rent.monthly; rentCount = salDues.rent.count; }
+    const totalPending = salDues ? salDues.staff.dueToday : 0, rentPending = salDues ? salDues.rent.dueToday : 0;
 
-    return { salary, advance, bonus, deduct, totalDue, rentDue, totalPending, activeCount, rentCount, total: salary + advance + bonus };
-  }, [salaries, staff, salaryEntities, matchDate]);
+    return { salary, advance, bonus, deduct, totalDue, rentDue, totalPending, rentPending, rentPaid, activeCount, rentCount, total: salary + advance + bonus };
+  }, [salaries, staff, salaryEntities, matchDate, salDues]);
 
+  const attPage = isAdmin ? '/attendance-dashboard' : '/staff-management';
   const attStats = useMemo(() => {
     const presentToday = attendance.filter(a => a.checkInTime).length;
     const checkedOut   = attendance.filter(a => a.checkOutTime).length;
     const lateToday    = attendance.filter(a => a.isLate).length;
-    const expectedStaff = salaryEntities.filter(e => e.type === 'staff' && e.active).length || staff.length;
+    const expectedStaff = staff.length || salaryEntities.filter(e => e.type === 'staff' && e.active).length;   // काम छोड़ चुके इस सूची में नहीं आते
     return { presentToday, checkedOut, lateToday, expectedStaff, absentToday: Math.max(0, expectedStaff - presentToday) };
   }, [attendance, salaryEntities, staff]);
 
@@ -469,12 +482,14 @@ export default function Dashboard({ user }) {
         if (days < 0) insExpired++; else if (days <= 60) insSoon++;
       }
     });
-    return { rtoPending, insExpired, insSoon };
-  }, [serviceData]);
+    // 🆕 RTO पेज पर सूची है तो गिनती वहीं की (बीमा + 7 दिन वाला हिसाब)
+    if (rtoCount) rtoPending = rtoCount.pending;
+    return { rtoPending, insExpired, insSoon, rtoPenalty: rtoCount?.penalty || 0 };
+  }, [serviceData, rtoCount]);
 
   // ── आज का snapshot (ManagerView से) ──────────────────────────────────────
   const todayStats = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = istDay();
     const todayInvoices = invoices.filter(i => String(i.invoiceDate || i.date || '').startsWith(today));
     const todayRevenue  = todayInvoices.reduce((s, i) => s + amountOf(i), 0);
     const sdList = Object.values(serviceData);
@@ -502,18 +517,22 @@ export default function Dashboard({ user }) {
   // ── Insights / predictions (BusinessIntelligence से) ─────────────────────
   const insights = useMemo(() => {
     const now = new Date(), yNow = now.getFullYear(), mNow = now.getMonth();
+    // 🏍️ लक्ष्य, अनुमान और मॉडल — बिकी गाड़ियों से (Veh Sales वाली सूची; पहले पार्ट्स के bill भी "गाड़ी" गिन लिए जाते थे)
+    const sold = customers.filter(c => c.invoiceDate || c.purchaseDate).map(c => ({ invoiceDate: c.invoiceDate || c.purchaseDate, vehicle: c.vehicleModel || c.linkedVehicle?.name, amount: Number(c.price) || 0 }));
+    const cars = sold.length ? sold : invoices.filter(i => invType(i) === 'vehicle');
+    const modelOf = i => i.vehicle || i.vehicleModel || 'Unknown';
     const revOf = list => list.reduce((s, i) => s + amountOf(i), 0);
 
     const inRange = (i, a, b) => { const d = new Date(i.invoiceDate || i.date); return d >= a && d <= b; };
-    const thisMonth = invoices.filter(i => new Date(i.invoiceDate || i.date) >= new Date(yNow, mNow, 1));
-    const lastMonth = invoices.filter(i => inRange(i, new Date(yNow, mNow - 1, 1), new Date(yNow, mNow, 0)));
+    const thisMonth = cars.filter(i => new Date(i.invoiceDate || i.date) >= new Date(yNow, mNow, 1));
+    const lastMonth = cars.filter(i => inRange(i, new Date(yNow, mNow - 1, 1), new Date(yNow, mNow, 0)));
     const thisRev = revOf(thisMonth), lastRev = revOf(lastMonth);
     const growth = lastRev > 0 ? ((thisRev - lastRev) / lastRev) * 100 : 0;
 
     const monthlySales = [];
     for (let i = 5; i >= 0; i--) {
       const s = new Date(yNow, mNow - i, 1), e = new Date(yNow, mNow - i + 1, 0);
-      const list = invoices.filter(inv => inRange(inv, s, e));
+      const list = cars.filter(inv => inRange(inv, s, e));
       monthlySales.push({ month:s.toLocaleDateString('en-IN', { month:'short', year:'2-digit' }), revenue:revOf(list), count:list.length });
     }
     const avgGrowth = monthlySales.length >= 2
@@ -522,15 +541,15 @@ export default function Dashboard({ user }) {
     const predictedRevenue = monthlySales.length
       ? Math.round((monthlySales.reduce((s, m) => s + m.revenue, 0) / monthlySales.length) * (1 + growth / 100)) : 0;
 
-    const recent = invoices.filter(i => (now - new Date(i.invoiceDate || i.date)) / 86400000 <= 60);
+    const recent = cars.filter(i => (now - new Date(i.invoiceDate || i.date)) / 86400000 <= 60);
     const mc = {};
-    recent.forEach(i => { const m = i.vehicleModel || 'Unknown'; mc[m] = (mc[m] || 0) + 1; });
+    recent.forEach(i => { const m = modelOf(i); mc[m] = (mc[m] || 0) + 1; });
     const trendingModels = Object.entries(mc).sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([model, count]) => ({ model, count, pct: recent.length ? Math.round((count / recent.length) * 100) : 0 }));
 
     const modelStats = {};
-    invoices.forEach(i => {
-      const m = i.vehicleModel || 'Unknown';
+    cars.forEach(i => {
+      const m = modelOf(i);
       if (!modelStats[m]) modelStats[m] = { model:m, count:0, revenue:0 };
       modelStats[m].count++; modelStats[m].revenue += amountOf(i);
     });
@@ -559,7 +578,7 @@ export default function Dashboard({ user }) {
       expectedPaceSales: Math.round((target.sales / daysInMonth) * daysPassed),
       expectedPaceRevenue: Math.round((target.revenue / daysInMonth) * daysPassed),
     };
-  }, [invoices, staff, serviceData, targets]);
+  }, [invoices, customers, staff, serviceData, targets]);
 
   const saveTarget = (field, value) => {
     const next = { ...targets, [insights.key]: { ...insights.target, [field]: Number(value) || 0 } };
@@ -574,11 +593,11 @@ export default function Dashboard({ user }) {
     if (partsInv.low.length)      a.push({ label:`${partsInv.low.length} पार्ट्स कम स्टॉक`,   color:C.amber,  go:() => setTab('parts') });
     if (pendStats.overdue)        a.push({ label:`${pendStats.overdue} payment overdue`,      color:C.rose,   go:() => navigate('/reminders') });
     if (rtoIns.insExpired)        a.push({ label:`${rtoIns.insExpired} insurance expired`,    color:C.rose,   go:() => navigate('/reminders') });
-    if (rtoIns.rtoPending)        a.push({ label:`${rtoIns.rtoPending} RTO बाक़ी`,             color:C.purple, go:() => navigate('/reminders') });
-    if (attStats.absentToday)     a.push({ label:`${attStats.absentToday} staff अनुपस्थित`,   color:C.amber,  go:() => navigate('/staff-management') });
+    if (rtoIns.rtoPending)        a.push({ label:`${rtoIns.rtoPending} RTO बाक़ी${rtoIns.rtoPenalty ? ` · ${rtoIns.rtoPenalty} पर पेनल्टी` : ''}`, color:C.purple, go:() => navigate('/rto') });
+    if (attStats.absentToday)     a.push({ label:`${attStats.absentToday} staff अनुपस्थित`,   color:C.amber,  go:() => navigate(attPage) });
     if (totalPft < 0)             a.push({ label:`घाटा: ${fmtINR(totalPft)}`,                 color:'#dc2626',go:() => setTab('profit') });
     return a;
-  }, [partsInv, pendStats, rtoIns, attStats, totalPft, navigate]);
+  }, [partsInv, pendStats, rtoIns, attStats, totalPft, navigate, attPage]);
 
   // ── Quick actions ────────────────────────────────────────────────────────
   const quickActions = [
@@ -699,11 +718,11 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: OVERVIEW ══════════════════ */}
         {tab === 'overview' && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
 
             <div className="vp-grid">
               <K icon={IndianRupee} label="आज की बिक्री"   value={todayStats.todayRevenue} sub={`${todayStats.todayInvoices.length} invoices`} color={C.green}  onClick={() => navigate('/invoice-management')}/>
-              <K icon={Bike}        label="गाड़ियाँ बिकीं"  value={vehInvoices.length}      sub={fmtINR(vehInvTotal)}                          color={C.blue}   onClick={() => navigate('/veh-dashboard')}/>
+              <K icon={Bike}        label="गाड़ियाँ बिकीं"  value={soldCars}      sub={`${vehInvoices.length} के bill · ${fmtINR(vehInvTotal)}`}                          color={C.blue}   onClick={() => navigate('/veh-dashboard')}/>
               <K icon={Users}       label="कुल ग्राहक"      value={filtCustomers.length}    sub={`${customers.length} अब तक`}                  color={C.red}    onClick={() => navigate('/customers')}/>
               <K icon={CreditCard}  label="बकाया payment"   value={pendStats.amt}           sub={`${pendStats.count} ग्राहक`} alert={pendStats.overdue ? `${pendStats.overdue} overdue` : null} color={C.amber} onClick={() => navigate('/reminders')}/>
               <K icon={Wrench}      label="Service invoices" value={svcInvoices.length}     sub={fmtINR(svcInvTotal)}                          color={C.cyan}   onClick={() => navigate('/job-cards')}/>
@@ -815,7 +834,7 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: PROFIT & LOSS ══════════════════ */}
         {tab === 'profit' && isAdmin && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
 
             {/* ⭐ Excel import — पहले नया महीना जोड़ने का कोई रास्ता ही नहीं था */}
             <div style={{
@@ -1069,9 +1088,9 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: VEHICLES ══════════════════ */}
         {tab === 'vehicles' && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
             <div className="vp-grid">
-              <K icon={Bike}       label="गाड़ियाँ बिकीं"  value={vehInvoices.length} sub={fmtINR(vehInvTotal)} color={C.blue}  onClick={() => navigate('/veh-dashboard')}/>
+              <K icon={Bike}       label="गाड़ियाँ बिकीं"  value={soldCars} sub={`${vehInvoices.length} के bill · ${fmtINR(vehInvTotal)}`} color={C.blue}  onClick={() => navigate('/veh-dashboard')}/>
               <K icon={IndianRupee} label="औसत क़ीमत"     value={vehInvoices.length ? Math.round(vehInvTotal / vehInvoices.length) : 0} color={C.green}/>
               <K icon={Car}        label="पुरानी गाड़ियाँ" value={oldBikes.length}    sub="Exchange/old bikes"  color={C.amber}/>
               <K icon={FileText}   label="कुल invoices"   value={filtInvoices.length} color={C.purple} onClick={() => navigate('/invoice-management')}/>
@@ -1123,11 +1142,11 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: CUSTOMERS ══════════════════ */}
         {tab === 'customers' && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
             <div className="vp-grid">
               <K icon={Users}      label="ग्राहक (अवधि में)" value={filtCustomers.length} sub={`${customers.length} कुल`} color={C.red}  onClick={() => navigate('/customers')}/>
               <K icon={CreditCard} label="बकाया रक़म"        value={pendStats.amt} sub={`${pendStats.count} ग्राहक`} alert={pendStats.overdue ? `${pendStats.overdue} overdue` : null} color={C.amber} onClick={() => navigate('/reminders')}/>
-              <K icon={Shield}     label="RTO बाक़ी"         value={rtoIns.rtoPending} color={C.purple} onClick={() => navigate('/reminders')}/>
+              <K icon={Shield}     label="RTO बाक़ी"         value={rtoIns.rtoPending} sub={rtoIns.rtoPenalty ? `${rtoIns.rtoPenalty} पर पेनल्टी` : undefined} color={C.purple} onClick={() => navigate('/rto')}/>
               <K icon={AlertTriangle} label="Insurance expired" value={rtoIns.insExpired} sub={`${rtoIns.insSoon} जल्द due`} color={C.rose} onClick={() => navigate('/reminders')}/>
             </div>
 
@@ -1181,7 +1200,7 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: PARTS & SERVICE ══════════════════ */}
         {tab === 'parts' && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
             <div className="vp-grid">
               <K icon={Package}   label="स्टॉक की क़ीमत"  value={partsInv.stockValue} sub={`${partsInv.total} items`} color={C.purple} onClick={() => navigate('/parts')}/>
               <K icon={XCircle}   label="स्टॉक ख़त्म"     value={partsInv.out.length} color={C.rose}  onClick={() => navigate('/parts')}/>
@@ -1213,8 +1232,8 @@ export default function Dashboard({ user }) {
                     {[...partsInv.out.map(p => ({ p, out:true })), ...partsInv.low.map(p => ({ p, out:false }))].slice(0, 25).map(({ p, out }, i) => (
                       <div key={i} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:8, background:out ? '#ef444412' : '#f59e0b12', border:`1px solid ${out ? '#ef444433' : '#f59e0b33'}`, borderRadius:10, padding:'8px 12px' }}>
                         <div style={{ minWidth:0 }}>
-                          <div style={{ fontSize:12, fontWeight:700, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{p.partName || p.name || p.partNumber}</div>
-                          <div style={{ fontSize:10, color:C.muted }}>{p.partNumber || ''}</div>
+                          <div style={{ fontSize:12, fontWeight:700, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{p.description || p.partName || p.name || p.partNo || p.partNumber}</div>
+                          <div style={{ fontSize:10, color:C.muted }}>{p.partNo || p.partNumber || ''}</div>
                         </div>
                         <span style={{ fontSize:11, fontWeight:800, color:out ? C.rose : C.amber, whiteSpace:'nowrap' }}>
                           {out ? 'ख़त्म' : `${p.stock ?? p.quantity} बचे`}
@@ -1230,16 +1249,17 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: PAYROLL & STAFF ══════════════════ */}
         {tab === 'payroll' && isAdmin && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
             <div className="vp-grid">
-              <K icon={CreditCard} label="वेतन दिया"     value={salStats.salary}      sub="चुनी हुई अवधि"                    color={C.green} onClick={() => navigate('/salary-management')}/>
+              <K icon={CreditCard} label="वेतन दिया"     value={salStats.salary}      sub={salStats.rentPaid ? `+ किराया ${fmtINR(salStats.rentPaid)}` : 'चुनी हुई अवधि'} color={C.green} onClick={() => navigate('/salary-management')}/>
               <K icon={Zap}        label="Advance"       value={salStats.advance}     sub={`कटौती ${fmtINR(salStats.deduct)}`} color={C.amber}/>
               <K icon={Award}      label="Bonus/Incentive" value={salStats.bonus}     color={C.purple} onClick={() => navigate('/staff-management')}/>
-              <K icon={Clock}      label="बक़ाया वेतन"    value={salStats.totalPending} sub={`${salStats.activeCount} staff`}  color={C.rose}  onClick={() => navigate('/salary-management')}/>
+              <K icon={Clock}      label="वेतन देना (आज तक)" value={salStats.totalPending} sub={salStats.rentPending ? `+ किराया ${fmtINR(salStats.rentPending)}` : `${salStats.activeCount} staff`}  color={C.rose}  onClick={() => navigate('/salary-management')}/>
               <K icon={Users}      label="मासिक देनदारी" value={salStats.totalDue}    sub={`+ किराया ${fmtINR(salStats.rentDue)}`} color={C.blue}/>
-              <K icon={UserCheck}  label="आज हाज़िर"      value={`${attStats.presentToday}/${attStats.expectedStaff}`} sub={`${attStats.checkedOut} ने check-out किया`} color={C.green} onClick={() => navigate('/staff-management')}/>
-              <K icon={XCircle}    label="आज अनुपस्थित"  value={attStats.absentToday} color={C.rose}  onClick={() => navigate('/staff-management')}/>
-              <K icon={AlertTriangle} label="आज लेट"     value={attStats.lateToday}   color={C.amber} onClick={() => navigate('/staff-management')}/>
+              {salDues?.expenses && <K icon={CreditCard} label="इस महीने के ख़र्च" value={salDues.expenses.total} sub={expLine(salDues.expenses.by) || 'बिजली, मेंटेनेंस…'} color={C.purple} onClick={() => navigate('/salary-management?tab=exp')}/>}
+              <K icon={UserCheck}  label="आज हाज़िर"      value={`${attStats.presentToday}/${attStats.expectedStaff}`} sub={`${attStats.checkedOut} ने check-out किया`} color={C.green} onClick={() => navigate(attPage)}/>
+              <K icon={XCircle}    label="आज अनुपस्थित"  value={attStats.absentToday} color={C.rose}  onClick={() => navigate(attPage)}/>
+              <K icon={AlertTriangle} label="आज लेट"     value={attStats.lateToday}   color={C.amber} onClick={() => navigate(attPage)}/>
             </div>
 
             <Panel>
@@ -1273,7 +1293,7 @@ export default function Dashboard({ user }) {
 
         {/* ══════════════════ TAB: INSIGHTS ══════════════════ */}
         {tab === 'insights' && isAdmin && (
-          <div style={{ display:'grid', gap:16 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:16 }}>
             <div className="vp-grid">
               <K icon={Brain}      label="अगले महीने का अनुमान" value={insights.predictedNextMonth} sub="गाड़ियाँ (6 महीने के trend से)" color={C.purple}/>
               <K icon={TrendingUp} label="अनुमानित revenue"    value={insights.predictedRevenue}   color={C.green}/>

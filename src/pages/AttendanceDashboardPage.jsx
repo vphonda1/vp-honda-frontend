@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
-import { ledger, istToday, fmtFull, fmtMonth, rs, nextMonth, MON } from '../utils/salaryLedger';
+import { ledger, leavesOf, istToday, fmtFull, fmtMonth, rs, nextMonth, MON } from '../utils/salaryLedger';
 import { getAssistSession } from '../utils/assistantSession';
 import { tFetch, PinCard } from '../components/SopCommon';
 
@@ -34,16 +34,17 @@ const ST = {
   L: { t: 'देर से', s: 'L', bg: '#ffedd5', fg: '#c2410c' },
   H: { t: 'आधा दिन', s: '½', bg: '#fef9c3', fg: '#854d0e' },
   A: { t: 'नहीं आए', s: 'A', bg: '#fee2e2', fg: '#b91c1c' },
-  V: { t: 'छुट्टी (बताई)', s: 'छु', bg: '#fce7f3', fg: '#9d174d' },
+  V: { t: 'छुट्टी (मंज़ूर)', s: 'छु', bg: '#fce7f3', fg: '#9d174d' },
   W: { t: 'अभी नहीं आए', s: '…', bg: '#f1f5f9', fg: '#475569' },
   S: { t: 'रविवार', s: 'र', bg: '#e0e7ff', fg: '#3730a3' },
   N: { t: '', s: '', bg: 'transparent', fg: '#cbd5e1' },
 };
-function dayStatus(rec, d, today, join, endDate, lateAfter) {
+const cutOf = m => m.absentCut + m.lateCut + m.penCut;              // 🆕 छुट्टी + देरी + बिना मंज़ूरी छुट्टी का जुर्माना
+function dayStatus(rec, d, today, join, endDate, lateAfter, lv) {
   if ((join && d < join) || (endDate && d > endDate) || d > today) return 'N';
   if (rec?.checkInTime) return rec.status === 'Half Day' ? 'H' : (rec.isLate || t5(rec.checkInTime) > lateAfter) ? 'L' : 'P';
-  if (rec && (rec.status === 'Leave')) return 'V';
-  if (wd(d) === 0) return 'S';
+  if (wd(d) === 0 && !(rec && rec.status === 'Leave')) return 'S';
+  if (lv || (rec && rec.status === 'Leave')) return 'V';            // 🆕 छुट्टी पेज पर मंज़ूर
   if (d === today && nowHM() <= '19:00') return 'W';
   return 'A';
 }
@@ -61,11 +62,12 @@ export default function AttendanceDashboardPage() {
   const load = useCallback(async () => {
     setErr('');
     const j = async (p, def) => { try { const r = await fetch(api(p)); return r.ok ? await r.json() : def; } catch { return def; } };
-    const [staff, att, sh, ents, pays] = await Promise.all([
+    const [staff, att, sh, ents, pays, leaves] = await Promise.all([
       j('/api/staff', null), j('/api/attendance', []), j('/api/attendance/shop/settings', {}), j('/api/salary-entities', []), j('/api/salaries', []),
+      j('/api/leaves', []),                                             // 🆕 छुट्टी के आवेदन
     ]);
     if (!staff) setErr('⚠️ Server से कर्मचारी सूची नहीं मिली — internet जाँचें / थोड़ी देर बाद खोलें।');
-    setData({ staff: (staff || []).filter(s => s.active !== false), att: Array.isArray(att) ? att : [], shop: (Array.isArray(sh) ? sh[0] : sh) || {}, ents: Array.isArray(ents) ? ents : [], pays: Array.isArray(pays) ? pays : [] });
+    setData({ staff: (staff || []).filter(s => s.active !== false), att: Array.isArray(att) ? att : [], shop: (Array.isArray(sh) ? sh[0] : sh) || {}, ents: Array.isArray(ents) ? ents : [], pays: Array.isArray(pays) ? pays : [], leaves: Array.isArray(leaves) ? leaves : [] });
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -83,7 +85,9 @@ export default function AttendanceDashboardPage() {
         const d = String(a.date || '').slice(0, 10);
         if (!byDay[d] || (a.checkInTime && !byDay[d].checkInTime)) byDay[d] = a;
       }
-      return { s, e, join: joinRaw, end: ent?.endDate || '', byDay, L: ledger(e, data.pays, data.att, today, data.shop) };
+      const off = {};                                                  // 🆕 मंज़ूर छुट्टी — तारीख़ → आवेदन
+      for (const l of leavesOf(e, data.leaves)) if (l.status === 'approved') for (let d = l.from, i = 0; d <= l.to && i < 100; d = addDay(d, 1), i++) off[d] = l;
+      return { s, e, off, join: joinRaw, end: ent?.endDate || '', byDay, L: ledger(e, data.pays, data.att, today, data.shop, data.leaves) };
     }).sort((a, b) => a.s.name.localeCompare(b.s.name));
   }, [data, today]);
 
@@ -99,6 +103,7 @@ export default function AttendanceDashboardPage() {
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button onClick={load} style={btn('rgba(255,255,255,.15)', '#fff', 'rgba(255,255,255,.3)')} aria-label="ताज़ा करें">🔄</button>
+            <button onClick={() => navigate('/leave')} style={btn('#fff', C.ink)}>🌴 छुट्टी</button>
             <button onClick={() => navigate('/salary-management')} style={btn('#fff', C.ink)}>💵 सैलरी</button>
           </div>
         </div>
@@ -139,7 +144,7 @@ function TodayTab({ people, day, setDay, today, lateAfter, openOne }) {
   const team = work.data?.team || [];
   const rows = people.map(p => {
     const rec = p.byDay[day];
-    const st = dayStatus(rec, day, today, p.join, p.end, lateAfter);
+    const st = dayStatus(rec, day, today, p.join, p.end, lateAfter, p.off[day]);
     const w = team.find(t => String(t.id) === String(p.s.id));
     return { p, rec, st, w };
   }).filter(r => r.st !== 'N');
@@ -230,7 +235,7 @@ function addDay(d, n) { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.get
 
 function monthRow(p, mk, today, lateAfter) {
   const days = monthDays(mk);
-  const cells = days.map(d => ({ d, st: dayStatus(p.byDay[d], d, today, p.join, p.end, lateAfter), rec: p.byDay[d] }));
+  const cells = days.map(d => ({ d, st: dayStatus(p.byDay[d], d, today, p.join, p.end, lateAfter, p.off[d]), rec: p.byDay[d], lv: p.off[d] }));
   const c = k => cells.filter(x => k.includes(x.st)).length;
   const hours = cells.reduce((t, x) => t + (Number(x.rec?.hoursWorked) || 0), 0);
   const m = p.L.months.find(x => x.mk === mk);
@@ -280,7 +285,7 @@ function RegisterTab({ people, mk, setMk, today, lateAfter, openOne }) {
                 <td style={{ padding: '4px 6px', textAlign: 'center', fontWeight: 900, color: C.amber, borderBottom: `1px solid ${C.line}` }}>{r.late}</td>
                 <td style={{ padding: '4px 6px', textAlign: 'center', fontWeight: 900, color: C.red, borderBottom: `1px solid ${C.line}` }}>{r.absent + r.leave}</td>
                 <td style={{ padding: '4px 6px', textAlign: 'center', borderBottom: `1px solid ${C.line}` }}>{r.hours}</td>
-                <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: `1px solid ${C.line}`, color: r.m && (r.m.absentCut + r.m.lateCut) ? C.red : C.sub }}>{r.m ? rs(r.m.absentCut + r.m.lateCut) : '—'}</td>
+                <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: `1px solid ${C.line}`, color: r.m && cutOf(r.m) ? C.red : C.sub }}>{r.m ? rs(cutOf(r.m)) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -289,7 +294,7 @@ function RegisterTab({ people, mk, setMk, today, lateAfter, openOne }) {
       </div>
       <Legend />
       <div style={{ fontSize: 11.5, color: C.sub, marginTop: 6, lineHeight: 1.6 }}>
-        "कटौती" सैलरी खाते वाले नियम से (छुट्टी × प्रति-दिन वेतन + देरी × जुर्माना), और सिर्फ़ उन महीनों में जिनमें हाज़िरी नियम लागू हैं।
+        "कटौती" सैलरी खाते वाले नियम से (छुट्टी × प्रति-दिन वेतन + देरी × जुर्माना + बिना मंज़ूरी छुट्टी का जुर्माना), और सिर्फ़ उन महीनों में जिनमें हाज़िरी नियम लागू हैं।
         किसी की छुट्टी माफ़ करनी हो तो 💵 सैलरी खाते में उस महीने पर "✏️ छुट्टी / देरी बदलें" दबाएँ।
       </div>
     </>
@@ -337,7 +342,7 @@ function OneTab({ people, who, setWho, mk, setMk, today, lateAfter }) {
         </div>
         {m && !m.notStarted && (
           <div style={{ background: C.soft, borderRadius: 10, padding: '8px 10px', marginTop: 8, fontSize: 13, lineHeight: 1.6 }}>
-            💵 वेतन {rs(m.rate)} · कटौती {rs(m.absentCut + m.lateCut)}{m.rulesOn || m.overridden ? '' : ' (इस महीने नियम लागू नहीं)'} · इंसेंटिव {rs(m.incentive + m.bonus)}
+            💵 वेतन {rs(m.rate)} · कटौती {rs(cutOf(m))}{m.penCut ? ` (इसमें बिना मंज़ूरी छुट्टी का जुर्माना ${rs(m.penCut)})` : ''}{m.rulesOn || m.overridden ? '' : ' (इस महीने नियम लागू नहीं)'} · इंसेंटिव {rs(m.incentive + m.bonus)}
             <div>👉 इस महीने {m.running ? 'अभी तक' : ''} बना <b>{rs(m.earned)}</b> · दिया <b>{rs(m.paid)}</b></div>
           </div>
         )}
@@ -359,6 +364,7 @@ function OneTab({ people, who, setWho, mk, setMk, today, lateAfter }) {
             <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.55 }}>
               <span style={{ background: S.bg, color: S.fg, borderRadius: 999, padding: '1px 9px', fontWeight: 900, fontSize: 12 }}>{S.t}</span>
               {c.rec?.checkInTime && <> {t5(c.rec.checkInTime)}{c.rec.checkOutTime ? ` – ${t5(c.rec.checkOutTime)} · ${Number(c.rec.hoursWorked || 0).toFixed(1)} घं` : ''}{c.rec.checkInDistance != null ? <span style={{ color: C.sub }}> · 📍{c.rec.checkInDistance}m</span> : ''}</>}
+              {c.st === 'V' && c.lv && <span style={{ color: C.sub }}> {c.lv.category || ''}{c.lv.reason ? ` — ${c.lv.reason}` : ''} · {c.lv.pay === 'paid' ? 'वेतन नहीं कटा' : 'वेतन कटा'}</span>}
               {w && (
                 <div style={{ color: C.sub, fontSize: 12.5 }}>
                   {rep ? <>📝 रिपोर्ट <b style={{ color: rep.status === 'submitted' ? C.green : C.amber }}>{rep.status === 'submitted' ? 'जमा' : 'अधूरी'}</b>{rep.review?.rating ? ` · ${'★'.repeat(rep.review.rating)}` : ''}</> : c.st !== 'S' && c.st !== 'A' ? <>📝 रिपोर्ट <b style={{ color: C.red }}>नहीं</b></> : null}
@@ -395,7 +401,7 @@ table{width:100%;border-collapse:collapse;margin:6px 0}td,th{border:1px solid #c
   w.document.close();
 }
 const head = t => `<div class="h"><b>${SHOP.name}</b> <span style="font-size:11px;color:#475569">${SHOP.addr}</span><div style="font-size:15px;font-weight:800;margin-top:4px">${esc(t)}</div></div>`;
-const legendTxt = 'P = आए · L = देर से · ½ = आधा दिन · A = नहीं आए · छु = बताई छुट्टी · र = रविवार';
+const legendTxt = 'P = आए · L = देर से · ½ = आधा दिन · A = नहीं आए · छु = मंज़ूर छुट्टी · र = रविवार';
 
 function printDay(rows, day, lateAfter) {
   const tr = rows.map(({ p, rec, st, w }, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.s.name)}</b><br><span style="color:#64748b">${esc(p.s.position || '')}</span></td>
@@ -413,7 +419,7 @@ function printRegister(rows, mk, lateAfter) {
   const days = monthDays(mk);
   const th = days.map(d => `<th class="c" style="${wd(d) === 0 ? 'color:#3730a3' : ''}">${Number(d.slice(8))}</th>`).join('');
   const tr = rows.map(({ p, r }) => `<tr><td style="white-space:nowrap"><b>${esc(p.s.name)}</b></td>${r.cells.map(c => `<td class="c ${c.st === 'N' ? '' : c.st}">${ST[c.st].s}</td>`).join('')}
-<td class="c"><b>${r.present}</b></td><td class="c">${r.late}</td><td class="c">${r.absent + r.leave}</td><td class="c">${r.hours}</td><td class="r">${r.m ? rs(r.m.absentCut + r.m.lateCut) : '—'}</td></tr>`).join('');
+<td class="c"><b>${r.present}</b></td><td class="c">${r.late}</td><td class="c">${r.absent + r.leave}</td><td class="c">${r.hours}</td><td class="r">${r.m ? rs(cutOf(r.m)) : '—'}</td></tr>`).join('');
   openPrint(`Register ${mk}`, `${head(`हाज़िरी रजिस्टर — ${fmtMonth(mk)}`)}
 <table style="font-size:10px"><tr><th>कर्मचारी</th>${th}<th>आए</th><th>देर</th><th>छुट्टी</th><th>घंटे</th><th>कटौती</th></tr>${tr}</table>
 <div class="note">${legendTxt} · देर = ${lateAfter} के बाद · कटौती सैलरी खाते के नियम से</div><div class="sig"><div>तैयार करने वाला</div><div>${SHOP.name} (मालिक)</div></div>`, true);
@@ -430,7 +436,7 @@ function printStaff(p, r, mk, wdays) {
   openPrint(`${p.s.name} ${mk}`, `${head(`कर्मचारी हाज़िरी व काम का रिकॉर्ड — ${fmtMonth(mk)}`)}
 <table><tr><td>नाम</td><td><b>${esc(p.s.name)}</b></td><td>पद</td><td>${esc(p.s.position || '—')}</td></tr><tr><td>काम शुरू</td><td>${fmtFull(p.join)}</td><td>मोबाइल</td><td>${esc(p.s.phone || '—')}</td></tr></table>
 <table><tr><th>आए</th><th>देर से</th><th>आधे दिन</th><th>नहीं आए</th><th>छुट्टी</th><th>कुल घंटे</th></tr><tr><td>${r.present}</td><td>${r.late}</td><td>${r.half}</td><td>${r.absent}</td><td>${r.leave}</td><td>${r.hours}</td></tr></table>
-${m && !m.notStarted ? `<table><tr><td>मासिक वेतन</td><td class="r">${rs(m.rate)}</td><td>छुट्टी कटौती</td><td class="r">${rs(m.absentCut)}</td><td>देरी कटौती</td><td class="r">${rs(m.lateCut)}</td></tr>
+${m && !m.notStarted ? `<table><tr><td>मासिक वेतन</td><td class="r">${rs(m.rate)}</td><td>छुट्टी कटौती</td><td class="r">${rs(m.absentCut)}</td><td>देरी + बिना मंज़ूरी छुट्टी जुर्माना</td><td class="r">${rs(m.lateCut + m.penCut)}</td></tr>
 <tr class="tot"><td>इंसेंटिव/बोनस</td><td class="r">${rs(m.incentive + m.bonus)}</td><td>इस महीने बना</td><td class="r">${rs(m.earned)}</td><td>दिया</td><td class="r">${rs(m.paid)}</td></tr></table>` : ''}
 <table><tr><th>तारीख़</th><th>दिन</th><th>स्थिति</th><th>आए</th><th>गए</th><th>घंटे</th><th>GPS</th><th>रिपोर्ट</th><th>काम</th></tr>${tr}</table>
 <div class="note">${legendTxt}</div><div class="sig"><div>कर्मचारी के हस्ताक्षर</div><div>${SHOP.name} (मालिक)</div></div>`);

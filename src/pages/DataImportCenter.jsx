@@ -9,7 +9,7 @@
 // डेटा आपस में मेल नहीं खाता था. अब सब utils/excelImporters.js के एक ही नियम से.
 // अब पूरे app में import सिर्फ़ यहीं से — पेजों पर import बटन नहीं. पुराने हर बटन के
 // नियम यहीं हैं: स्टॉक और P&L में "🔍 कॉलम ख़ुद मिलाएँ" से वही पुरानी जाँच वाली स्क्रीन,
-// और नीचे 🧾 PDF बिल (Vehicle Tax Invoice / Service PDFs) — Invoice पेज वाला ही parser.
+// और नीचे 🧾 PDF बिल — 🏍️ गाड़ी और 🔧 पार्ट्स/सर्विस Tax Invoice अलग-अलग (utils/invoicePdfImport.js).
 // ════════════════════════════════════════════════════════════════════════════
 import { useState, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -18,11 +18,41 @@ import { IMPORTERS, readWorkbook } from '../utils/excelImporters';
 // भारी हिस्से सिर्फ़ ज़रूरत पर load (app धीमा न हो)
 const StockImportPanel = lazy(() => import('../components/StockImportPanel'));
 const PnlExcelImport   = lazy(() => import('../components/PnlExcelImport'));
+const InvoiceCleanup   = lazy(() => import('../components/InvoiceCleanup'));     // 🧹 दोहरे bill (सिर्फ़ मालिक)
 
 const C = { bg:'#0b1220', card:'rgba(255,255,255,.04)', border:'rgba(255,255,255,.1)', muted:'#94a3b8', dim:'#64748b', green:'#22c55e', red:'#ef4444', amber:'#f59e0b' };
 
 const fmtTime = d => d ? new Date(d).toLocaleString('hi-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
 const LS_LAST = 'vpImportCenterLast';
+
+// 🧾 PDF import का नतीजा — क्या हुआ, क्या नहीं, और आगे क्या करना है
+function PdfResult({ o, retry, busy }) {
+  const st = o.stock, few = (l, k = 6) => l.slice(0, k).join(', ') + (l.length > k ? ` …और ${l.length - k}` : '');
+  const V = [...o.added, ...o.updated].filter(x => x.type === 'vehicle').length, S = o.added.length + o.updated.length - V;
+  const p = (color, t, key) => t && <p key={key || t} style={{ margin:'6px 0 0', fontSize:12, lineHeight:1.6, color, overflowWrap:'anywhere' }}>{t}</p>;
+  return (
+    <div style={{ marginTop:4 }}>
+      {p('#cbd5e1', V + S > 0 && `सेव हुए: 🏍️ गाड़ी ${V} · 🔧 पार्ट्स/सर्विस ${S}`)}
+      {p(C.muted, o.retyped > 0 && `ℹ️ ${o.retyped} PDF दूसरे बटन से चुनी थीं — अंदर देखकर सही type में डालीं`)}
+      {p('#cbd5e1', st.cut > 0 && `📦 stock से ${st.cut} नग घटे`)}
+      {p(C.muted, st.oldBill > 0 && `📦 ${st.oldBill} नग सिर्फ़ गिनती में — ये bill stock भरने से पहले के हैं, इसलिए stock नहीं घटाया`)}
+      {p('#fcd34d', st.zero.length > 0 && `⚠️ इनका stock 0 लिखा है, इसलिए कुछ घटा नहीं — Parts पेज पर असली गिनती भरें: ${few(st.zero)}`)}
+      {p('#fcd34d', st.short.length > 0 && `⚠️ stock कम था, 0 पर रुक गया: ${few(st.short)}`)}
+      {p('#fcd34d', st.notFound.length > 0 && `⚠️ Parts सूची में नहीं हैं (stock नहीं घटा): ${few(st.notFound)}`)}
+      {o.conflicts.map(c => p('#fcd34d', c.why === 'chassis'
+        ? `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यही गाड़ी (chassis) पहले से bill #${c.existing?.number} में है. नया bill सही हो तो पहले पुराना हटाएँ`
+        : `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यह नंबर पहले से ${c.existing?.customer || '—'} (₹${Number(c.existing?.total || 0).toLocaleString('en-IN')}) के bill पर है`, c.file))}
+      {o.warnings.slice(0, 8).map(w => p('#fcd34d', '⚠️ ' + w, w))}
+      {o.errors.slice(0, 8).map(e => p('#fca5a5', '❌ ' + e, e))}
+      {o.errors.length > 8 && p('#fca5a5', `…और ${o.errors.length - 8}`)}
+      {o.failedFiles.length > 0 && (
+        <button onClick={retry} disabled={busy} style={{ marginTop:8, padding:'8px 14px', background:'rgba(239,68,68,.15)', border:'1px solid rgba(239,68,68,.45)', borderRadius:10, color:'#fca5a5', fontWeight:800, fontSize:12.5, cursor:'pointer' }}>
+          🔁 इन {o.failedFiles.length} को फिर से पढ़ें
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function DataImportCenter({ user }) {
   const nav = useNavigate();
@@ -45,6 +75,7 @@ export default function DataImportCenter({ user }) {
   const [pdfType, setPdfType] = useState('vehicle');
   const [pdfProg, setPdfProg] = useState(null);   // { cur, total }
   const [pdfMsg, setPdfMsg]   = useState('');
+  const [pdfOut, setPdfOut]   = useState(null);   // पूरा नतीजा — नए / सुधरे / टकराए / फेल
   const [last] = useState(() => { try { return JSON.parse(localStorage.getItem(LS_LAST) || 'null'); } catch { return null; } });
 
   const onFile = async (e) => {
@@ -134,19 +165,23 @@ export default function DataImportCenter({ user }) {
     } catch (e2) { setErr('Price list preview नहीं खुला: ' + e2.message); }
   };
 
-  // 🧾 PDF बिल — Invoice पेज वाला ही parser और नियम (utils/invoicePdfImport.js)
-  const pickPdf = (type) => { setPdfType(type); setPdfMsg(''); pdfRef.current?.click(); };
-  const onPdf = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
+  // 🧾 PDF बिल — सारे नियम utils/invoicePdfImport.js में
+  const pickPdf = (type) => { setPdfType(type); setPdfMsg(''); setPdfOut(null); pdfRef.current?.click(); };
+  const runPdf = async (files, type) => {
     if (!files.length) return;
+    setPdfMsg(''); setPdfOut(null);
     setPdfProg({ cur: 0, total: files.length });
     try {
       const { importInvoicePDFs } = await import('../utils/invoicePdfImport');
-      const out = await importInvoicePDFs(files, pdfType, (cur, total) => setPdfProg({ cur, total }));
-      setPdfMsg(out.message + (out.errors.length ? '\n' + out.errors.slice(0, 5).join('\n') : ''));
+      const out = await importInvoicePDFs(files, type, (cur, total) => setPdfProg({ cur, total }));
+      setPdfMsg(out.message); setPdfOut(out);
     } catch (e2) { setPdfMsg('❌ ' + e2.message); }
     setPdfProg(null);
+  };
+  const onPdf = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    runPdf(files, pdfType);
   };
 
   const box = { background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:14 };
@@ -246,39 +281,45 @@ export default function DataImportCenter({ user }) {
         <div style={{ ...box, marginTop:18 }}>
           <p style={{ margin:'0 0 4px', fontWeight:900, fontSize:15 }}>🧾 बिल PDF import</p>
           <p style={{ margin:'0 0 10px', fontSize:12, color:C.muted }}>
-            Honda की Tax Invoice PDF — ग्राहक, गाड़ी, parts, रक़म सब अपने आप. जो invoice नंबर पहले से है वह छोड़ दिया जाता है.
-            Service वाली से Reminders की सर्विस-तारीख़ें और parts की गिनती भी अपडेट होती है.
+            एक साथ कई PDF चुन सकते हैं. वही bill दोबारा चुनने पर नया नहीं बनता. पार्ट्स bill से stock घटता है और सर्विस-तारीख़ें Reminders में जाती हैं.
           </p>
           <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
-            <button onClick={() => pickPdf('vehicle')} disabled={!!pdfProg} style={{ padding:'14px 8px', border:'none', borderRadius:12, background:'linear-gradient(135deg,#2563eb,#1d4ed8)', color:'#fff', fontWeight:800, fontSize:13, cursor:'pointer' }}>
-              🏍️ Vehicle Tax Invoice
+            <button onClick={() => pickPdf('vehicle')} disabled={!!pdfProg} style={{ padding:'14px 8px', border:'none', borderRadius:12, background:'linear-gradient(135deg,#ea580c,#c2410c)', color:'#fff', fontWeight:800, fontSize:13, cursor:'pointer', lineHeight:1.5 }}>
+              🏍️ गाड़ी<br/>Tax Invoice
             </button>
-            <button onClick={() => pickPdf('service')} disabled={!!pdfProg} style={{ padding:'14px 8px', border:'none', borderRadius:12, background:'linear-gradient(135deg,#16a34a,#15803d)', color:'#fff', fontWeight:800, fontSize:13, cursor:'pointer' }}>
-              🔧 Service PDFs (कई एक साथ)
+            <button onClick={() => pickPdf('service')} disabled={!!pdfProg} style={{ padding:'14px 8px', border:'none', borderRadius:12, background:'linear-gradient(135deg,#16a34a,#15803d)', color:'#fff', fontWeight:800, fontSize:13, cursor:'pointer', lineHeight:1.5 }}>
+              🔧 पार्ट्स / सर्विस<br/>Tax Invoice
             </button>
           </div>
-          <input ref={pdfRef} type="file" accept=".pdf" multiple onChange={onPdf} style={{ display:'none' }}/>
+          <input ref={pdfRef} type="file" accept=".pdf,application/pdf" multiple onChange={onPdf} style={{ display:'none' }}/>
           {pdfProg && (
             <div style={{ marginTop:10 }}>
-              <p style={{ margin:0, fontSize:12.5, color:'#93c5fd', fontWeight:700 }}>⏳ PDF import: {pdfProg.cur}/{pdfProg.total} — text निकालना → VP Honda parse → सेव</p>
+              <p style={{ margin:0, fontSize:12.5, color:'#93c5fd', fontWeight:700 }}>⏳ PDF import: {pdfProg.cur}/{pdfProg.total} — पेज बंद न करें</p>
               <div style={{ height:6, background:'#334155', borderRadius:4, marginTop:6 }}>
                 <div style={{ height:6, background:'#3b82f6', borderRadius:4, width:`${pdfProg.total ? pdfProg.cur / pdfProg.total * 100 : 0}%` }}/>
               </div>
             </div>
           )}
           {pdfMsg && (
-            <p style={{ margin:'10px 0 0', fontSize:12.5, fontWeight:700, whiteSpace:'pre-line', color: pdfMsg.includes('❌') || pdfMsg.includes('⚠️') ? '#fcd34d' : '#86efac' }}>
+            <p style={{ margin:'10px 0 0', fontSize:13, fontWeight:800, lineHeight:1.7, color: pdfMsg.startsWith('❌') ? '#fca5a5' : '#86efac' }}>
               {pdfMsg} {!pdfMsg.startsWith('❌') && <button onClick={() => nav('/invoice-management')} style={{ background:'none', border:'none', color:'#93c5fd', fontWeight:700, cursor:'pointer' }}>देखें →</button>}
             </p>
           )}
+          {pdfOut && <PdfResult o={pdfOut} busy={!!pdfProg} retry={() => runPdf(pdfOut.failedFiles, pdfType)}/>}
         </div>
+
+        {isAdmin && (
+          <div style={{ ...box, marginTop:16 }}>
+            <Suspense fallback={<p style={{ color:C.muted, fontSize:12 }}>⏳</p>}><InvoiceCleanup/></Suspense>
+          </div>
+        )}
 
         <div style={{ ...box, marginTop:16 }}>
           <p style={{ margin:'0 0 6px', fontWeight:800, fontSize:13 }}>ℹ️ ध्यान दें</p>
           <ul style={{ margin:0, paddingLeft:18, color:C.muted, fontSize:12, lineHeight:1.7 }}>
             <li>क्रम अपने आप सही रहता है: पहले दाम, फिर ग्राहक (बिक्री), फिर स्टॉक — ताकि बिकी गाड़ियाँ स्टॉक से हटें.</li>
             <li>ग्राहक, पुरानी गाड़ियाँ और P&amp;L Excel जैसे हो जाते हैं. ग्राहक बदलने से पहले server अपने आप backup रखता है.</li>
-            <li>Parts में सिर्फ़ नए part जुड़ते हैं — किसी part का stock नहीं बदलता.</li>
+            <li>Excel से Parts में सिर्फ़ नए part जुड़ते हैं — किसी part का stock नहीं बदलता. stock पार्ट्स bill से घटता है.</li>
             <li>"🔍 कॉलम ख़ुद मिलाएँ" — स्टॉक और P&amp;L के लिए वही पुरानी जाँच वाली स्क्रीन: कॉलम हाथ से चुनना, sheet जोड़ना/बदलना.</li>
           </ul>
         </div>

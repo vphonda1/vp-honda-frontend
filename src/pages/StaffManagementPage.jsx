@@ -8,47 +8,18 @@ import {
   Lightbulb, Bell, FileText, ChevronDown, ChevronUp,
   Edit, Lock, Unlock, Eye, EyeOff, Shield, Star
 } from 'lucide-react';
-import html2pdf from 'html2pdf.js';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+import { ledger, istToday, fmtD, fmtFull, fmtMonth, fmtRange, rs } from '../utils/salaryLedger';     // 🆕 सैलरी पेज वाला ही हिसाब
+import { labelOf, printSlip, printForm16 } from '../utils/salaryPrint';
 import { getStableLocation, accuracyHint } from '../utils/stableGps';   // 🆕 स्थिर GPS
+import { authPost } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
+import { unlockAs } from '../utils/apiGuard';     // 🆕 🔒 इसी पन्ने तक किसी और की पहचान
 
-// ════════════════════════════════════════════════════════════════════════════
-// रक़म को शब्दों में — हर पेशेवर salary slip में यह होता है
-// ════════════════════════════════════════════════════════════════════════════
-// (TeamLease की slip में "Thirteen Thousand Five Hundred Fifty Three rupees"
-//  लिखा है — VP Honda की slip में यह नहीं था. बैंक और आयकर, दोनों जगह
-//  शब्दों में रक़म माँगी जाती है.)
-const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten',
-  'Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
-const TENS = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+// ⚠️ पहले यह सूची April से शुरू थी, पर value 1 = January सेव होता था — "December" चुनने पर September दर्ज होता था
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-function twoDigit(n) {
-  if (n < 20) return ONES[n];
-  return (TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '')).trim();
-}
-
-/** भारतीय गिनती में — लाख, हज़ार, सौ */
-export function amountInWords(num) {
-  let n = Math.round(Math.abs(Number(num) || 0));
-  if (n === 0) return 'Zero rupees only';
-  const parts = [];
-  const crore = Math.floor(n / 10000000); n %= 10000000;
-  const lakh  = Math.floor(n / 100000);   n %= 100000;
-  const thou  = Math.floor(n / 1000);     n %= 1000;
-  const hund  = Math.floor(n / 100);      n %= 100;
-  if (crore) parts.push(twoDigit(crore) + ' Crore');
-  if (lakh)  parts.push(twoDigit(lakh) + ' Lakh');
-  if (thou)  parts.push(twoDigit(thou) + ' Thousand');
-  if (hund)  parts.push(ONES[hund] + ' Hundred');
-  if (n)     parts.push(twoDigit(n));
-  return parts.join(' ') + ' rupees only';
-}
-
-
-
-const ADMIN_PASSWORD = 'vphonda@123';
-const MONTHS = ['April','May','June','July','August','September','October','November','December','January','February','March'];
+const LOGIN_STATE = { ok: '✅ password बना है', temp: '⏳ अस्थायी password', pin: '⚠️ अभी पुराना PIN', none: '❌ login नहीं — 🔑 दबाएँ' };
 
 const StaffFormFields = ({ data, setData, showBank = true }) => (
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -116,9 +87,11 @@ const StaffFormFields = ({ data, setData, showBank = true }) => (
           <p className="text-slate-400 text-xs">ये अब "💵 सैलरी व किराया" → कर्मचारी का खाता → ⚙️ ढाँचा में भरे जाते हैं। वहीं से पर्ची और Form 16 बनते हैं।</p>
         </div>
 
-        <div><label className="text-slate-400 text-xs mb-1 block">🔐 Login PIN (4 अंक)</label>
-          <Input type="text" value={data.pin || '1234'} onChange={e => setData({ ...data, pin: e.target.value.replace(/\D/g,'').slice(0,6) })} className="bg-slate-700 text-white border-slate-600" placeholder="1234" maxLength="6" />
-          <p className="text-slate-500 text-xs mt-1">कर्मचारी इस PIN से login करेगा। Default: 1234</p></div>
+        {/* 🆕 PIN की जगह username + password (सर्वर पर) */}
+        <div className="col-span-2 mt-2 bg-blue-900/20 border border-blue-700 rounded-lg p-2">
+          <p className="text-blue-300 text-xs font-bold">🔐 Login</p>
+          <p className="text-slate-300 text-xs">मोबाइल नंबर से login होता है, इसलिए ऊपर फोन सही भरें। पहला password सूची में नाम के आगे 🔑 दबाने से बनता है।</p>
+        </div>
       </>}
     </div>
   );
@@ -127,6 +100,9 @@ export default function StaffManagementPage() {
   const navigateTo = useNavigate();   // 🆕 नए सैलरी खाते पर जाने के लिए
   const [staffList, setStaffList] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState({});
+  const [shopSettings, setShopSettings] = useState(null);
+  const [leaves, setLeaves] = useState([]);              // 🆕 छुट्टी के आवेदन — वेतन के हिसाब में
+  const [attRaw, setAttRaw] = useState([]);              // server वाली पूरी सूची (हिसाब के लिए)
   const [paymentHistory, setPaymentHistory] = useState({});
   const [incentiveData, setIncentiveData] = useState({});
   const [showAddForm, setShowAddForm] = useState(false);
@@ -134,10 +110,9 @@ export default function StaffManagementPage() {
   const [showNotesForm, setShowNotesForm] = useState(false);
   const [showIncentiveForm, setShowIncentiveForm] = useState(false);
   const [showPaySlipModal, setShowPaySlipModal] = useState(false);
-  const [selectedStaffPaySlip, setSelectedStaffPaySlip] = useState(null);
-  const [selectedMonthPaySlip, setSelectedMonthPaySlip] = useState(new Date().getMonth() + 1);
-  const [selectedYearPaySlip, setSelectedYearPaySlip] = useState(new Date().getFullYear());
-  const [paySlipType, setPaySlipType] = useState('monthly');
+  // पर्ची खुलते ही स्क्रीन वहीं पहुँचे (पहले नीचे खुलती थी और दिखती नहीं थी)
+  const slipBox = useCallback(el => el?.scrollIntoView({ behavior: 'smooth', block: 'start' }), []);
+  const [slipMonth, setSlipMonth] = useState('');       // स्टाफ़ की अपनी पर्ची — YYYY-MM
   const [selectedStaffForPayment, setSelectedStaffForPayment] = useState(null);
   const [selectedStaffForNotes, setSelectedStaffForNotes] = useState(null);
   const [selectedStaffForIncentive, setSelectedStaffForIncentive] = useState(null);
@@ -179,21 +154,12 @@ export default function StaffManagementPage() {
     bankAccount: '', ifscCode: '', bankBranch: '', bankName: '', upiId: '',
     emergencyName: '', emergencyPhone: '', emergencyRelation: '',
     hraPercent: 20, daPercent: 10, pfPercent: 12, esiPercent: 0.75, tdsPercent: 0, otherAllowance: 0,
-    pin: '1234'
   };
   const [newStaff, setNewStaff] = useState(emptyStaff);
+  const [logins, setLogins] = useState({});              // 🆕 staffId → {username, state} (सिर्फ़ मालिक)
 
   const [paymentEntry, setPaymentEntry] = useState({
     amount: 0, date: new Date().toISOString().split('T')[0], description: 'Salary Payment'
-  });
-
-  // Manual DA/HRA/PF/ESI/TDS for pay slip (admin can set per slip)
-  const [paySlipExtras, setPaySlipExtras] = useState({
-    da: 0, hra: 0, otherAllowance: 0, pf: 0, esi: 0, tds: 0, otherDeduction: 0,
-    // ⭐ TeamLease की slip जैसी और मदें
-    conveyance: 0, worksAllowance: 0, manualIncentive: 0,
-    // ⭐ हाथ से भरी attendance — पिछले महीनों के लिए, जिनका record app में नहीं है
-    manualPresent: '', manualLate: '',
   });
 
   useEffect(() => { loadData(); }, []);
@@ -291,6 +257,7 @@ export default function StaffManagementPage() {
         });
       });
       setAttendanceRecords(byStaff);
+      setAttRaw(all);
       try { localStorage.setItem('staffAttendance', JSON.stringify(byStaff)); } catch {}
     } catch (err) {
       console.log('Attendance sync failed:', err.message);
@@ -301,27 +268,36 @@ export default function StaffManagementPage() {
   const [salaryEntities, setSalaryEntities] = useState([]);
   const [salaryPayments, setSalaryPayments] = useState([]);            // raw payments from /api/salaries
 
+  const deviceRole = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}')?.role; } catch { return ''; } };
+  // MongoDB PRIMARY — always fetch fresh staff data (🆕 अलग function: पहचान बदले तो दोबारा)
+  const loadShared = async () => {
+    try {
+      const res = await fetch(api('/api/staff'));
+      if (res.ok) { const db = await res.json(); if (db.length > 0) { setStaffList(db); localStorage.setItem('staffData', JSON.stringify(db)); } }
+    } catch {}
+    try { const s = localStorage.getItem('staffData'); if (s && staffList.length === 0) setStaffList(JSON.parse(s)); } catch {}
+
+    // ⭐ Load salary-entities (UNIFIED with Salary Management page)
+    try {
+      fetch(api('/api/leaves')).then(r => (r.ok ? r.json() : [])).then(l => Array.isArray(l) && setLeaves(l)).catch(() => {});
+      const res = await fetch(api('/api/salary-entities'));
+      if (res.ok) { const ents = await res.json(); setSalaryEntities(ents || []); }
+    } catch (e) { console.log('Salary entities load failed:', e.message); }
+
+    // ⭐ Now load salary + attendance from MongoDB (linked to Salary Management)
+    await loadSalaryData();
+    await loadAttendanceData();
+  };
   const loadData = () => {
-    // MongoDB PRIMARY — always fetch fresh staff data
-    (async () => {
-      try {
-        const res = await fetch(api('/api/staff'));
-        if (res.ok) { const db = await res.json(); if (db.length > 0) { setStaffList(db); localStorage.setItem('staffData', JSON.stringify(db)); } }
-      } catch {}
-      try { const s = localStorage.getItem('staffData'); if (s && staffList.length === 0) setStaffList(JSON.parse(s)); } catch {}
-
-      // ⭐ Load salary-entities (UNIFIED with Salary Management page)
-      try {
-        const res = await fetch(api('/api/salary-entities'));
-        if (res.ok) { const ents = await res.json(); setSalaryEntities(ents || []); }
-      } catch (e) { console.log('Salary entities load failed:', e.message); }
-
-      // ⭐ Now load salary + attendance from MongoDB (linked to Salary Management)
-      await loadSalaryData();
-      await loadAttendanceData();
-    })();
+    loadShared();
     // Local-only data
     try { const n = localStorage.getItem('staffNotes'); if (n) setManualNotes(JSON.parse(n)); } catch {}
+    // 🆕 स्टाफ़ के फ़ोन पर हमेशा वही स्टाफ़ जिसका login है (सर्वर भी यही मानता है)
+    let me = {}; try { me = JSON.parse(localStorage.getItem('vpSession') || '{}') || {}; } catch {}
+    if (me.role === 'staff') {
+      localStorage.removeItem('vpAdminSession');
+      localStorage.setItem('vpStaffSession', JSON.stringify({ id: me.staffId, name: me.name, position: me.position }));
+    }
     try { if (localStorage.getItem('vpAdminSession') === 'true') { setIsAdmin(true); setShowLandingPage(false); } } catch {}
     try {
       const ls = localStorage.getItem('vpStaffSession');
@@ -338,83 +314,64 @@ export default function StaffManagementPage() {
     } catch {}
   };
 
-  // ⭐ NEW: Get authoritative monthly salary for a staff member
-  // Priority: salary-entities (active staff entity matching name) > staff.monthlySalary
-  const getEffectiveMonthlySalary = (staff) => {
-    if (!staff) return 0;
-    // Match salary entity by name (case-insensitive trim) and type='staff' and active
-    const match = salaryEntities.find(e =>
-      e.type === 'staff' &&
-      e.active &&
-      String(e.name || '').trim().toLowerCase() === String(staff.name || '').trim().toLowerCase()
-    );
-    if (match && match.monthlyAmount) return Number(match.monthlyAmount);
-    return Number(staff.monthlySalary || 0);
-  };
-
-  // ⭐ Get linked salary entity for a staff member (or null)
-  const getLinkedEntity = (staff) => {
-    if (!staff) return null;
-    return salaryEntities.find(e =>
-      e.type === 'staff' &&
-      e.active &&
-      String(e.name || '').trim().toLowerCase() === String(staff.name || '').trim().toLowerCase()
-    ) || null;
-  };
-
   const saveData = (list) => {
     try { localStorage.setItem('staffData', JSON.stringify(list)); } catch {}
     // Sync to MongoDB (so staff can login from any device)
-    fetch(api('/api/staff/sync'), {
+    return fetch(api('/api/staff/sync'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ staffList: list }),
-    }).catch(e => console.log('Staff sync failed:', e.message));
+    }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`); })
+      .catch(e => alert('⚠️ सर्वर पर सेव नहीं हुआ: ' + e.message + '\n\nपन्ना दोबारा खोलकर फिर करें।'));
   };
   const saveAttendance = (rec) => { try { localStorage.setItem('staffAttendance', JSON.stringify(rec)); } catch {} };
   const savePayments = (pay) => { try { localStorage.setItem('staffPayments', JSON.stringify(pay)); } catch {} };
   const saveNotes = (n) => { try { localStorage.setItem('staffNotes', JSON.stringify(n)); } catch {} };
   const saveIncentives = (i) => { try { localStorage.setItem('staffIncentives', JSON.stringify(i)); } catch {} };
 
-  const handleAdminLogin = () => {
-    if (adminPasswordInput === ADMIN_PASSWORD) {
-      setIsAdmin(true); localStorage.setItem('vpAdminSession', 'true');
+  const handleAdminLogin = async () => {
+    setLoginError('⏳ जाँच रहे हैं…');
+    let bad = '', d = null;
+    try { d = await authPost('/owner-check', { password: adminPasswordInput }); } catch (e) { bad = e.message; }
+    if (!bad) {
+      if (deviceRole() !== 'admin') { unlockAs(d.session); await loadShared(); }   // स्टाफ़ का फ़ोन: पूरी सूची अब मिलेगी
+      else localStorage.setItem('vpAdminSession', 'true');
+      setIsAdmin(true);
       setShowAdminLogin(false); setAdminPasswordInput(''); setLoginError('');
       setShowLandingPage(false);
-    } else { setLoginError('❌ गलत पासवर्ड! दोबारा कोशिश करें।'); }
+    } else { setLoginError(bad); }
   };
   const handleAdminLogout = () => {
+    unlockAs(null); if (deviceRole() !== 'admin') loadShared();
     setIsAdmin(false); localStorage.removeItem('vpAdminSession');
     setShowLandingPage(true);
   };
 
   // ===== STAFF LOGIN/LOGOUT =====
-  const handleStaffLogin = () => {
+  const handleStaffLogin = async () => {
     if (!staffLoginSelectedId) { setStaffLoginError('कृपया अपना नाम चुनें।'); return; }
     const staff = staffList.find(s => String(s.id) === String(staffLoginSelectedId));
     if (!staff) { setStaffLoginError('कर्मचारी नहीं मिला।'); return; }
-    const correctPin = staff.pin || '1234';
-    if (staffLoginPin !== correctPin) { setStaffLoginError('❌ गलत PIN! दोबारा कोशिश करें।'); return; }
+    setStaffLoginError('⏳ जाँच रहे हैं…');
+    try {
+      const d = await authPost('/staff-check', { staffId: staff.id, secret: staffLoginPin });
+      unlockAs(d.session); loadShared();                     // हाज़िरी उन्हीं के नाम से लगे
+    } catch (e) { setStaffLoginError(e.message); return; }
     const session = { id: staff.id, name: staff.name, position: staff.position };
     setLoggedInStaff(session);
-    localStorage.setItem('vpStaffSession', JSON.stringify(session));
+    if (deviceRole() !== 'staff') localStorage.setItem('vpStaffSession', JSON.stringify(session));
     setShowStaffLogin(false); setStaffLoginPin(''); setStaffLoginError('');
     setShowLandingPage(false);
     // Auto-expand their own card
     setExpandedStaff(new Set([staff.id]));
   };
   const handleStaffLogout = () => {
+    unlockAs(null);
     setLoggedInStaff(null); localStorage.removeItem('vpStaffSession');
     setShowLandingPage(true);
   };
 
   const toggleExpand = (staffId) => {
     setExpandedStaff(prev => { const n = new Set(prev); n.has(staffId) ? n.delete(staffId) : n.add(staffId); return n; });
-  };
-
-  const countSundays = (year, month) => {
-    let c = 0; const d = new Date(year, month, 1);
-    while (d.getMonth() === month) { if (d.getDay() === 0) c++; d.setDate(d.getDate() + 1); }
-    return c;
   };
 
   // Time parse helper - handles both "09:30:00" and "02:33:57 pm" formats
@@ -429,160 +386,45 @@ export default function StaffManagementPage() {
     return { h, m };
   };
 
-  const isLateTime = (timeStr) => {
-    const { h, m } = parseTime24(timeStr);
-    return h > 9 || (h === 9 && m > 30);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 💰 SALARY CALCULATION — Smart Rules
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 📜 नियम (User defined):
-  //   • हर महीने में सारे Sundays = PAID OFF (कोई कटौती नहीं, चाहे 4 हों या 5)
-  //   • Sunday के अलावा कोई भी दिन छुट्टी = उस दिन की salary कटेगी
-  //   • Per-day rate = monthlySalary ÷ (total days - sundays)
-  //   • Late penalty only on rules-active months
-  //
-  // 🕊️ Grace Period:
-  //   • Rules सिर्फ shopSettings.attendanceRulesStartDate से लागू होंगे
-  //   • उस से पहले के महीनों में कोई कटौती नहीं (full salary)
-  //   • यह इसलिए कि पुराने महीनों में attendance log नहीं है
-  // ═══════════════════════════════════════════════════════════════════════════
-  const calculateSalaryDetails = (staffId, forMonth = null, forYear = null) => {
-    const staff = staffList.find(s => s.id === staffId);
-    if (!staff) return {};
-
-    const m = forMonth !== null ? forMonth : currentMonth;
-    const y = forYear !== null ? forYear : currentYear;
-
-    // ⭐ UNIFIED: Get monthly salary from salary-entities (or fallback to staff)
-    const linkedEntity = getLinkedEntity(staff);
-    const effectiveMonthlySalary = getEffectiveMonthlySalary(staff);
-
-    const attendance = attendanceRecords[staffId] || [];
-    const incList = incentiveData[staffId] || [];
-    const daysInMonth = new Date(y, m + 1, 0).getDate();
-    const sundays = countSundays(y, m);
-    const workingDaysInMonth = daysInMonth - sundays;   // sundays are paid off
-
-    // ⭐ UNIFIED: Get payments from BOTH paymentHistory (legacy) AND linked salary entity
-    // paymentHistory[staffId] holds payments by staff.id (old system)
-    // salaryPayments holds payments by staffName (new system from Salary Mgmt)
-    const legacyPayments = paymentHistory[staffId] || [];
-    const linkedPayments = (salaryPayments || []).filter(p =>
-      !p.cancelled && (
-        String(p.staffName || '').trim().toLowerCase() === String(staff.name || '').trim().toLowerCase() ||
-        String(p.staffId) === String(staffId)
-      )
-    ).map(p => ({
-      // Normalize to legacy shape
-      date: p.paymentDate,
-      amount: Number(p.amount || 0),
-      type: p.type || 'salary',
-      notes: p.notes || '',
-      _id: p._id,
-      _source: 'salary-mgmt',
-    }));
-
-    // Merge but de-dupe by (date+amount+type) - prefer salary-mgmt source
-    const seen = new Set();
-    const allPayments = [];
-    [...linkedPayments, ...legacyPayments].forEach(p => {
-      const key = `${p.date}|${p.amount}|${p.type || 'salary'}`;
-      if (!seen.has(key)) { seen.add(key); allPayments.push(p); }
-    });
-
-    // 🕊️ Grace Period check: Are rules active for this month?
-    const rulesStart = shopSettings?.attendanceRulesStartDate;  // YYYY-MM-DD
-    const rulesActive = (() => {
-      if (!rulesStart) return false;  // not configured yet
-      const startDate = new Date(rulesStart);
-      const thisMonthStart = new Date(y, m, 1);
-      const startMonthFirst = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
-      return thisMonthStart >= startMonthFirst;
-    })();
-
-    const monthAtt = attendance.filter(a => {
-      const d = new Date(a.date);
-      return d.getMonth() === m && d.getFullYear() === y;
-    });
-    const presentDays = monthAtt.length;
-
-    const today = new Date();
-    const isCurrentMonth = (m === today.getMonth() && y === today.getFullYear());
-    const isFutureMonth = new Date(y, m, 1) > today;
-
-    let elapsedWorkingDays = workingDaysInMonth;
-    if (isCurrentMonth) {
-      let count = 0;
-      for (let d = 1; d <= today.getDate(); d++) {
-        const date = new Date(y, m, d);
-        if (date.getDay() !== 0) count++;  // not Sunday
-      }
-      elapsedWorkingDays = count;
-    } else if (isFutureMonth) {
-      elapsedWorkingDays = 0;
+  // ═════════════════════════════════════════════════════════════════
+  // 💰 वेतन का हिसाब — अब सैलरी पेज वाला ही (utils/salaryLedger.js)
+  //   हाज़िरी, एडवांस, वेतन-बढ़ोतरी, joining की तारीख़, HRA/PF ढाँचा — सब गिनकर.
+  //   पहले यहाँ अलग हिसाब था, इसलिए "शेष" दोनों पेजों पर अलग आता था.
+  // ═════════════════════════════════════════════════════════════════
+  const ledgers = useMemo(() => {
+    const today = istToday(), map = {};
+    for (const st of staffList) {
+      const key = String(st.name || '').trim().toLowerCase();
+      const e = salaryEntities.find(x => x.type === 'staff' && !x.hidden && ((x.staffRef && String(x.staffRef) === String(st.id)) || String(x.name || '').trim().toLowerCase() === key))
+        || { virtual: true, name: st.name, type: 'staff', monthlyAmount: Number(st.monthlySalary) || 0, staffRef: String(st.id), startDate: /^\d{4}-\d{2}-\d{2}/.test(st.joinDate || '') ? st.joinDate.slice(0, 10) : today };
+      map[st.id] = ledger(e, salaryPayments, attRaw, today, shopSettings || {}, leaves);
     }
+    return map;
+  }, [staffList, salaryEntities, salaryPayments, attRaw, shopSettings, leaves]);
 
-    const absentDays = Math.max(0, elapsedWorkingDays - presentDays);
-    const lateDays = monthAtt.filter(a => a.checkInTime && isLateTime(a.checkInTime)).length;
-
-    const perDayRate = workingDaysInMonth > 0 ? (effectiveMonthlySalary / workingDaysInMonth) : 0;
-
-    let salaryDeduction = 0, deductionDays = 0, deductionReason = '', latePenalty = 0;
-
-    if (!rulesActive) {
-      const niceDate = rulesStart
-        ? new Date(rulesStart).toLocaleDateString('en-IN', { month:'long', year:'numeric' })
-        : 'अगले महीने';
-      deductionReason = `🕊️ Grace Period — ${niceDate} से rules लागू होंगे। पुराने महीनों में कोई कटौती नहीं।`;
-    } else if (isFutureMonth) {
-      deductionReason = '🔮 भविष्य का महीना — अभी कोई data नहीं';
-    } else if (presentDays >= elapsedWorkingDays) {
-      deductionReason = `✅ पूरे ${elapsedWorkingDays} working days में उपस्थित — कोई कटौती नहीं`;
-    } else {
-      deductionDays = absentDays;
-      salaryDeduction = absentDays * perDayRate;
-      deductionReason = `${absentDays} दिन छुट्टी × ₹${perDayRate.toFixed(0)}/दिन (Sundays paid off)`;
-      latePenalty = lateDays * (shopSettings?.latePenalty || 50);
-    }
-
-    const totalDeduction = salaryDeduction + latePenalty;
-
-    const monthIncentives = incList.filter(i => i.month === m + 1 && i.year === y);
-    const totalIncentive = monthIncentives.filter(i => i.type === 'incentive').reduce((s, i) => s + parseFloat(i.amount || 0), 0);
-    const totalInsurance = monthIncentives.filter(i => i.type === 'insurance').reduce((s, i) => s + parseFloat(i.amount || 0), 0);
-    const otherBonus = monthIncentives.filter(i => i.type === 'bonus').reduce((s, i) => s + parseFloat(i.amount || 0), 0);
-
-    const netSalary = Math.max(0, effectiveMonthlySalary - totalDeduction + totalIncentive + otherBonus);
-
-    const monthPayments = allPayments.filter(p => {
-      const d = new Date(p.date);
-      return d.getMonth() === m && d.getFullYear() === y;
-    });
-    const totalPayments = monthPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-
+  const calculateSalaryDetails = (staffId) => {
+    const L = ledgers[staffId];
+    if (!L) return {};
+    const mk = istToday().slice(0, 7), t = L.totals;
+    const m = L.months.find(x => x.mk === mk && !x.notStarted);
+    const base = { linkedEntityName: L.e.virtual ? null : L.e.name, monthlySalary: L.rateNow, balance: t.netToday, balanceTo: t.todayTo, monthEndDue: t.netMonthEnd, monthTo: t.monthTo };
+    if (!m) return { ...base, presentDays: 0, absentDays: 0, lateDays: 0, sundays: 0, netSalary: 0, totalDeduction: 0, totalIncentive: 0, totalPayments: 0, payments: [], monthIncentives: [], deductionReason: 'इस महीने का हिसाब अभी शुरू नहीं हुआ' };
+    const cutOn = m.rulesOn || m.overridden || m.absent > 0 || m.penCount > 0;
     return {
-      monthlySalary: effectiveMonthlySalary,                  // ⭐ from salary-entities
-      linkedEntityName: linkedEntity?.name || null,           // ⭐ which entity
-      presentDays, absentDays, sundays,
-      workingDaysInMonth, elapsedWorkingDays,
-      deductionDays, deductionReason, perDayRate,
-      salaryDeduction: salaryDeduction.toFixed(2), lateDays,
-      latePenalty: latePenalty.toFixed(2), extraLateCut: '0.00',
-      totalDeduction: totalDeduction.toFixed(2),
-      totalIncentive, totalInsurance, otherBonus, monthIncentives,
-      totalPayments, netSalary: netSalary.toFixed(2),
-      balance: (netSalary - totalPayments).toFixed(2),
-      payments: monthPayments,
-      rulesActive, rulesStart,
-      isCurrentMonth, isFutureMonth,
+      ...base,
+      presentDays: m.present, absentDays: m.autoAbsent, lateDays: m.late, sundays: m.days.filter(d => d.sun).length,
+      netSalary: m.earned, totalIncentive: m.incentive + m.bonus,
+      totalDeduction: m.absentCut + m.lateCut + m.penCut + m.insurance + m.fine + m.statutory,
+      deductionReason: !cutOn ? `🕊️ हाज़िरी से कटौती अभी लागू नहीं${L.rulesFrom ? ` (${fmtMonth(L.rulesFrom)} से लगेगी)` : ''}`
+        : m.absentCut + m.lateCut + m.penCut === 0 ? `✅ कोई कटौती नहीं${m.leavePaid ? ` (मंज़ूर छुट्टी ${m.leavePaid} दिन)` : ''}` : `छुट्टी ${m.absent} दिन × ${rs(m.perDay)} + देरी ${m.lateCount} बार × ${rs(L.latePenalty)}${m.penCut ? ` + बिना मंज़ूरी छुट्टी ${m.penCount} दिन × ${rs(L.leavePenalty)}` : ''} (रविवार पैसे वाली छुट्टी)`,
+      lateCut: m.lateCut, lateCutCount: m.lateCount,
+      totalPayments: m.paid, payments: m.items.map(p => ({ description: labelOf(p.type, L.e), amount: Number(p.amount) || 0, date: p.day })),
+      monthIncentives: m.extras.map(p => ({ type: p.type, reason: p.notes || labelOf(p.type, L.e), amount: p.amount })),
     };
   };
 
   // ===== ATTENDANCE (📍 GPS LOCATION-BASED) =====
   // Requires user to be within shop's allowed radius
-  const [shopSettings, setShopSettings] = useState(null);
   const [checkInLoading, setCheckInLoading] = useState(null); // staffId being processed
 
   // Load shop settings on mount
@@ -647,6 +489,7 @@ export default function StaffManagementPage() {
       else rec[staffId].push(newEntry);
       setAttendanceRecords(rec);
       saveAttendance(rec);
+      setAttRaw(l => [...l.filter(a => !(String(a.staffId) === String(staffId) && a.date === today)), data.attendance]);     // हिसाब भी तुरंत बदले
     } catch (err) {
       alert('⚠️ ' + err.message);
     }
@@ -683,566 +526,11 @@ export default function StaffManagementPage() {
     }
   };
 
-  // ===== PAYSLIP PDF (Beautiful, Full Page, with optional DA/HRA/PF) =====
-  const downloadPaySlipPDF = () => {
-    if (!selectedStaffPaySlip) { alert('कृपया कर्मचारी चुनें'); return; }
-    const staff = selectedStaffPaySlip;
-    const m = selectedMonthPaySlip, y = selectedYearPaySlip;
-    const mName = MONTHS[m - 1] + ' ' + y;
-    const daysInM = new Date(y, m, 0).getDate();
-    const suns = countSundays(y, m - 1);
-    const wDays = daysInM - suns;
-    const base = staff.monthlySalary;
-    const perDay = base / wDays;    // ⭐ Per working day (not /26)
-    const ex = paySlipExtras; // manual DA/HRA/PF/ESI
-
-    const att = (attendanceRecords[staff.id] || []).filter(a => {
-      const d = new Date(a.date); return d.getMonth() === m - 1 && d.getFullYear() === y;
-    });
-
-    // ⚠️ FIX — पिछले महीनों की attendance app में दर्ज ही नहीं है (attendance
-    // feature बाद में शुरू हुआ). पहले सीधे `att.length` लिया जाता था, इसलिए
-    // पुराने महीने की slip में "1 उपस्थित, 25 अनुपस्थित" जैसा गलत हिसाब आता था
-    // और slip देने लायक ही नहीं रहती थी.
-    //
-    // अब: अगर उस महीने का कोई record नहीं मिला तो **पूरा महीना उपस्थित** माना
-    // जाता है (यही सही मान्यता है — दर्ज न होने का मतलब गैरहाज़िर होना नहीं).
-    // और नीचे form में हाथ से भी भरा जा सकता है, जो सबसे ऊपर रहता है.
-    const autoPresent = att.length;
-    const hasRecords  = autoPresent > 0;
-
-    const mPresent = ex.manualPresent !== '' && ex.manualPresent !== undefined && ex.manualPresent !== null
-      ? Math.max(0, Math.min(wDays, parseInt(ex.manualPresent, 10) || 0)) : null;
-    const mLate = ex.manualLate !== '' && ex.manualLate !== undefined && ex.manualLate !== null
-      ? Math.max(0, parseInt(ex.manualLate, 10) || 0) : null;
-
-    const present = mPresent !== null ? mPresent : (hasRecords ? autoPresent : wDays);
-    const absent  = Math.max(0, wDays - present);
-    const late    = mLate !== null ? mLate
-                  : att.filter(a => a.checkInTime && isLateTime(a.checkInTime)).length;
-
-    // slip पर बताया जाए कि गिनती कहाँ से आई
-    const attSource = mPresent !== null ? 'हाथ से भरी गई'
-                    : hasRecords        ? 'App की attendance से'
-                    : 'Record नहीं — पूरा महीना उपस्थित माना गया';
-
-    // ⭐ Check grace period for this month
-    const rulesStart = shopSettings?.attendanceRulesStartDate;
-    const thisMonthStart = new Date(y, m - 1, 1);
-    const rulesActive = rulesStart && thisMonthStart >= new Date(rulesStart);
-
-    let absDed = 0, deductDesc = '';
-    if (!rulesActive) {
-      absDed = 0;
-      deductDesc = `🕊️ Grace Period — Rules ${rulesStart ? new Date(rulesStart).toLocaleDateString('en-IN', { month:'short', year:'numeric' }) : 'next month'} से लागू होंगे`;
-    } else if (absent === 0) {
-      absDed = 0;
-      deductDesc = `पूरे ${wDays} working days उपस्थित — कोई कटौती नहीं`;
-    } else {
-      // NEW RULE: per-day deduction, Sundays free
-      absDed = absent * perDay;
-      deductDesc = `${absent} दिन absent × ₹${perDay.toFixed(0)}/दिन (Sundays छुट्टी)`;
-    }
-
-    const latePenalty = rulesActive ? late * (shopSettings?.latePenalty || 50) : 0;
-    const extraLate = 0; // removed
-    const manualDed = parseFloat(ex.pf||0) + parseFloat(ex.esi||0) + parseFloat(ex.tds||0) + parseFloat(ex.otherDeduction||0);
-    const totalDed = absDed + latePenalty + extraLate + manualDed;
-    // ⚠️ पहले सिर्फ़ Basic + DA + HRA + Other थे. TeamLease की slip में
-    // Conveyance और Works Allowance अलग मदें हैं — वे भी जोड़ीं.
-    const conveyance     = parseFloat(ex.conveyance || 0);
-    const worksAllowance = parseFloat(ex.worksAllowance || 0);
-    const totalEarnings  = base + parseFloat(ex.da||0) + parseFloat(ex.hra||0)
-                         + parseFloat(ex.otherAllowance||0) + conveyance + worksAllowance;
-
-    const incList = (incentiveData[staff.id] || []).filter(i => i.month === m && i.year === y);
-    // ⚠️ Incentive अब तक सिर्फ़ Incentive/Bonus module से आता था — यानी वहाँ
-    // entry न हो तो slip में incentive की कोई line ही नहीं आती थी.
-    // अब payslip form में हाथ से भी भरा जा सकता है, दोनों जुड़ जाते हैं.
-    const incentive = incList.filter(i => i.type === 'incentive').reduce((s, i) => s + i.amount, 0)
-                    + parseFloat(ex.manualIncentive || 0);
-    const insurance = incList.filter(i => i.type === 'insurance').reduce((s, i) => s + i.amount, 0);
-    const bonus = incList.filter(i => i.type === 'bonus').reduce((s, i) => s + i.amount, 0);
-    const netSalary = Math.max(0, totalEarnings - totalDed + incentive + bonus);
-
-    const fmt = (n) => '&#8377;' + Math.round(n).toLocaleString('en-IN');
-    const amountWords = amountInWords(netSalary);
-
-    // ⚠️ पहले Designation और Department दोनों में `staff.position` ही छपता था,
-    // इसलिए slip पर एक ही शब्द दो बार दिखता. अब department अलग से भरा जाता है;
-    // न भरा हो तो पद से अंदाज़ा लगा लेते हैं — और वही शब्द दोबारा नहीं छपता.
-    const DEPT_BY_ROLE = {
-      'Mechanic':'Service', 'Helper':'Service',
-      'Sales Executive':'Sales', 'Manager':'Administration',
-      'Receptionist':'Front Office', 'Accountant':'Accounts',
-    };
-    const deptName = staff.department
-      || DEPT_BY_ROLE[staff.position]
-      || '—';
-    // slip का अपना नंबर — बाद में मिलान के लिए (जैसे TeamLease का Emp No)
-    const slipNo = `VPH/${String(y).slice(2)}${String(m).padStart(2,'0')}/${String(staff.id || '').slice(-4) || '0001'}`;
-
-    // Pre-build incentive rows to avoid triple-nested templates (babel compat)
-    const incRowsHtml = incList.map((inc, idx) => {
-      const bg = idx % 2 === 0 ? '#fafafa' : 'white';
-      const typeLabel = inc.type === 'incentive' ? 'Incentive' : inc.type === 'insurance' ? 'Insurance' : 'Bonus';
-      const color = inc.type === 'insurance' ? '#dc2626' : '#16a34a';
-      const sign = inc.type === 'insurance' ? '(-)' : '(+)';
-      return '<tr style="background:' + bg + ';"><td style="padding:5px;border-bottom:1px solid #f0f0f0;">' + typeLabel + '</td>'
-        + '<td style="padding:5px;border-bottom:1px solid #f0f0f0;">' + inc.reason + '</td>'
-        + '<td style="padding:5px;text-align:right;font-weight:700;border-bottom:1px solid #f0f0f0;color:' + color + ';">' + sign + ' ' + fmt(inc.amount) + '</td></tr>';
-    }).join('');
-
-    const el = document.createElement('div');
-    el.innerHTML = `
-<div style="font-family:'Segoe UI',Arial,sans-serif;background:#f1f5f9;margin:0;padding:0;">
-
-  <!-- TOP HEADER BAND -->
-  <div style="background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);padding:20px 30px 16px;position:relative;">
-    <div style="position:absolute;top:0;right:0;width:200px;height:100%;background:rgba(255,255,255,0.04);clip-path:polygon(30% 0,100% 0,100% 100%,0% 100%);"></div>
-    <table style="width:100%;">
-      <tr>
-        <td>
-          <div style="color:white;font-size:24px;font-weight:900;letter-spacing:3px;margin-bottom:3px;">🏍️ VP HONDA</div>
-          <div style="color:rgba(255,255,255,0.75);font-size:11px;">Parwaliya Sadak, Bhopal (M.P.) — 462001</div>
-          <div style="color:rgba(255,255,255,0.65);font-size:10px;margin-top:2px;">📞 9713394738 &nbsp;|&nbsp; ✉ vphonda1@gmail.com &nbsp;|&nbsp; GSTIN: 23BCYPD9538B1ZG</div>
-        </td>
-        <td style="text-align:right;vertical-align:top;">
-          <div style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);border-radius:10px;padding:9px 16px;display:inline-block;">
-            <div style="color:rgba(255,255,255,0.7);font-size:9px;letter-spacing:2px;text-transform:uppercase;">Salary Slip</div>
-            <div style="color:white;font-size:15px;font-weight:800;margin-top:2px;">${mName.toUpperCase()}</div>
-          </div>
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <!-- EMPLOYEE INFO -->
-  <div style="margin:10px 18px 0;background:white;border-radius:10px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,0.07);">
-    <div style="background:#eff6ff;padding:7px 14px;border-bottom:1px solid #dbeafe;">
-      <span style="color:#1e40af;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">👤 Employee Details</span>
-    </div>
-    <div style="padding:10px 14px;">
-      <table style="width:100%;font-size:11px;border-collapse:collapse;">
-        <tr>
-          <td style="padding:3px 8px 3px 0;color:#64748b;width:16%;">Name</td>
-          <td style="padding:3px 8px 3px 0;font-weight:700;color:#0f172a;font-size:13px;width:34%;">${staff.name}</td>
-          <td style="padding:3px 8px 3px 0;color:#64748b;width:16%;">Designation</td>
-          <td style="padding:3px 0;font-weight:600;color:#1e3a8a;">${staff.position}</td>
-        </tr>
-        <tr>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Employee ID</td>
-          <td style="padding:3px 8px 3px 0;font-weight:600;">${slipNo}</td>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Department</td>
-          <td style="padding:3px 0;">${deptName}</td>
-        </tr>
-        <tr>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Mobile / PAN</td>
-          <td style="padding:3px 8px 3px 0;">${staff.phone || '—'} &nbsp;|&nbsp; ${staff.panNo || '—'}</td>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Date of Joining</td>
-          <td style="padding:3px 0;">${staff.joinDate ? new Date(staff.joinDate).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' }) : '—'}</td>
-        </tr>
-        <tr>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Aadhar</td>
-          <td style="padding:3px 8px 3px 0;">${staff.aadharNo || '—'}</td>
-          <td style="padding:3px 8px 3px 0;color:#64748b;">Pay Period</td>
-          <td style="padding:3px 0;font-weight:600;">${mName} &nbsp;(${daysInM} days)</td>
-        </tr>
-        ${(staff.bankAccount||staff.bankName) ? `<tr style="background:#f8fafc;"><td style="padding:4px 8px 4px 0;color:#64748b;">Bank A/C</td><td style="padding:4px 8px 4px 0;font-weight:600;color:#0369a1;">${staff.bankAccount||'—'} &nbsp;(${staff.ifscCode||'—'})</td><td style="padding:4px 8px 4px 0;color:#64748b;">Bank / Branch</td><td style="padding:4px 0;">${staff.bankName||'—'} &nbsp;|&nbsp; ${staff.bankBranch||'—'}</td></tr>` : ''}
-      </table>
-    </div>
-  </div>
-
-  <!-- ⚠️ Attendance का 6-box menu हटा दिया गया —
-       कारण: पुराने महीनों का record app में नहीं है, इसलिए slip पर
-       "1 उपस्थित, 25 अनुपस्थित" जैसा गलत हिसाब छपता था. गिनती अब सिर्फ़
-       Deductions में इस्तेमाल होती है, slip पर नहीं दिखती. -->
-
-  <!-- EARNINGS + DEDUCTIONS -->
-  <div style="margin:6px 18px 0;display:flex;gap:10px;">
-    <div style="flex:1;background:white;border-radius:10px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,0.07);">
-      <div style="background:#f0fdf4;padding:7px 14px;border-bottom:2px solid #16a34a;"><span style="color:#15803d;font-size:10px;font-weight:700;text-transform:uppercase;">💰 Earnings</span></div>
-      <div style="padding:8px 10px;">
-        <table style="width:100%;font-size:11px;border-collapse:collapse;">
-          <tr><td style="padding:6px 5px;background:#f9fafb;">Basic Salary</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;font-weight:700;color:#1a3a6e;">${fmt(base)}</td></tr>
-          ${parseFloat(ex.da)>0 ? `<tr><td style="padding:6px 5px;border-bottom:1px solid #f5f5f5;">Dearness Allowance (DA)</td><td style="padding:6px 5px;text-align:right;border-bottom:1px solid #f5f5f5;">${fmt(ex.da)}</td></tr>` : ''}
-          ${parseFloat(ex.hra)>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;">House Rent Allowance (HRA)</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;">${fmt(ex.hra)}</td></tr>` : ''}
-          ${conveyance>0 ? `<tr><td style="padding:6px 5px;border-bottom:1px solid #f5f5f5;">Conveyance</td><td style="padding:6px 5px;text-align:right;border-bottom:1px solid #f5f5f5;">${fmt(conveyance)}</td></tr>` : ''}
-          ${worksAllowance>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;">Works Allowance</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;">${fmt(worksAllowance)}</td></tr>` : ''}
-          ${parseFloat(ex.otherAllowance)>0 ? `<tr><td style="padding:6px 5px;border-bottom:1px solid #f5f5f5;">Other Allowance</td><td style="padding:6px 5px;text-align:right;border-bottom:1px solid #f5f5f5;">${fmt(ex.otherAllowance)}</td></tr>` : ''}
-          ${incentive>0 ? `<tr><td style="padding:6px 5px;color:#15803d;font-weight:600;">⭐ Incentive</td><td style="padding:6px 5px;text-align:right;font-weight:700;color:#16a34a;">+${fmt(incentive)}</td></tr>` : ''}
-          ${bonus>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;color:#7c3aed;font-weight:600;">🎁 Bonus</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;font-weight:700;color:#7c3aed;">+${fmt(bonus)}</td></tr>` : ''}
-          <tr style="background:#dcfce7;"><td style="padding:8px 5px;font-weight:700;color:#15803d;font-size:12px;">GROSS TOTAL</td><td style="padding:8px 5px;text-align:right;font-weight:900;color:#15803d;font-size:12px;">${fmt(totalEarnings+incentive+bonus)}</td></tr>
-        </table>
-      </div>
-    </div>
-    <div style="flex:1;background:white;border-radius:10px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,0.07);">
-      <div style="background:#fef2f2;padding:7px 14px;border-bottom:2px solid #dc2626;"><span style="color:#dc2626;font-size:10px;font-weight:700;text-transform:uppercase;">💸 Deductions</span></div>
-      <div style="padding:8px 10px;">
-        <table style="width:100%;font-size:11px;border-collapse:collapse;">
-          <tr><td style="padding:6px 5px;background:#f9fafb;">Absent Deduction<div style="font-size:8.5px;color:#94a3b8;">${deductDesc}</div></td><td style="padding:6px 5px;background:#f9fafb;text-align:right;font-weight:600;color:#dc2626;">${fmt(absDed)}</td></tr>
-          ${late>0 ? `<tr><td style="padding:6px 5px;border-bottom:1px solid #f5f5f5;">Late Penalty (${late}×₹50)</td><td style="padding:6px 5px;text-align:right;color:#dc2626;border-bottom:1px solid #f5f5f5;">${fmt(latePenalty)}</td></tr>` : ''}
-          ${parseFloat(ex.pf)>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;">Provident Fund (PF)</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;color:#dc2626;">${fmt(ex.pf)}</td></tr>` : ''}
-          ${parseFloat(ex.esi)>0 ? `<tr><td style="padding:6px 5px;border-bottom:1px solid #f5f5f5;">ESI</td><td style="padding:6px 5px;text-align:right;color:#dc2626;border-bottom:1px solid #f5f5f5;">${fmt(ex.esi)}</td></tr>` : ''}
-          ${parseFloat(ex.tds)>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;">TDS</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;color:#dc2626;">${fmt(ex.tds)}</td></tr>` : ''}
-          ${insurance>0 ? `<tr><td style="padding:6px 5px;color:#0369a1;font-weight:600;">🛡️ Insurance</td><td style="padding:6px 5px;text-align:right;font-weight:700;color:#0369a1;">${fmt(insurance)}</td></tr>` : ''}
-          ${parseFloat(ex.otherDeduction)>0 ? `<tr><td style="padding:6px 5px;background:#f9fafb;">Other</td><td style="padding:6px 5px;background:#f9fafb;text-align:right;color:#dc2626;">${fmt(ex.otherDeduction)}</td></tr>` : ''}
-          <tr style="background:#fee2e2;"><td style="padding:8px 5px;font-weight:700;color:#dc2626;font-size:12px;">TOTAL DEDUCTIONS</td><td style="padding:8px 5px;text-align:right;font-weight:900;color:#dc2626;font-size:12px;">${fmt(totalDed)}</td></tr>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- NET SALARY -->
-  <div style="margin:6px 18px 0;background:linear-gradient(135deg,#064e3b,#065f46,#059669);border-radius:12px;padding:13px 22px;box-shadow:0 6px 20px rgba(5,150,105,0.3);position:relative;overflow:hidden;">
-    <div style="position:absolute;top:-15px;right:-15px;width:90px;height:90px;background:rgba(255,255,255,0.06);border-radius:50%;"></div>
-    <table style="width:100%;"><tr>
-      <td><div style="color:rgba(255,255,255,0.75);font-size:10px;font-weight:600;letter-spacing:2px;text-transform:uppercase;">💵 Net Salary Payable</div>
-        <div style="color:white;font-size:34px;font-weight:900;margin-top:2px;">${fmt(netSalary)}</div>
-        ${incentive+bonus>0?`<div style="color:rgba(255,255,255,0.7);font-size:9px;margin-top:2px;">⭐ Incentive/Bonus: +₹${Math.round(incentive+bonus).toLocaleString('en-IN')}</div>`:''}
-      </td>
-      <td style="text-align:right;vertical-align:middle;">
-        <div style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:8px 12px;display:inline-block;">
-          <div style="color:rgba(255,255,255,0.7);font-size:9px;">Per Day</div>
-          <div style="color:white;font-size:13px;font-weight:700;">${fmt(perDay)}</div>
-        </div>
-      </td>
-    </tr></table>
-  </div>
-
-  ${incList.length>0?`
-  <div style="margin:6px 18px 0;background:white;border-radius:10px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,0.07);">
-    <div style="background:#fdf4ff;padding:7px 14px;border-bottom:2px solid #9333ea;"><span style="color:#7e22ce;font-size:10px;font-weight:700;text-transform:uppercase;">⭐ Incentive / Bonus / Insurance</span></div>
-    <div style="padding:8px 14px;"><table style="width:100%;font-size:10px;border-collapse:collapse;">
-      <tr style="background:#f3f4f6;"><td style="padding:5px;font-weight:700;">Type</td><td style="padding:5px;font-weight:700;">Reason</td><td style="padding:5px;text-align:right;font-weight:700;">Amount</td></tr>
-      ${incRowsHtml}
-    </table></div>
-  </div>` : ''}
-
-  <!-- ⚠️ पहले "Amount in Words" और signature साथ-साथ (बग़ल में) थे, इसलिए
-       पन्ना एक तरफ़ भारी लगता था और नीचे ख़ाली जगह बच जाती थी.
-       अब Amount in Words पूरी चौड़ाई में, और signature उसके नीचे — पन्ना बराबर. -->
-
-  <!-- AMOUNT IN WORDS + SUMMARY (पूरी चौड़ाई) -->
-  <div style="margin:6px 18px 0;background:white;border-radius:10px;padding:9px 14px;box-shadow:0 3px 12px rgba(0,0,0,0.07);border-left:4px solid #16a34a;">
-    <table style="width:100%;">
-      <tr>
-        <td style="vertical-align:top;width:52%;padding-right:14px;">
-          <div style="font-size:9px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">Amount in Words</div>
-          <div style="font-size:12px;font-weight:700;color:#0f172a;line-height:1.5;">${amountWords}</div>
-        </td>
-        <td style="vertical-align:top;width:48%;border-left:1px solid #f1f5f9;padding-left:14px;">
-          <table style="width:100%;font-size:9px;color:#64748b;border-collapse:collapse;">
-            <tr>
-              <td style="padding:2px 6px 2px 0;">Working Days</td><td style="padding:2px 12px 2px 0;font-weight:700;color:#334155;">${wDays}</td>
-              <td style="padding:2px 6px 2px 0;">Paid Days</td><td style="padding:2px 0;font-weight:700;color:#334155;">${present}</td>
-            </tr>
-            <tr>
-              <td style="padding:2px 6px 2px 0;">LOP</td><td style="padding:2px 12px 2px 0;font-weight:700;color:#334155;">${absent}</td>
-              <td style="padding:2px 6px 2px 0;">Per Day</td><td style="padding:2px 0;font-weight:700;color:#334155;">${fmt(perDay)}</td>
-            </tr>
-            <tr>
-              <td style="padding:2px 6px 2px 0;">Pay Mode</td><td style="padding:2px 12px 2px 0;font-weight:700;color:#334155;">${staff.bankName ? 'Bank Transfer' : 'Cash'}</td>
-              <td style="padding:2px 6px 2px 0;">Slip No.</td><td style="padding:2px 0;font-weight:700;color:#334155;">${slipNo}</td>
-            </tr>
-          </table>
-          <div style="font-size:7.5px;color:#94a3b8;margin-top:5px;">Attendance: ${attSource}</div>
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <!-- SIGNATURES (उसी के नीचे, पूरी चौड़ाई) -->
-  <div style="margin:6px 18px 0;background:white;border-radius:10px;padding:10px 14px 8px;box-shadow:0 3px 12px rgba(0,0,0,0.07);">
-    <table style="width:100%;">
-      <tr>
-        <td style="text-align:center;width:50%;vertical-align:bottom;">
-          <div style="border-top:2px solid #e2e8f0;padding-top:5px;margin-top:26px;width:70%;margin-left:auto;margin-right:auto;">
-            <div style="font-size:10.5px;color:#374151;font-weight:600;">${staff.name}</div>
-            <div style="font-size:8.5px;color:#94a3b8;">Employee Signature</div>
-          </div>
-        </td>
-        <td style="text-align:center;width:50%;vertical-align:bottom;">
-          <div style="border-top:2px solid #e2e8f0;padding-top:5px;margin-top:26px;width:70%;margin-left:auto;margin-right:auto;">
-            <div style="font-size:10.5px;color:#374151;font-weight:600;">Authorised Signatory</div>
-            <div style="font-size:8.5px;color:#94a3b8;">VP Honda, Bhopal</div>
-          </div>
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <!-- FOOTER -->
-  <div style="background:linear-gradient(90deg,#0f172a,#1e3a8a);color:rgba(255,255,255,0.6);padding:9px 18px;text-align:center;font-size:9px;">
-    This is a computer-generated salary slip &nbsp;|&nbsp; VP Honda Dealership © ${y} &nbsp;|&nbsp; ${slipNo} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString('en-IN')}
-  </div>
-</div>`;
-
-    html2pdf().set({
-      margin: 0, filename: `SalarySlip_${staff.name}_${mName}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
-    }).from(el).save();
-  };
-
-  // ===== FORM 16 PDF (Beautiful Full Page) =====
-  const downloadForm16PDF = () => {
-    if (!selectedStaffPaySlip) { alert('कृपया कर्मचारी चुनें'); return; }
-    const staff = selectedStaffPaySlip;
-    const yr = `${selectedYearPaySlip}-${selectedYearPaySlip + 1}`;
-
-    // Calculate 12 months salary data
-    let annualSalary = 0, annualIncentive = 0, annualInsurance = 0, annualBonus = 0, annualAbsDed = 0, annualLatePen = 0;
-    const monthlyBreakdown = [];
-    const rulesStart = shopSettings?.attendanceRulesStartDate;
-
-    for (let mo = 1; mo <= 12; mo++) {
-      const base = staff.monthlySalary;
-      const dInM = new Date(selectedYearPaySlip, mo, 0).getDate();
-      const suns = countSundays(selectedYearPaySlip, mo - 1);
-      const wDays = dInM - suns;
-      const att = (attendanceRecords[staff.id] || []).filter(a => {
-        const d = new Date(a.date); return d.getMonth() === mo - 1 && d.getFullYear() === selectedYearPaySlip;
-      });
-      const present = att.length;
-      const absent = Math.max(0, wDays - present);
-      const late = att.filter(a => a.checkInTime && isLateTime(a.checkInTime)).length;
-      const perDay = base / wDays;
-
-      // ⭐ Grace period check per month
-      const thisMonthStart = new Date(selectedYearPaySlip, mo - 1, 1);
-      const rulesActive = rulesStart && thisMonthStart >= new Date(rulesStart);
-
-      let absDed = 0, latePen = 0;
-      if (rulesActive) {
-        absDed = absent * perDay;  // simple per-day deduction
-        latePen = late * (shopSettings?.latePenalty || 50);
-      }
-      const incMo = (incentiveData[staff.id] || []).filter(i => i.month === mo && i.year === selectedYearPaySlip);
-      const inc = incMo.filter(i => i.type === 'incentive').reduce((s, i) => s + i.amount, 0);
-      const ins = incMo.filter(i => i.type === 'insurance').reduce((s, i) => s + i.amount, 0);
-      const bon = incMo.filter(i => i.type === 'bonus').reduce((s, i) => s + i.amount, 0);
-      const net = Math.max(0, base - absDed - latePen + inc + bon - ins);
-      annualSalary += base; annualIncentive += inc; annualInsurance += ins;
-      annualBonus += bon; annualAbsDed += absDed; annualLatePen += latePen;
-      monthlyBreakdown.push({ mo, present, absent, late, absDed, latePen, inc, bon, ins, net, rulesActive });
-    }
-    const totalNet = annualSalary - annualAbsDed - annualLatePen + annualIncentive + annualBonus - annualInsurance;
-    const fmt = (n) => 'Rs.' + Math.round(n).toLocaleString('en-IN');
-
-    // Pre-build monthly rows to avoid triple-nested templates
-    const monthRowsHtml = monthlyBreakdown.map((row, idx) => {
-      const bg = idx % 2 === 0 ? '#f9fafb' : 'white';
-      const absentColor = row.absent > 0 ? '#dc2626' : '#64748b';
-      const absentW = row.absent > 0 ? 'font-weight:600;' : '';
-      const lateColor = row.late > 0 ? '#ea580c' : '#64748b';
-      const dedAmt = (row.absDed + row.latePen) > 0 ? '- Rs.' + Math.round(row.absDed + row.latePen).toLocaleString('en-IN') : '&mdash;';
-      const incAmt = (row.inc + row.bon) > 0 ? '+ Rs.' + Math.round(row.inc + row.bon).toLocaleString('en-IN') : '&mdash;';
-      return '<tr style="background:' + bg + ';">'
-        + '<td style="padding:8px 10px;font-weight:600;">' + MONTHS[row.mo - 1] + '</td>'
-        + '<td style="padding:8px;text-align:center;color:#16a34a;font-weight:600;">' + row.present + '</td>'
-        + '<td style="padding:8px;text-align:center;color:' + absentColor + ';' + absentW + '">' + row.absent + '</td>'
-        + '<td style="padding:8px;text-align:center;color:' + lateColor + ';">' + row.late + '</td>'
-        + '<td style="padding:8px;text-align:right;">Rs.' + Math.round(staff.monthlySalary).toLocaleString('en-IN') + '</td>'
-        + '<td style="padding:8px;text-align:right;color:' + ((row.absDed+row.latePen)>0?'#dc2626':'#64748b') + ';">' + dedAmt + '</td>'
-        + '<td style="padding:8px;text-align:right;color:' + ((row.inc+row.bon)>0?'#16a34a':'#64748b') + ';">' + incAmt + '</td>'
-        + '<td style="padding:8px 10px;text-align:right;font-weight:700;color:#1e3a8a;">Rs.' + Math.round(row.net).toLocaleString('en-IN') + '</td>'
-        + '</tr>';
-    }).join('');
-
-    const el = document.createElement('div');
-    el.innerHTML = `
-<div style="font-family:'Segoe UI',Arial,sans-serif;background:#f1f5f9;margin:0;padding:0;">
-
-  <!-- HEADER -->
-  <div style="background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);padding:30px 40px 22px;">
-    <table style="width:100%;">
-      <tr>
-        <td>
-          <div style="color:white;font-size:28px;font-weight:900;letter-spacing:3px;">🏍️ VP HONDA</div>
-          <div style="color:rgba(255,255,255,0.7);font-size:11px;margin-top:3px;">Parwaliya Sadak, Bhopal (M.P.) — 462001</div>
-          <div style="color:rgba(255,255,255,0.6);font-size:10px;margin-top:2px;">GSTIN: 23BCYPD9538B1ZG &nbsp;|&nbsp; 📞 9713394738</div>
-        </td>
-        <td style="text-align:right;vertical-align:top;">
-          <div style="background:rgba(255,255,255,0.13);border:1.5px solid rgba(255,255,255,0.25);border-radius:12px;padding:14px 22px;display:inline-block;">
-            <div style="color:white;font-size:22px;font-weight:900;letter-spacing:2px;">FORM 16</div>
-            <div style="color:rgba(255,255,255,0.7);font-size:10px;margin-top:3px;">Certificate of Salary Income</div>
-            <div style="color:rgba(255,255,255,0.8);font-size:11px;font-weight:700;margin-top:4px;">Assessment Year: ${yr}</div>
-          </div>
-        </td>
-      </tr>
-    </table>
-    <div style="margin-top:14px;height:1px;background:linear-gradient(90deg,rgba(255,255,255,0.3),rgba(255,255,255,0.05));"></div>
-    <div style="margin-top:10px;font-size:10px;color:rgba(255,255,255,0.5);">u/s 203 of the Income Tax Act, 1961 &nbsp;|&nbsp; Financial Year: ${selectedYearPaySlip}-${selectedYearPaySlip + 1}</div>
-  </div>
-
-  <!-- EMPLOYER + EMPLOYEE INFO -->
-  <div style="margin:20px 24px 0;display:flex;gap:16px;">
-    <div style="flex:1;background:white;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-      <div style="background:#eff6ff;padding:9px 16px;border-bottom:2px solid #2563eb;">
-        <span style="color:#1e40af;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">🏢 Employer Details</span>
-      </div>
-      <div style="padding:14px 16px;font-size:12px;">
-        <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:4px 0;color:#64748b;width:40%;">Name</td><td style="font-weight:700;color:#0f172a;">VP HONDA DEALERSHIP</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">Address</td><td>Parwaliya Sadak, Bhopal (M.P.)</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">GSTIN</td><td style="font-weight:600;color:#2563eb;">23BCYPD9538B1ZG</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">Period</td><td style="font-weight:600;">FY ${yr}</td></tr>
-        </table>
-      </div>
-    </div>
-    <div style="flex:1;background:white;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-      <div style="background:#f0fdf4;padding:9px 16px;border-bottom:2px solid #16a34a;">
-        <span style="color:#15803d;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">👤 Employee Details</span>
-      </div>
-      <div style="padding:14px 16px;font-size:12px;">
-        <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:4px 0;color:#64748b;width:40%;">Name</td><td style="font-weight:700;color:#0f172a;font-size:14px;">${staff.name}</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">Designation</td><td style="font-weight:600;">${staff.position}</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">PAN No.</td><td style="font-weight:600;color:#2563eb;">${staff.panNo || 'Not Provided'}</td></tr>
-          <tr><td style="padding:4px 0;color:#64748b;">Aadhar</td><td>${staff.aadharNo || '—'}</td></tr>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  ${(staff.bankAccount || staff.bankName) ? `
-  <!-- BANK DETAILS -->
-  <div style="margin:16px 24px 0;background:white;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-    <div style="background:#f0f9ff;padding:9px 16px;border-bottom:2px solid #0369a1;">
-      <span style="color:#0369a1;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">🏦 Bank Account Details</span>
-    </div>
-    <div style="padding:14px 20px;font-size:12px;">
-      <table style="width:100%;border-collapse:collapse;">
-        <tr>
-          <td style="padding:5px;color:#64748b;width:20%;">Account No.</td>
-          <td style="padding:5px;font-weight:700;color:#0369a1;width:30%;">${staff.bankAccount || '—'}</td>
-          <td style="padding:5px;color:#64748b;width:20%;">IFSC Code</td>
-          <td style="padding:5px;font-weight:700;color:#0369a1;">${staff.ifscCode || '—'}</td>
-        </tr>
-        <tr>
-          <td style="padding:5px;color:#64748b;">Bank Name</td>
-          <td style="padding:5px;">${staff.bankName || '—'}</td>
-          <td style="padding:5px;color:#64748b;">Branch</td>
-          <td style="padding:5px;">${staff.bankBranch || '—'}</td>
-        </tr>
-      </table>
-    </div>
-  </div>` : ''}
-
-  <!-- ANNUAL SUMMARY -->
-  <div style="margin:16px 24px 0;background:white;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-    <div style="background:#fdf4ff;padding:9px 16px;border-bottom:2px solid #9333ea;">
-      <span style="color:#7e22ce;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">📊 Annual Salary Statement — FY ${yr}</span>
-    </div>
-    <div style="padding:16px 20px;">
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
-        <tr style="background:#f8fafc;">
-          <td style="padding:10px;font-weight:700;border-bottom:2px solid #e2e8f0;">Description</td>
-          <td style="padding:10px;text-align:right;font-weight:700;border-bottom:2px solid #e2e8f0;">Amount (₹)</td>
-        </tr>
-        <tr>
-          <td style="padding:11px 10px;border-bottom:1px solid #f0f0f0;">
-            Annual Basic Salary (12 months × ${fmt(staff.monthlySalary)})
-          </td>
-          <td style="padding:11px 10px;text-align:right;font-weight:600;border-bottom:1px solid #f0f0f0;">${fmt(annualSalary)}</td>
-        </tr>
-        ${annualIncentive + annualBonus > 0 ? `
-        <tr style="background:#f0fdf4;">
-          <td style="padding:11px 10px;border-bottom:1px solid #f0f0f0;color:#15803d;font-weight:600;">+ Total Incentive & Bonus</td>
-          <td style="padding:11px 10px;text-align:right;font-weight:700;color:#16a34a;border-bottom:1px solid #f0f0f0;">+ ${fmt(annualIncentive + annualBonus)}</td>
-        </tr>` : ''}
-        <tr style="background:#fef2f2;">
-          <td style="padding:11px 10px;border-bottom:1px solid #f0f0f0;color:#dc2626;font-weight:600;">
-            − Total Deductions (Absent: ${fmt(annualAbsDed)} + Late: ${fmt(annualLatePen)}${annualInsurance > 0 ? ' + Insurance: ' + fmt(annualInsurance) : ''})
-          </td>
-          <td style="padding:11px 10px;text-align:right;font-weight:700;color:#dc2626;border-bottom:1px solid #f0f0f0;">− ${fmt(annualAbsDed + annualLatePen + annualInsurance)}</td>
-        </tr>
-        <tr style="background:linear-gradient(90deg,#dcfce7,#f0fdf4);">
-          <td style="padding:14px 10px;font-weight:800;color:#15803d;font-size:15px;border-radius:0 0 0 8px;">
-            ✅ NET ANNUAL SALARY RECEIVED
-          </td>
-          <td style="padding:14px 10px;text-align:right;font-weight:900;color:#15803d;font-size:18px;border-radius:0 0 8px 0;">${fmt(totalNet)}</td>
-        </tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- MONTH-WISE TABLE -->
-  <div style="margin:16px 24px 0;background:white;border-radius:14px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-    <div style="background:#eff6ff;padding:9px 16px;border-bottom:2px solid #2563eb;">
-      <span style="color:#1e40af;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">📅 Month-wise Salary Breakup</span>
-    </div>
-    <div style="padding:0;">
-      <table style="width:100%;border-collapse:collapse;font-size:10px;">
-        <tr style="background:#1e3a8a;color:white;">
-          <td style="padding:9px 10px;font-weight:700;">Month</td>
-          <td style="padding:9px 8px;text-align:center;font-weight:700;">Present</td>
-          <td style="padding:9px 8px;text-align:center;font-weight:700;">Absent</td>
-          <td style="padding:9px 8px;text-align:center;font-weight:700;">Late</td>
-          <td style="padding:9px 8px;text-align:right;font-weight:700;">Basic</td>
-          <td style="padding:9px 8px;text-align:right;font-weight:700;">Deduction</td>
-          <td style="padding:9px 8px;text-align:right;font-weight:700;">Incentive</td>
-          <td style="padding:9px 10px;text-align:right;font-weight:700;">Net</td>
-        </tr>
-        ${monthRowsHtml}
-        <tr style="background:#1e3a8a;color:white;font-weight:700;">
-          <td style="padding:10px;">ANNUAL TOTAL</td>
-          <td colspan="3" style="text-align:center;">—</td>
-          <td style="padding:10px;text-align:right;">${fmt(annualSalary)}</td>
-          <td style="padding:10px;text-align:right;">- ${fmt(annualAbsDed + annualLatePen)}</td>
-          <td style="padding:10px;text-align:right;">+ ${fmt(annualIncentive + annualBonus)}</td>
-          <td style="padding:10px;text-align:right;font-size:13px;">${fmt(totalNet)}</td>
-        </tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- DECLARATION -->
-  <div style="margin:16px 24px;background:white;border-radius:14px;padding:18px 24px;box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-    <div style="font-size:10px;color:#555;background:#fafafa;padding:12px 16px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:16px;line-height:1.8;">
-      यह प्रमाण-पत्र VP Honda Dealership, Bhopal द्वारा जारी किया गया है। इसमें दी गई जानकारी कर्मचारी ${staff.name} के Financial Year ${yr} की वास्तविक salary records के अनुसार है।
-      यह document income tax filing और अन्य सरकारी प्रयोजनों के लिए उपयोग किया जा सकता है।
-    </div>
-    <table style="width:100%;">
-      <tr>
-        <td style="text-align:center;width:50%;">
-          <div style="margin-top:32px;border-top:2px solid #e2e8f0;padding-top:10px;">
-            <div style="font-size:12px;font-weight:600;color:#374151;">${staff.name}</div>
-            <div style="font-size:10px;color:#94a3b8;">Employee Signature</div>
-          </div>
-        </td>
-        <td style="text-align:center;width:50%;">
-          <div style="margin-top:32px;border-top:2px solid #e2e8f0;padding-top:10px;">
-            <div style="font-size:12px;font-weight:600;color:#374151;">Authorised Signatory</div>
-            <div style="font-size:10px;color:#94a3b8;">VP Honda, Bhopal</div>
-          </div>
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <!-- FOOTER -->
-  <div style="background:linear-gradient(90deg,#0f172a,#1e3a8a);color:rgba(255,255,255,0.55);padding:12px 24px;text-align:center;font-size:9.5px;">
-    यह computer-generated Form 16 है &nbsp;|&nbsp; VP Honda Dealership © ${selectedYearPaySlip} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString('en-IN')}
-  </div>
-</div>`;
-
-    html2pdf().set({
-      margin: 0, filename: `Form16_${staff.name}_${yr}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' }
-    }).from(el).save();
-  };
-
-  // ===== CRUD =====
   const handleAddStaff = () => {
     if (!newStaff.name || !newStaff.monthlySalary) { alert('नाम और वेतन जरूरी है'); return; }
     const s = { id: Date.now(), ...newStaff, createdAt: new Date().toISOString() };
     const u = [...staffList, s]; setStaffList(u); saveData(u);
-    setNewStaff(emptyStaff); setShowAddForm(false); alert('✅ कर्मचारी जोड़ा गया');
+    setNewStaff(emptyStaff); setShowAddForm(false); alert('✅ कर्मचारी जोड़ा गया। Login देने के लिए उनके नाम के आगे 🔑 दबाएँ।');
   };
   const handleEditOpen = (staff) => { setEditingStaff(staff.id); setEditForm({ ...staff }); };
   const handleEditSave = () => {
@@ -1270,19 +558,17 @@ export default function StaffManagementPage() {
     alert(`✅ ${st.name} अब हर सूची और गिनती से बाहर हैं। हिसाब "सैलरी खाता → 🗄️ पुराने" में है।`);
   };
 
+  // 🆕 🔑 नया अस्थायी password — एक ही बार दिखता है; कर्मचारी पहली बार login पर अपना बनाता है
+  const loadLogins = useCallback(() => authPost('/staff-list')
+    .then(l => setLogins(Object.fromEntries(l.map(x => [x.staffId, x])))).catch(() => {}), []);
+  useEffect(() => { if (isAdmin) loadLogins(); }, [isAdmin, staffList.length, loadLogins]);
   const handleResetPIN = async (staff) => {
-    if (!window.confirm(`${staff.name} का PIN reset करें? नया PIN: 1234`)) return;
-    // Update locally
-    const updated = staffList.map(s => s.id === staff.id ? { ...s, pin: '1234' } : s);
-    setStaffList(updated); saveData(updated);
-    // Sync to backend
+    if (!window.confirm(`${staff.name} के लिए नया login password बनाएँ?\n\nउनका पुराना password बंद होगा और वे हर फ़ोन से logout हो जाएँगे।`)) return;
     try {
-      await fetch(api('/api/staff/reset-pin'), {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffId: staff.id, newPin: '1234' }),
-      });
-    } catch {}
-    alert(`✅ ${staff.name} का PIN reset हो गया → 1234`);
+      const d = await authPost('/staff-reset', { staffId: staff.id });
+      loadLogins();
+      window.prompt(`✅ ${d.name} का login बन गया। यह password दोबारा नहीं दिखेगा — अभी copy करके उन्हें दे दें।\nपहली बार login पर वे अपना नया password बनाएँगे।`, `Username: ${d.username}   Password: ${d.temp}`);
+    } catch (e) { alert('❌ ' + e.message); }
   };
 
   const handleAddPayment = async () => {
@@ -1377,9 +663,10 @@ export default function StaffManagementPage() {
   };
 
   const getReminders = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = istToday();
     return staffList.map(staff => {
       const att = (attendanceRecords[staff.id] || []).find(a => a.date === today);
+      if (!att && leaves.some(l => l.status === 'approved' && String(l.staffId) === String(staff.id) && l.from <= today && l.to >= today)) return { type: 'leave', message: `${staff.name} मंज़ूर छुट्टी पर हैं` };     // 🆕
       if (!att) return { type: 'absent', message: `${staff.name} आज नहीं आया है` };
       if (att.checkInTime && att.checkOutTime) return { type: 'completed', message: `${staff.name}: ${att.checkInTime} → ${att.checkOutTime}` };
       return { type: 'present', message: `${staff.name}: Check-in ${att.checkInTime}` };
@@ -1491,22 +778,22 @@ export default function StaffManagementPage() {
 
               {/* PIN */}
               <div className="mb-3">
-                <label className="text-gray-600 text-sm font-semibold mb-1.5 block">🔐 PIN डालें:</label>
+                <label className="text-gray-600 text-sm font-semibold mb-1.5 block">🔐 अपना password डालें:</label>
                 <div className="relative">
                   <input
                     type={showStaffPin ? 'text' : 'password'}
                     value={staffLoginPin}
-                    onChange={e => { setStaffLoginPin(e.target.value.replace(/\D/g,'').slice(0,6)); setStaffLoginError(''); }}
+                    onChange={e => { setStaffLoginPin(e.target.value); setStaffLoginError(''); }}
                     onKeyDown={e => e.key === 'Enter' && handleStaffLogin()}
-                    placeholder="PIN (default: 1234)"
-                    className="w-full border-2 border-blue-200 rounded-lg px-4 py-3 pr-12 text-gray-800 focus:outline-none focus:border-blue-500 text-base tracking-widest"
-                    maxLength="6"
+                    placeholder="Password (या पुराना PIN)"
+                    className="w-full border-2 border-blue-200 rounded-lg px-4 py-3 pr-12 text-gray-800 focus:outline-none focus:border-blue-500 text-base"
+                    maxLength="72"
                   />
                   <button onClick={() => setShowStaffPin(!showStaffPin)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
                     {showStaffPin ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
-                <p className="text-gray-400 text-xs mt-1">Default PIN: 1234 (Admin से बदलवाएं)</p>
+                <p className="text-gray-500 text-xs mt-1">वही password जिससे ऐप में login करते हैं</p>
               </div>
 
               {staffLoginError && <p className="text-red-500 text-sm mb-3 font-medium">{staffLoginError}</p>}
@@ -1550,7 +837,8 @@ export default function StaffManagementPage() {
               </>
             )}
             {/* 🆕 मालिक: पर्ची / Form 16 सैलरी खाते से (ढाँचा + हाज़िरी + भुगतान सही गिनता है) */}
-            <Button onClick={() => (isAdmin ? navigateTo('/salary-management') : setShowPaySlipModal(true))} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />{isAdmin ? 'सैलरी · पर्ची' : 'Pay Slip'}</Button>
+            <Button onClick={() => (isAdmin ? navigateTo('/salary-management') : setShowPaySlipModal(true))} className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm px-3 py-2"><FileText size={16} className="mr-1" />{isAdmin ? 'सैलरी · पर्ची' : 'मेरी पर्ची'}</Button>
+            <Button onClick={() => navigateTo('/leave')} className="bg-teal-700 hover:bg-teal-600 text-white font-bold text-sm px-3 py-2">🌴 छुट्टी</Button>
           </div>
         </div>
 
@@ -1575,7 +863,7 @@ export default function StaffManagementPage() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                 {reminders.map((r, i) => (
                   <div key={i} className={`p-3 rounded-lg flex items-center gap-2 text-sm ${r.type === 'absent' ? 'bg-red-900/40 border border-red-500' : r.type === 'completed' ? 'bg-green-900/40 border border-green-500' : 'bg-blue-900/40 border border-blue-500'}`}>
-                    <span>{r.type === 'absent' ? '❌' : r.type === 'completed' ? '✅' : '⏱️'}</span>
+                    <span>{r.type === 'leave' ? '🌴' : r.type === 'absent' ? '❌' : r.type === 'completed' ? '✅' : '⏱️'}</span>
                     <p className="text-white font-semibold text-xs">{r.message}</p>
                   </div>
                 ))}
@@ -1595,7 +883,7 @@ export default function StaffManagementPage() {
           {showRules && (
             <CardContent className="px-4 pb-4">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-                {[['⏰','10:30–7:00 PM। लेट = ₹50/दिन।'],['📅','रविवार off। 5+ absent = रविवार भी कटेगा।'],['🗓️','8-10 दिन absent = 15 दिन fixed कटौती।'],['⚡','5+ बार लेट = 1 दिन extra।'],['🎯','Target miss = Incentive बंद।'],['📵','मोबाइल = ₹100 जुर्माना।'],['👔','Uniform/ID = ₹50 जुर्माना।'],['⚖️','दुर्व्यवहार = बर्खास्तगी।']].map(([icon, text], i) => (
+                {[['🌴',`बिना मंज़ूरी छुट्टी = उस दिन का वेतन + ₹${shopSettings?.leavePenalty ?? 50}।`],['⏰','10:30–7:00 PM। लेट = ₹50/दिन।'],['📅','रविवार off। 5+ absent = रविवार भी कटेगा।'],['🗓️','8-10 दिन absent = 15 दिन fixed कटौती।'],['⚡','5+ बार लेट = 1 दिन extra।'],['🎯','Target miss = Incentive बंद।'],['📵','मोबाइल = ₹100 जुर्माना।'],['👔','Uniform/ID = ₹50 जुर्माना।'],['⚖️','दुर्व्यवहार = बर्खास्तगी।']].map(([icon, text], i) => (
                   <div key={i} className="bg-yellow-900/40 border border-yellow-700 rounded-lg p-2">
                     <span className="text-yellow-300">{icon} </span><span className="text-yellow-100">{text}</span>
                   </div>
@@ -1725,7 +1013,7 @@ export default function StaffManagementPage() {
               .map((staff) => {
               const details = calculateSalaryDetails(staff.id);
               const attendance = attendanceRecords[staff.id] || [];
-              const todayStr = new Date().toISOString().split('T')[0];
+              const todayStr = istToday();
               const todayAtt = attendance.find(a => a.date === todayStr);
               const staffNotes = manualNotes[staff.id] || [];
               const isExpanded = expandedStaff.has(staff.id);
@@ -1750,17 +1038,18 @@ export default function StaffManagementPage() {
                           )}
                         </div>
                         <p className="text-blue-200 text-xs mt-0.5">{staff.position} • {staff.phone}</p>
+                        {isAdmin && logins[staff.id] && <p className="text-blue-100 text-xs mt-0.5">🔐 {logins[staff.id].username} · {LOGIN_STATE[logins[staff.id].state]}</p>}
                       </div>
                       <div className="flex items-center gap-3 flex-shrink-0">
                         <div className="hidden sm:flex gap-4 text-xs text-center">
                           <div><p className="text-green-300 font-bold">{details.presentDays || 0}</p><p className="text-blue-300">उपस्थित</p></div>
                           <div><p className="text-red-300 font-bold">{details.absentDays || 0}</p><p className="text-blue-300">absent</p></div>
-                          <div><p className="text-yellow-300 font-bold">₹{parseFloat(details.netSalary || 0).toLocaleString('en-IN')}</p><p className="text-blue-300">net salary</p></div>
-                          <div><p className={`font-bold ${parseFloat(details.balance) > 0 ? 'text-orange-300' : 'text-green-300'}`}>₹{Math.abs(parseFloat(details.balance || 0)).toLocaleString('en-IN')}</p><p className="text-blue-300">{parseFloat(details.balance) > 0 ? 'बकाया' : 'क्लियर'}</p></div>
+                          <div><p className="text-yellow-300 font-bold">₹{parseFloat(details.netSalary || 0).toLocaleString('en-IN')}</p><p className="text-blue-300">इस महीने बनेगा</p></div>
+                          <div><p className={`font-bold ${parseFloat(details.balance) > 0 ? 'text-orange-300' : 'text-green-300'}`}>₹{Math.abs(parseFloat(details.balance || 0)).toLocaleString('en-IN')}</p><p className="text-blue-300">{details.balance > 0 ? `${fmtD(details.balanceTo)} तक देना` : details.balance < 0 ? 'ज़्यादा दिया' : 'क्लियर'}</p></div>
                         </div>
                         {isAdmin && (
                           <div className="flex gap-1" onClick={e => e.stopPropagation()}>
-                            <Button onClick={() => handleResetPIN(staff)} className="bg-amber-600 hover:bg-amber-500 h-8 px-2 text-xs" title="PIN Reset">🔑</Button>
+                            <Button onClick={() => handleResetPIN(staff)} className="bg-amber-600 hover:bg-amber-500 h-8 px-2 text-xs" title="नया login password">🔑</Button>
                             <Button onClick={() => handleEditOpen(staff)} className="bg-cyan-600 hover:bg-cyan-500 h-8 w-8 p-0"><Edit size={14} /></Button>
                             <Button onClick={() => handleDeleteStaff(staff.id)} className="bg-red-600 hover:bg-red-700 h-8 w-8 p-0"><Trash2 size={14} /></Button>
                           </div>
@@ -1888,16 +1177,13 @@ export default function StaffManagementPage() {
                       <div className="bg-gradient-to-r from-purple-900/30 to-pink-900/30 p-4 rounded-lg mb-4 border border-purple-700">
                         <p className="text-white text-sm font-bold mb-3">💰 वेतन विवरण</p>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm mb-3">
-                          <div className="bg-slate-700/50 p-2 rounded text-center"><p className="text-slate-400 text-xs">Basic Salary</p><p className="text-white font-bold">₹{details.monthlySalary?.toLocaleString('en-IN')}</p></div>
+                          <div className="bg-slate-700/50 p-2 rounded text-center"><p className="text-slate-400 text-xs">महीने का वेतन</p><p className="text-white font-bold">₹{details.monthlySalary?.toLocaleString('en-IN')}</p></div>
                           <div className="bg-red-900/30 p-2 rounded text-center"><p className="text-slate-400 text-xs">कटौती</p><p className="text-red-400 font-bold">₹{parseFloat(details.totalDeduction || 0).toLocaleString('en-IN')}</p></div>
                           <div className="bg-yellow-900/30 p-2 rounded text-center"><p className="text-slate-400 text-xs">Incentive</p><p className="text-yellow-400 font-bold">+₹{(details.totalIncentive || 0).toLocaleString('en-IN')}</p></div>
-                          <div className="bg-green-900/30 p-2 rounded text-center"><p className="text-slate-400 text-xs">Net Salary</p><p className="text-green-400 font-bold text-base">₹{parseFloat(details.netSalary || 0).toLocaleString('en-IN')}</p></div>
+                          <div className="bg-green-900/30 p-2 rounded text-center"><p className="text-slate-400 text-xs">महीना पूरा होने पर बनेगा</p><p className="text-green-400 font-bold text-base">₹{parseFloat(details.netSalary || 0).toLocaleString('en-IN')}</p></div>
                         </div>
                         <div className="text-xs bg-slate-800/50 p-2 rounded space-y-0.5">
                           <p className="text-slate-300">📋 {details.deductionReason}</p>
-                          {details.lateDays > 0 && (
-                            <p className="text-orange-400">⚡ लेट penalty: {details.lateDays} दिन × ₹50 = <span className="font-bold">₹{(details.lateDays * 50).toLocaleString('en-IN')}</span>{details.lateDays > 5 ? ` + 1 दिन extra = ₹${Math.round(parseFloat(details.extraLateCut)).toLocaleString('en-IN')}` : ''}</p>
-                          )}
                         </div>
                         {details.monthIncentives?.length > 0 && (
                           <div className="mt-2 space-y-1">
@@ -1919,9 +1205,9 @@ export default function StaffManagementPage() {
                           <Button size="sm" onClick={() => { setSelectedStaffForPayment(staff.id); setShowPaymentForm(true); }} className="bg-blue-600 hover:bg-blue-700 text-xs"><Plus size={14} className="mr-1" />भुगतान जोड़ें</Button>
                         </div>
                         <div className="grid grid-cols-3 gap-3 text-sm">
-                          <div><p className="text-slate-400 text-xs">दिया गया</p><p className="text-green-400 font-bold">₹{details.totalPayments?.toLocaleString('en-IN')}</p></div>
-                          <div><p className="text-slate-400 text-xs">शेष</p><p className={`font-bold ${parseFloat(details.balance) > 0 ? 'text-orange-400' : 'text-green-400'}`}>₹{Math.abs(parseFloat(details.balance || 0)).toLocaleString('en-IN')}</p></div>
-                          <div><p className="text-slate-400 text-xs">Status</p><p className={`font-bold ${parseFloat(details.balance) > 0 ? 'text-orange-400' : 'text-green-400'}`}>{parseFloat(details.balance) > 0 ? '⏳ बकाया' : '✅ Clear'}</p></div>
+                          <div><p className="text-slate-400 text-xs">इस महीने दिया</p><p className="text-green-400 font-bold">{rs(details.totalPayments)}</p></div>
+                          <div><p className="text-slate-400 text-xs">{fmtD(details.balanceTo)} तक {details.balance >= 0 ? 'देना' : 'ज़्यादा दिया'}</p><p className={`font-bold ${details.balance > 0 ? 'text-orange-400' : 'text-green-400'}`}>{rs(Math.abs(details.balance || 0))}</p></div>
+                          <div><p className="text-slate-400 text-xs">{fmtD(details.monthTo)} तक {details.monthEndDue >= 0 ? 'देना' : 'ज़्यादा दिया'}</p><p className={`font-bold ${details.monthEndDue > 0 ? 'text-orange-400' : 'text-green-400'}`}>{rs(Math.abs(details.monthEndDue || 0))}</p></div>
                         </div>
                         {details.payments?.length > 0 && (
                           <div className="mt-3 space-y-1">
@@ -1993,173 +1279,47 @@ export default function StaffManagementPage() {
           </div>
         )}
 
-        {/* PAY SLIP MODAL */}
-        {showPaySlipModal && (
-          <Card className="bg-slate-800 border-slate-700 mb-4">
-            <CardHeader className="bg-gradient-to-r from-blue-600 to-blue-700 py-3 px-4">
-              <div className="flex justify-between">
-                <CardTitle className="text-white text-base">📋 Pay Slip / Form 16</CardTitle>
-                <Button size="sm" onClick={() => setShowPaySlipModal(false)} className="bg-red-600 h-7 w-7 p-0">✖</Button>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              {/* 🆕 नया सैलरी खाता — हाज़िरी + सारे भुगतान + वेतन-बदलाव का इतिहास एक साथ (मालिक) */}
-              {isAdmin && (
-                <button onClick={() => navigateTo(`/salary-management${selectedStaffPaySlip ? `?staff=${encodeURIComponent(selectedStaffPaySlip.name)}` : ''}`)}
-                  className="w-full bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg py-2.5 text-sm">
-                  💵 नए सैलरी खाते से पर्ची / Form 16 (वेतन-बदलाव सही गिनता है) →
-                </button>
-              )}
-              <div className="flex gap-2">
-                <Button onClick={() => setPaySlipType('monthly')} className={`flex-1 text-sm font-bold ${paySlipType === 'monthly' ? 'bg-green-600' : 'bg-slate-700 text-slate-300'}`}>📄 Salary Slip</Button>
-                <Button onClick={() => setPaySlipType('form16')} className={`flex-1 text-sm font-bold ${paySlipType === 'form16' ? 'bg-green-600' : 'bg-slate-700 text-slate-300'}`}>📋 Form 16</Button>
-              </div>
-
-              {/* Employee selection — Admin: dropdown; Staff: fixed to own name */}
-              <div>
-                <label className="text-white text-sm font-bold mb-2 block">👤 कर्मचारी:</label>
-                {isAdmin ? (
-                  <select
-                    value={selectedStaffPaySlip?.id || ''}
-                    onChange={e => setSelectedStaffPaySlip(staffList.find(s => String(s.id) === e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-700 text-white border border-slate-600 rounded-md text-sm"
-                  >
-                    <option value="">-- चुनें --</option>
-                    {staffList.map(s => <option key={s.id} value={s.id}>{s.name} ({s.position})</option>)}
-                  </select>
-                ) : (
-                  // Staff sees only their own name — locked
-                  <div className="w-full px-3 py-2 bg-slate-600 text-white border border-slate-500 rounded-md text-sm flex items-center gap-2">
-                    <Lock size={14} className="text-slate-400 flex-shrink-0" />
-                    <span className="font-bold">
-                      {loggedInStaff
-                        ? (() => {
-                            const s = staffList.find(st => st.id === loggedInStaff.id);
-                            if (s && selectedStaffPaySlip?.id !== s.id) {
-                              setTimeout(() => setSelectedStaffPaySlip(s), 0);
-                            }
-                            return s ? s.name + ' (' + s.position + ')' : loggedInStaff.name;
-                          })()
-                        : '-- Login करें --'
-                      }
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {paySlipType === 'monthly' && (
-                <div className="bg-slate-700 p-4 rounded-lg space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div><label className="text-slate-300 text-xs font-bold mb-1 block">महीना:</label>
-                      <select value={selectedMonthPaySlip} onChange={e => setSelectedMonthPaySlip(parseInt(e.target.value))} className="w-full px-3 py-2 bg-slate-600 text-white border border-slate-500 rounded-md text-sm">
-                        {MONTHS.map((mo, i) => <option key={i} value={i + 1}>{mo}</option>)}
-                      </select></div>
-                    <div><label className="text-slate-300 text-xs font-bold mb-1 block">साल:</label>
-                      <select value={selectedYearPaySlip} onChange={e => setSelectedYearPaySlip(parseInt(e.target.value))} className="w-full px-3 py-2 bg-slate-600 text-white border border-slate-500 rounded-md text-sm">
-                        {[2026, 2025, 2024, 2023].map(y => <option key={y} value={y}>{y}</option>)}
-                      </select></div>
-                  </div>
-
-                  {/* ⭐ हाथ से attendance — पिछले महीनों के लिए */}
-                  {isAdmin && (
-                    <div className="bg-amber-900/25 border border-amber-700/40 rounded-lg p-3 space-y-2 mb-3">
-                      <p className="text-amber-300 text-xs font-bold">📅 Attendance — हाथ से भरें</p>
-                      <p className="text-slate-400 text-[11px] leading-relaxed">
-                        जिन पुराने महीनों की attendance app में दर्ज नहीं है, उनके लिए यहाँ भर दें।
-                        <b className="text-slate-300"> खाली छोड़ेंगे</b> तो app की attendance ली जाएगी;
-                        वह भी न हो तो <b className="text-slate-300">पूरा महीना उपस्थित</b> माना जाएगा।
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-slate-400 text-xs">उपस्थित दिन</label>
-                          <Input type="number" min="0"
-                            value={paySlipExtras.manualPresent}
-                            onChange={e => setPaySlipExtras({ ...paySlipExtras, manualPresent: e.target.value })}
-                            placeholder="खाली = अपने आप"
-                            className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/>
-                        </div>
-                        <div>
-                          <label className="text-slate-400 text-xs">लेट दिन</label>
-                          <Input type="number" min="0"
-                            value={paySlipExtras.manualLate}
-                            onChange={e => setPaySlipExtras({ ...paySlipExtras, manualLate: e.target.value })}
-                            placeholder="खाली = अपने आप"
-                            className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/>
-                        </div>
-                      </div>
-                      {selectedStaffPaySlip && (
-                        <p className="text-slate-500 text-[11px]">
-                          {MONTHS[selectedMonthPaySlip - 1]} {selectedYearPaySlip} में{' '}
-                          {new Date(selectedYearPaySlip, selectedMonthPaySlip, 0).getDate()
-                            - countSundays(selectedYearPaySlip, selectedMonthPaySlip - 1)} working days हैं
-                          (रविवार छोड़कर)
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* DA/HRA/PF fields — ADMIN ONLY */}
-                  {isAdmin && (
-                    <div className="bg-slate-600/50 rounded-lg p-3 space-y-2">
-                      <p className="text-slate-300 text-xs font-bold">➕ Optional: Allowances &amp; Incentive (0 रहने पर PDF में नहीं दिखेगा)</p>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div><label className="text-slate-400 text-xs">DA (₹)</label>
-                          <Input type="number" value={paySlipExtras.da||''} onChange={e=>setPaySlipExtras({...paySlipExtras,da:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">HRA (₹)</label>
-                          <Input type="number" value={paySlipExtras.hra||''} onChange={e=>setPaySlipExtras({...paySlipExtras,hra:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">Conveyance (₹)</label>
-                          <Input type="number" value={paySlipExtras.conveyance||''} onChange={e=>setPaySlipExtras({...paySlipExtras,conveyance:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div><label className="text-slate-400 text-xs">Works Allow. (₹)</label>
-                          <Input type="number" value={paySlipExtras.worksAllowance||''} onChange={e=>setPaySlipExtras({...paySlipExtras,worksAllowance:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">Other Allow. (₹)</label>
-                          <Input type="number" value={paySlipExtras.otherAllowance||''} onChange={e=>setPaySlipExtras({...paySlipExtras,otherAllowance:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-emerald-400 text-xs">⭐ Incentive (₹)</label>
-                          <Input type="number" value={paySlipExtras.manualIncentive||''} onChange={e=>setPaySlipExtras({...paySlipExtras,manualIncentive:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-emerald-700 h-8 text-sm"/></div>
-                      </div>
-                      <p className="text-slate-500 text-[10px]">
-                        ⭐ Incentive यहाँ भरा हुआ + Incentive/Bonus module वाला — दोनों जुड़कर slip में आते हैं।
-                      </p>
-                      <p className="text-slate-300 text-xs font-bold pt-1">➖ Optional: PF / ESI / TDS Deductions</p>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div><label className="text-slate-400 text-xs">PF (₹)</label>
-                          <Input type="number" value={paySlipExtras.pf||''} onChange={e=>setPaySlipExtras({...paySlipExtras,pf:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">ESI (₹)</label>
-                          <Input type="number" value={paySlipExtras.esi||''} onChange={e=>setPaySlipExtras({...paySlipExtras,esi:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">TDS (₹)</label>
-                          <Input type="number" value={paySlipExtras.tds||''} onChange={e=>setPaySlipExtras({...paySlipExtras,tds:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                        <div><label className="text-slate-400 text-xs">Other Ded. (₹)</label>
-                          <Input type="number" value={paySlipExtras.otherDeduction||''} onChange={e=>setPaySlipExtras({...paySlipExtras,otherDeduction:e.target.value})} placeholder="0" className="bg-slate-700 text-white border-slate-600 h-8 text-sm"/></div>
-                      </div>
-                    </div>
-                  )}
-
-                  <Button onClick={downloadPaySlipPDF} className="w-full bg-green-600 hover:bg-green-700 font-bold">✅ Download Salary Slip (PDF)</Button>
+        {/* 🧾 स्टाफ़ की अपनी पर्ची — मालिक वाली ही पर्ची, सिर्फ़ अपने नाम की (मालिक के लिए बटन सीधे सैलरी पेज पर जाता है) */}
+        {showPaySlipModal && (() => {
+          const me = loggedInStaff && staffList.find(x => String(x.id) === String(loggedInStaff.id));
+          const L = me && ledgers[me.id];
+          const list = L ? [...L.months].filter(m => !m.notStarted).reverse() : [];
+          const m = list.find(x => x.mk === slipMonth) || list.find(x => !x.running) || list[0];
+          const fyOf = mk => (Number(mk.slice(5, 7)) >= 4 ? Number(mk.slice(0, 4)) : Number(mk.slice(0, 4)) - 1);
+          const years = [...new Set(list.map(x => fyOf(x.mk)))];
+          return (
+            <div ref={slipBox}>
+            <Card className="bg-slate-800 border-slate-700 mb-4">
+              <CardHeader className="bg-gradient-to-r from-blue-600 to-blue-700 py-3 px-4">
+                <div className="flex justify-between items-center">
+                  <CardTitle className="text-white text-base">🧾 मेरी सैलरी पर्ची</CardTitle>
+                  <Button size="sm" onClick={() => setShowPaySlipModal(false)} className="bg-red-600 h-7 w-7 p-0" aria-label="बंद करें">✖</Button>
                 </div>
-              )}
-              {paySlipType === 'form16' && (
-                <div className="bg-slate-700 p-4 rounded-lg space-y-3">
-                  {/* Financial Year — Admin: editable; Staff: current year only */}
-                  <div>
-                    <label className="text-slate-300 text-xs font-bold mb-1 block">वित्त वर्ष:</label>
-                    {isAdmin ? (
-                      <select value={selectedYearPaySlip} onChange={e => setSelectedYearPaySlip(parseInt(e.target.value))} className="w-full px-3 py-2 bg-slate-600 text-white border border-slate-500 rounded-md text-sm">
-                        {[2026, 2025, 2024, 2023].map(y => <option key={y} value={y}>{y}-{y + 1}</option>)}
-                      </select>
-                    ) : (
-                      <div className="w-full px-3 py-2 bg-slate-600 text-white border border-slate-500 rounded-md text-sm flex items-center gap-2">
-                        <Lock size={14} className="text-slate-400" />
-                        <span>{selectedYearPaySlip}-{selectedYearPaySlip + 1}</span>
-                      </div>
-                    )}
+              </CardHeader>
+              <CardContent className="pt-4 space-y-3">
+                {!m ? <p className="text-slate-300 text-sm">{me ? 'अभी कोई महीना नहीं है।' : 'पहले अपने नाम और PIN से login करें।'}</p> : <>
+                  <label className="text-slate-300 text-xs font-bold block">महीना चुनें
+                    <select value={m.mk} onChange={e => setSlipMonth(e.target.value)} className="w-full mt-1 px-3 py-2.5 bg-slate-700 text-white border border-slate-600 rounded-md text-sm">
+                      {list.map(x => <option key={x.mk} value={x.mk}>{fmtRange(x)}{x.running ? ' (चालू)' : ''}</option>)}
+                    </select>
+                  </label>
+                  <div className="bg-slate-700 rounded-lg p-3 text-sm text-slate-200 space-y-1">
+                    <p className="flex justify-between"><span>आए / छुट्टी / देर</span><b>{m.days.some(d => d.a) ? `${m.present} / ${m.autoAbsent} / ${m.late}` : 'हाज़िरी दर्ज नहीं'}</b></p>
+                    <p className="flex justify-between"><span>इस महीने बना</span><b>{rs(m.earned)}</b></p>
+                    <p className="flex justify-between"><span>इस महीने मिला</span><b>{rs(m.paid)}</b></p>
+                    <p className="flex justify-between border-t border-slate-600 pt-1"><span>{fmtFull(L.totals.todayTo)} तक {L.totals.netToday >= 0 ? 'बाक़ी' : 'ज़्यादा मिला'}</span><b>{rs(Math.abs(L.totals.netToday))}</b></p>
                   </div>
-                  <Button onClick={downloadForm16PDF} className="w-full bg-blue-600 hover:bg-blue-700 font-bold">✅ Download Form 16 (PDF)</Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
+                  <Button onClick={() => printSlip(L, m, me)} className="w-full bg-green-600 hover:bg-green-700 font-bold">🖨️ {fmtMonth(m.mk)} की पर्ची (PDF)</Button>
+                  <div className="flex gap-2 flex-wrap">
+                    {years.map(y => <Button key={y} onClick={() => printForm16(L, me, y)} className="flex-1 bg-blue-600 hover:bg-blue-700 font-bold text-sm">📄 {y >= 2026 ? 'Form 130' : 'Form 16'} · {y}-{String(y + 1).slice(2)}</Button>)}
+                  </div>
+                  <p className="text-slate-400 text-xs">नई खिड़की खुलेगी → "🖨️ प्रिंट / PDF" → "Save as PDF"।</p>
+                </>}
+              </CardContent>
+            </Card>
+            </div>
+          );
+        })()}
 
         {/* ══════════════════════════════════════════════════════════════════
             ⚡ NEW: Penalty, Incentive & Leaderboard Module
@@ -2187,6 +1347,9 @@ function OwnerQuickLinks({ staffCount }) {
       </button>
       <button onClick={() => navigate('/salary-management')} style={b('linear-gradient(135deg,#065f46,#16a34a)')}>
         💵 सैलरी खाता<div style={{ fontSize: 11.5, fontWeight: 500, opacity: .85 }}>{staffCount} कर्मचारी · हाज़िरी से जुड़ा</div>
+      </button>
+      <button onClick={() => navigate('/leave')} style={b('linear-gradient(135deg,#134e4a,#0f766e)')}>
+        🌴 छुट्टी<div style={{ fontSize: 11.5, fontWeight: 500, opacity: .85 }}>आवेदन · मंज़ूरी · रिकॉर्ड</div>
       </button>
     </div>
   );

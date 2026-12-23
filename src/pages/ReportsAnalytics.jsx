@@ -24,7 +24,9 @@ import {
   Filter, Activity, ArrowLeft, BarChart3, PieChart as PieIcon,
   ChevronDown, Award, Target, DollarSign, Bike, Home as HomeIcon,
 } from 'lucide-react';
+import { mergeInvoices, invType, invAmount, partKey } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
+import { expLine } from '../utils/expenseCats';      // 🆕 बिजली, मेंटेनेंस…
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 const getLS = (k, fb=[]) => { try { return JSON.parse(localStorage.getItem(k)) || fb; } catch { return fb; } };
@@ -70,6 +72,7 @@ export default function ReportsAnalytics({ user }) {
   const [yearFilter, setYearFilter] = useState(new Date().getFullYear());
   const [monthFilter, setMonthFilter] = useState('all');
   const [raw, setRaw] = useState({ customers: [], invoices: [], parts: [], staff: [], salaries: [], partHistory: [], serviceData: {}, salaryEntities: [], attendance: [], pnl: [] });
+  const [dues, setDues] = useState(null);                      // 🆕 सैलरी पेज वाला "कितना देना है"
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
   useEffect(() => { loadAll(); }, []);
@@ -87,8 +90,8 @@ export default function ReportsAnalytics({ user }) {
       f('/api/attendance'),                                    // ⭐ new
       f('/api/pnl'),                                           // ⭐ Excel Summary वाला असली P&L
     ]);
-    const lsInv = [...getLS('invoices',[]), ...getLS('generatedInvoices',[])];
-    const allInv = invoices.length > 0 ? invoices : lsInv;
+    f('/api/salary-entities/dues', null).then(d => setDues(d?.staff ? d : null));
+    const allInv = mergeInvoices(invoices, [...getLS('invoices',[]), ...getLS('generatedInvoices',[])], invoices.length > 0);
     const sdMap = { ...getLS('customerServiceData', {}) };
     serviceDataArr.forEach(r => { sdMap[r.regNo || r._id] = r; });
     setRaw({ customers, invoices: allInv, parts, staff, salaries, partHistory, serviceData: sdMap, salaryEntities, attendance, pnl: Array.isArray(pnl) ? pnl : [] });
@@ -109,7 +112,7 @@ export default function ReportsAnalytics({ user }) {
       invoices: filter(raw.invoices),
       customers: raw.customers, // not filtered by date
       partHistory: filter(raw.partHistory, 'consumedAt'),
-      salaries: filter(raw.salaries, 'paymentDate'),
+      salaries: filter(raw.salaries.filter(s => !s.cancelled), 'paymentDate'),       // हटाई हुई entry न गिने
       attendance: filter(raw.attendance || [], 'date'),
     };
   }, [raw, yearFilter, monthFilter]);
@@ -117,15 +120,9 @@ export default function ReportsAnalytics({ user }) {
   // ── Calculations ──────────────────────────────────────────────────────────
   const calc = useMemo(() => {
     // Sales
-    const totalSales = filtered.invoices.reduce((s, i) => s + (i.totals?.totalAmount || i.total || i.grandTotal || 0), 0);
-    const vehicleSales = filtered.invoices.filter(i => {
-      const amt = i.totals?.totalAmount || i.total || 0;
-      return i.invoiceType === 'vehicle' || amt >= 50000;
-    });
-    const serviceSales = filtered.invoices.filter(i => {
-      const amt = i.totals?.totalAmount || i.total || 0;
-      return i.invoiceType !== 'vehicle' && amt < 50000;
-    });
+    const totalSales = filtered.invoices.reduce((s, i) => s + (invAmount(i)), 0);
+    const vehicleSales = filtered.invoices.filter(i => invType(i) === 'vehicle');
+    const serviceSales = filtered.invoices.filter(i => invType(i) === 'service');
     const vehicleRev = vehicleSales.reduce((s, i) => s + (i.totals?.totalAmount || i.total || 0), 0);
     const serviceRev = serviceSales.reduce((s, i) => s + (i.totals?.totalAmount || i.total || 0), 0);
 
@@ -138,7 +135,7 @@ export default function ReportsAnalytics({ user }) {
       const amt = inv.totals?.totalAmount || inv.total || 0;
       monthlyData[m].revenue += amt;
       monthlyData[m].invoices += 1;
-      if (inv.invoiceType === 'vehicle' || amt >= 50000) monthlyData[m].vehicles += 1;
+      if (invType(inv) === 'vehicle') monthlyData[m].vehicles += 1;
       else monthlyData[m].services += 1;
     });
 
@@ -159,9 +156,9 @@ export default function ReportsAnalytics({ user }) {
     // Parts consumption
     const partUsage = {};
     filtered.partHistory.filter(p => !p.reverted).forEach(c => {
-      const key = c.partName || c.partNumber || 'Unknown';
-      if (!partUsage[key]) partUsage[key] = { name: key, qty: 0, value: 0, partNumber: c.partNumber };
-      partUsage[key].qty += c.quantity || 1;
+      const key = partKey(c.partNumber) || partKey(c.partName) || 'Unknown';      // Parts पेज जैसा: पहले नंबर से
+      if (!partUsage[key]) partUsage[key] = { name: c.partName || c.partNumber || 'Unknown', qty: 0, value: 0, partNumber: c.partNumber };
+      partUsage[key].qty += c.quantity ?? 1;
       partUsage[key].value += c.totalValue || 0;
     });
     const topParts = Object.values(partUsage).sort((a,b) => b.qty - a.qty).slice(0, 10);
@@ -169,26 +166,30 @@ export default function ReportsAnalytics({ user }) {
     const totalPartsValue = Object.values(partUsage).reduce((s,p) => s + p.value, 0);
 
     // Parts stock status
-    const outOfStock = raw.parts.filter(p => Number(p.stock || p.quantity || 0) <= 0);
+    const outOfStock = raw.parts.filter(p => Number(p.stock ?? p.quantity ?? 0) <= 0);
     const lowStock = raw.parts.filter(p => {
-      const s = Number(p.stock || p.quantity || 0);
+      const s = Number(p.stock ?? p.quantity ?? 0);
       const m = Number(p.minStock || 0);
       return m > 0 && s > 0 && s <= m;
     });
-    const stockValue = raw.parts.reduce((s,p) => s + ((p.mrp || p.unitPrice || 0) * (Number(p.stock||p.quantity)||0)), 0);
+    const stockValue = raw.parts.reduce((s,p) => s + ((p.mrp || p.unitPrice || 0) * (Number(p.stock ?? p.quantity) || 0)), 0);
 
     // Salary stats
-    const salaryPaid = filtered.salaries.filter(s => s.type === 'salary').reduce((sum, s) => sum + (s.amount || 0), 0);
-    const advancePaid = filtered.salaries.filter(s => s.type === 'advance').reduce((sum, s) => sum + (s.amount || 0), 0);
-    const bonusPaid = filtered.salaries.filter(s => s.type === 'bonus' || s.type === 'incentive').reduce((sum, s) => sum + (s.amount || 0), 0);
+    const lc = x => String(x || '').trim().toLowerCase();
+    const rentNames = new Set((raw.salaryEntities || []).filter(e => e.type === 'rent').map(e => lc(e.name)));     // किराया वेतन में न जुड़े
+    const staffPays = filtered.salaries.filter(s => !rentNames.has(lc(s.staffName)));
+    const rentPaid = filtered.salaries.filter(s => rentNames.has(lc(s.staffName)) && ['salary', 'advance'].includes(s.type)).reduce((sum, s) => sum + (s.amount || 0), 0);
+    const salaryPaid = staffPays.filter(s => s.type === 'salary').reduce((sum, s) => sum + (s.amount || 0), 0);
+    const advancePaid = staffPays.filter(s => s.type === 'advance').reduce((sum, s) => sum + (s.amount || 0), 0);
+    const bonusPaid = staffPays.filter(s => s.type === 'bonus' || s.type === 'incentive').reduce((sum, s) => sum + (s.amount || 0), 0);
     const totalPayroll = salaryPaid + advancePaid + bonusPaid;
 
     // ⭐ Use new salaryEntities (staff + rent), fallback to staff
     const entities = (raw.salaryEntities || []);
-    const activeStaff = entities.filter(e => e.type === 'staff' && e.active).length || raw.staff.length;
+    const activeStaff = dues?.staff.count ?? (entities.filter(e => e.type === 'staff' && e.active).length || raw.staff.length);
     const activeRent = entities.filter(e => e.type === 'rent' && e.active).length;
     const totalRentDue = entities.filter(e => e.type === 'rent' && e.active).reduce((s,e) => s + (e.monthlyAmount||0), 0);
-    const totalStaffDue = entities.length > 0
+    const totalStaffDue = dues ? dues.staff.monthly : entities.length > 0
       ? entities.filter(e => e.type === 'staff' && e.active).reduce((s,e) => s + (e.monthlyAmount||0), 0)
       : raw.staff.reduce((s,x) => s + (x.monthlySalary||0), 0);
 
@@ -230,12 +231,12 @@ export default function ReportsAnalytics({ user }) {
       monthly: monthlyData,
       customers: { total: totalCustomers, new: newCustomers, pendingAmount, pendingCount },
       parts: { topParts, totalConsumed: totalPartsConsumed, totalValue: totalPartsValue, outOfStock: outOfStock.length, lowStock: lowStock.length, stockValue, stockList: raw.parts.length },
-      salary: { paid: salaryPaid, advance: advancePaid, bonus: bonusPaid, total: totalPayroll, staffCount: activeStaff, rentCount: activeRent, totalStaffDue, totalRentDue },
+      salary: { paid: salaryPaid, advance: advancePaid, bonus: bonusPaid, total: totalPayroll, rentPaid, staffCount: activeStaff, rentCount: activeRent, totalStaffDue, totalRentDue },
       attendance: { totalCheckIns, lateCount, validGPS, avgHours, total: attRecs.length },
       pnl: { revenue: grossRevenue, expense: grossExpense, profit: netProfit, margin: grossRevenue > 0 ? (netProfit / grossRevenue) * 100 : 0, fromExcel, parts: pnlParts },
       vehicleDistribution,
     };
-  }, [filtered, raw, yearFilter]);
+  }, [filtered, raw, yearFilter, dues]);
 
   if (loading) return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white">
@@ -354,7 +355,7 @@ export default function ReportsAnalytics({ user }) {
             <Panel title="💰 Sales Breakdown" subtitle="Vehicle vs Service" action={
               <button onClick={() => exportCSV('sales_report', filtered.invoices.map(i => ({
                 invoiceNo: i.invoiceNumber || i.invoiceNo, date: i.invoiceDate, customer: i.customerName,
-                type: i.invoiceType || 'service', regNo: i.regNo, amount: i.totals?.totalAmount || i.total || 0,
+                type: invType(i) === 'vehicle' ? 'गाड़ी' : 'पार्ट्स/सर्विस', regNo: i.regNo, amount: i.totals?.totalAmount || i.total || 0,
               })))} style={btnStyle('#22c55e')}>
                 <Download size={12}/> Export CSV
               </button>
@@ -442,7 +443,7 @@ export default function ReportsAnalytics({ user }) {
           <div style={{ display:'grid', gap:'14px' }}>
             {/* KPIs Row 1 — Salary */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:'12px' }}>
-              <StatCard label="Salary Paid"     value={fmtShort(calc.salary.paid)}    sub={`${yearFilter}`} color="#22c55e" icon={Award}/>
+              <StatCard label="Salary Paid"     value={fmtShort(calc.salary.paid)}    sub={calc.salary.rentPaid ? `+ किराया ${fmtShort(calc.salary.rentPaid)}` : `${yearFilter}`} color="#22c55e" icon={Award}/>
               <StatCard label="Advance Given"   value={fmtShort(calc.salary.advance)} sub={`${yearFilter}`} color="#f97316" icon={IndianRupee}/>
               <StatCard label="Bonus/Incentive" value={fmtShort(calc.salary.bonus)}   sub={`${yearFilter}`} color="#3b82f6" icon={TrendingUp}/>
               <StatCard label="Total Payroll"   value={fmtShort(calc.salary.total)}   sub={`${calc.salary.staffCount} staff`} color="#a855f7" icon={Users}/>
@@ -453,6 +454,9 @@ export default function ReportsAnalytics({ user }) {
               <StatCard label="Active Staff"     value={calc.salary.staffCount}              sub={fmtShort(calc.salary.totalStaffDue) + ' monthly'} color="#10b981" icon={Users}/>
               <StatCard label="Active Rentals"   value={calc.salary.rentCount}               sub={fmtShort(calc.salary.totalRentDue) + ' monthly'}  color="#06b6d4" icon={HomeIcon}/>
               <StatCard label="Total Monthly Due" value={fmtShort(calc.salary.totalStaffDue + calc.salary.totalRentDue)} sub="staff + rent"                            color="#a855f7" icon={DollarSign}/>
+              {dues && <StatCard label="वेतन देना (आज तक)" value={fmtShort(dues.staff.dueToday)} sub={`+ किराया ${fmtShort(dues.rent.dueToday)}`} color="#ef4444" icon={IndianRupee}/>}
+              {dues?.expenses && <StatCard label="इस महीने के ख़र्च" value={fmtShort(dues.expenses.total)} sub={expLine(dues.expenses.by) || 'बिजली, मेंटेनेंस… (किराये से अलग)'} color="#8b5cf6" icon={IndianRupee}/>}
+              {dues && <StatCard label="महीना पूरा होने पर" value={fmtShort(dues.dueMonthEnd)} sub={`${dues.monthEnd.split('-').reverse().join('/')} तक कुल देना`} color="#f97316" icon={IndianRupee}/>}
             </div>
 
             {/* ⭐ NEW: Attendance KPIs */}

@@ -22,8 +22,12 @@ import {
   Eye, EyeOff, Lock, Key, LogOut, ChevronRight, ArrowLeft,
   Zap, Clock, Award,
 } from 'lucide-react';
+import { mergeInvoices, invType, invAmount } from '../utils/invoiceKey';
 import { api, API_BASE } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
+
+// 🆕 logout पर सब साफ़, पर इस फ़ोन की पहचान रहे — वरना हर बार "नया फ़ोन" माना जाएगा
+const clearAll = () => { const d = localStorage.getItem('vpDev'); localStorage.clear(); if (d) localStorage.setItem('vpDev', d); };
 
 const getLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
 const fmtINR = (n) => '₹' + Math.round(n||0).toLocaleString('en-IN');
@@ -52,22 +56,25 @@ export default function AdminPanel({ user }) {
   }, []);
 
   const loadStats = async () => {
-    const f = async (url, fb = []) => { try { const r = await fetch(api(url)); if (r.ok) { setServerOnline(true); return await r.json(); } } catch { setServerOnline(false); } return fb; };
+    let up = false;                                                // पहली बार हमेशा "Offline" दिखता था — state देर से बदलती है
+    const f = async (url, fb = []) => { try { const r = await fetch(api(url)); if (r.ok) { up = true; setServerOnline(true); return await r.json(); } } catch { if (!up) setServerOnline(false); } return fb; };
 
     const t0 = Date.now();
-    const today = new Date().toISOString().split('T')[0];
-    const [customers, invoices, parts, staff, salaries, partHistory, salaryEntities, todayAttendance, shopSettings] = await Promise.all([
-      f('/api/customers'), f('/api/invoices'), f('/api/parts'), f('/api/staff'),
+    const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);          // भारत की तारीख़
+    const [customers, invoices, parts, staff, salaries, partHistory, salaryEntities, todayAttendance, shopSettings, dues] = await Promise.all([
+      f('/api/customers'), f('/api/invoices?lite=1'), f('/api/parts'), f('/api/staff'),
       f('/api/salaries'), f('/api/parts/history/all'),
       f('/api/salary-entities'),                                   // ⭐ new
       f(`/api/attendance?date=${today}`),                          // ⭐ today's check-ins
       f('/api/attendance/shop/settings', null),                    // ⭐ shop settings
+      f('/api/salary-entities/dues', null),                        // 🆕 सैलरी पेज वाला "कितना देना"
     ]);
     const latency = Date.now() - t0;
 
-    const lsInvoices = [...getLS('invoices',[]), ...getLS('generatedInvoices',[])];
-    const allInv = invoices.length > 0 ? invoices : lsInvoices;
-    const totalRevenue = allInv.reduce((s, i) => s + (i.totals?.totalAmount || i.total || 0), 0);
+    const allInv = mergeInvoices(invoices, [...getLS('invoices',[]), ...getLS('generatedInvoices',[])], invoices.length > 0);
+    const vehInv = allInv.filter(i => invType(i) === 'vehicle'), svcInv = allInv.filter(i => invType(i) === 'service');
+    const sumInv = (l) => l.reduce((s, i) => s + invAmount(i), 0);
+    const totalRevenue = sumInv(allInv);
     const totalSalary  = salaries.filter(s => !s.cancelled && s.type === 'salary').reduce((sum, s) => sum + (s.amount||0), 0);
 
     // Storage stats
@@ -85,7 +92,7 @@ export default function AdminPanel({ user }) {
     setStats({
       counts: {
         customers: customers.length,
-        invoices: allInv.length,
+        invoices: allInv.length, vehInvoices: vehInv.length, svcInvoices: svcInv.length,
         parts: parts.length,
         staff: staff.length,
         salaries: salaries.length,
@@ -94,9 +101,9 @@ export default function AdminPanel({ user }) {
         attendanceToday: todayAttendance?.length || 0,                  // ⭐ new
       },
       financial: {
-        totalRevenue,
-        totalSalary,
-        stockValue: parts.reduce((s, p) => s + ((p.mrp || p.unitPrice || 0) * (Number(p.stock||p.quantity)||0)), 0),
+        totalRevenue, vehRevenue: sumInv(vehInv), svcRevenue: sumInv(svcInv),
+        totalSalary, dues: dues?.staff ? dues : null,
+        stockValue: parts.reduce((s, p) => s + ((p.mrp || p.unitPrice || 0) * (Number(p.stock ?? p.quantity) || 0)), 0),
         pendingPayments: 0, // calculated below
       },
       attendance: {
@@ -108,7 +115,7 @@ export default function AdminPanel({ user }) {
         lateToday: (todayAttendance || []).filter(a => a.isLate).length,
       },
       server: {
-        online: serverOnline,
+        online: up,
         latency,
         url: API_BASE || '—',
       },
@@ -126,7 +133,7 @@ export default function AdminPanel({ user }) {
   const clearCache = (type) => {
     const confirmed = window.confirm(`⚠️ ${type} cache clear करें?\n\nMongoDB data unaffected रहेगा।`);
     if (!confirmed) return;
-    const keepKeys = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'deletedServiceKeys'];
+    const keepKeys = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'vpAssistToken', 'vpDev', 'deletedServiceKeys'];   // 🆕 login की पहचान भी रहे
     if (type === 'all') {
       Object.keys(localStorage).forEach(k => { if (!keepKeys.includes(k)) localStorage.removeItem(k); });
       alert('✅ All cache cleared. Reloading...');
@@ -241,10 +248,12 @@ export default function AdminPanel({ user }) {
             {/* System health KPIs */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:12 }}>
               <AdminKPI icon={Users} label="Customers" value={stats.counts.customers} color="#3b82f6" onClick={() => navigate('/customers')}/>
-              <AdminKPI icon={FileText} label="Invoices" value={stats.counts.invoices} color="#f97316" onClick={() => navigate('/invoice-management')}/>
+              <AdminKPI icon={FileText} label="🏍️ गाड़ी के bill" value={stats.counts.vehInvoices} color="#f97316" onClick={() => navigate('/invoice-management')}/>
+              <AdminKPI icon={FileText} label="🔧 पार्ट्स के bill" value={stats.counts.svcInvoices} color="#fb923c" onClick={() => navigate('/invoice-management')}/>
               <AdminKPI icon={Package} label="Parts" value={stats.counts.parts} color="#a855f7" onClick={() => navigate('/parts')}/>
               <AdminKPI icon={Award} label="Staff" value={stats.counts.staff} color="#10b981" onClick={() => navigate('/staff-management')}/>
-              <AdminKPI icon={DollarSign} label="Revenue" value={fmtShort(stats.financial.totalRevenue)} color="#22c55e"/>
+              <AdminKPI icon={DollarSign} label="गाड़ी के bill की रक़म" value={fmtShort(stats.financial.vehRevenue)} color="#22c55e"/>
+              <AdminKPI icon={DollarSign} label="पार्ट्स के bill की रक़म" value={fmtShort(stats.financial.svcRevenue)} color="#16a34a"/>
               <AdminKPI icon={TrendingUp} label="Stock Value" value={fmtShort(stats.financial.stockValue)} color="#06b6d4"/>
             </div>
 
@@ -254,7 +263,10 @@ export default function AdminPanel({ user }) {
                 <div style={{ display:'grid', gap:10 }}>
                   <Row label="Total Entities" value={stats.counts.salaryEntities + ' (staff + rent)'} color="#22c55e"/>
                   <Row label="Payment Records" value={stats.counts.salaries}/>
-                  <Row label="Old Staff Records" value={stats.counts.staff} color="#94a3b8"/>
+                  {stats.financial.dues && <Row label="वेतन देना (आज तक)" value={`₹${stats.financial.dues.staff.dueToday.toLocaleString('en-IN')}`} color="#fca5a5"/>}
+                  {stats.financial.dues && <Row label="किराया देना (आज तक)" value={`₹${stats.financial.dues.rent.dueToday.toLocaleString('en-IN')}`} color="#fca5a5"/>}
+                  {stats.financial.dues?.expenses && <Row label="इस महीने के ख़र्च (बिजली, मेंटेनेंस…)" value={`₹${stats.financial.dues.expenses.total.toLocaleString('en-IN')}`} color="#c4b5fd"/>}
+                  <Row label="Staff सूची में" value={stats.counts.staff} color="#94a3b8"/>
                 </div>
                 <button onClick={() => navigate('/salary-management')}
                   style={{ width:'100%', marginTop:10, background:'linear-gradient(135deg, #16a34a, #14532d)', color:'#fff', padding:'8px 12px', borderRadius:8, border:'none', cursor:'pointer', fontSize:11, fontWeight:700 }}>
@@ -322,7 +334,7 @@ export default function AdminPanel({ user }) {
                 <ActionButton label="👔 Staff & GPS" color="#10b981" onClick={() => navigate('/staff-management')}/>
                 <ActionButton label="💰 Salary & Rent" color="#16a34a" onClick={() => navigate('/salary-management')}/>
                 <ActionButton label="🧹 Clear Cache" color="#8b5cf6" onClick={() => clearCache('all')}/>
-                <ActionButton label="🔒 Logout" color="#ef4444" onClick={() => { localStorage.clear(); window.location.href = '/login'; }}/>
+                <ActionButton label="🔒 Logout" color="#ef4444" onClick={() => { clearAll(); window.location.href = '/login'; }}/>
               </div>
             </AdminPanel_Panel>
           </div>
@@ -379,7 +391,11 @@ export default function AdminPanel({ user }) {
         {/* USERS SECTION */}
         {section === 'users' && (
           <div style={{ display:'grid', gap:14 }}>
-            <AdminPanel_Panel title="👤 Current User">
+            <AdminPanel_Panel title="👤 Current User" action={
+              <button onClick={() => window.dispatchEvent(new Event('vp-account'))} style={{ background:'#8b5cf622', border:'1px solid #8b5cf655', color:'#c4b5fd', padding:'6px 12px', borderRadius:8, fontSize:11, cursor:'pointer', fontWeight:700 }}>
+                🔑 मेरा login
+              </button>
+            }>
               <div style={{ display:'flex', alignItems:'center', gap:14 }}>
                 <div style={{ width:60, height:60, borderRadius:'50%', background:'linear-gradient(135deg, #8b5cf6, #ec4899)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:24, fontWeight:900, color:'#fff' }}>
                   {(user?.name || 'A').charAt(0).toUpperCase()}
@@ -441,7 +457,7 @@ export default function AdminPanel({ user }) {
                 <button onClick={() => clearCache('all')} style={btnDanger}>
                   🗑️ Clear All Local Data
                 </button>
-                <button onClick={() => { localStorage.clear(); alert('Logged out'); window.location.href = '/login'; }} style={btnDanger}>
+                <button onClick={() => { clearAll(); alert('Logged out'); window.location.href = '/login'; }} style={btnDanger}>
                   <LogOut size={12}/> Force Logout
                 </button>
               </div>
