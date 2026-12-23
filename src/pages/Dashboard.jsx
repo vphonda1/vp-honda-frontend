@@ -28,7 +28,7 @@ import {
 import { api } from '../utils/apiConfig';
 import { expLine } from '../utils/expenseCats';      // 🆕 बिजली, मेंटेनेंस…
 import { visibleInterval } from '../utils/pollControl';
-import { mergeInvoices, invType, invAmount, partKey } from '../utils/invoiceKey';
+import { mergeInvoices, invType, invAmount, partKey, isWork } from '../utils/invoiceKey';
 import { sendWhatsApp, getServiceSchedule, showInAppToast } from '../utils/smartUtils';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -409,11 +409,15 @@ export default function Dashboard({ user }) {
 
   const partsInv = useMemo(() => {
     const stockOf = p => Number(p.stock ?? p.quantity ?? 0);
-    const out = parts.filter(p => stockOf(p) <= 0);
-    const low = parts.filter(p => { const s = stockOf(p), m = Number(p.minStock || 0); return m > 0 && s > 0 && s <= m; });
-    const stockValue = parts.reduce((s, p) => s + ((p.mrp || p.unitPrice || 0) * stockOf(p)), 0);
-    return { out, low, stockValue, total: parts.length };
-  }, [parts]);
+    // ख़त्म / कम का नियम Parts पेज वाला ही: सीमा भरी हो तो वह, नहीं तो 90 दिन की खपत से 15 दिन से कम का माल. धुलाई/मज़दूरी part नहीं
+    const goods = parts.filter(p => !isWork(p.partNo || p.partNumber, p.description || p.partName)), since = new Date(Date.now() - 90 * 864e5).toISOString(), used = {};
+    partHistory.forEach(c => { if (!c.reverted && String(c.consumedAt) >= since) { const k = partKey(c.partNumber) || partKey(c.partName); used[k] = (used[k] || 0) + (Number(c.quantity) || 0); } });
+    const usedOf = p => used[partKey(p.partNo || p.partNumber) || partKey(p.description || p.partName)] || 0;
+    const out = goods.filter(p => stockOf(p) <= 0);
+    const low = goods.filter(p => { const s = stockOf(p), m = Number(p.minStock || 0), u = usedOf(p); return s > 0 && (m > 0 ? s <= m : u > 0 && Math.floor(s / (u / 90)) <= 15); });
+    const stockValue = goods.reduce((s, p) => s + ((p.mrp || p.unitPrice || 0) * stockOf(p)), 0);
+    return { out, low, stockValue, total: goods.length };
+  }, [parts, partHistory]);
 
   // ── Payroll + attendance ─────────────────────────────────────────────────
   const salStats = useMemo(() => {

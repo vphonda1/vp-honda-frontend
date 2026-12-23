@@ -369,7 +369,8 @@ export default function InvoiceManagementDashboard() {
                         </td>
                         <td className="px-3 py-2 text-xs">
                           {inv.importedFrom
-                            ? <span className="bg-yellow-900 text-yellow-300 px-1.5 py-0.5 rounded">📄 PDF</span>
+                            ? <span className="bg-yellow-900 text-yellow-300 px-1.5 py-0.5 rounded whitespace-nowrap">📄 PDF{inv.xl ? ' + Excel' : ''}</span>
+                            : inv.source === 'excel' ? <span className="bg-emerald-900 text-emerald-300 px-1.5 py-0.5 rounded">📊 Excel</span>
                             : <span className="bg-blue-900 text-blue-300 px-1.5 py-0.5 rounded">📋 Manual</span>}
                         </td>
                         <td className="px-3 py-2">

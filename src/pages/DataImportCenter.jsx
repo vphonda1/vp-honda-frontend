@@ -3,7 +3,8 @@
 //
 // एक ही Veh_Details.xlsm — एक बार चुनिए, app का सब कुछ एक साथ अपडेट:
 //   Price List → गाड़ी बिक्री/ग्राहक (cost_detl) → गाड़ी स्टॉक (Challan) →
-//   पुरानी गाड़ियाँ (OLD BIKE) → Parts (Job_card) → Profit & Loss (Summary)
+//   पुरानी गाड़ियाँ (OLD BIKE) → Parts की सूची (Job_card) → 🔩 Parts ख़रीद → 🎁 Accessories ख़रीद (AcS_SUR) →
+//   🔧 पार्ट्स/सर्विस bill (Data_Backup) → Profit & Loss (Summary)
 //
 // पहले हर पेज पर अलग Import बटन था और हर बटन file अलग ढंग से पढ़ता था — इसी से
 // डेटा आपस में मेल नहीं खाता था. अब सब utils/excelImporters.js के एक ही नियम से.
@@ -47,9 +48,10 @@ function PdfResult({ o, retry, busy }) {
       {p(C.muted, o.retyped > 0 && `ℹ️ ${o.retyped} PDF दूसरे बटन से चुनी थीं — अंदर देखकर सही type में डालीं`)}
       {p('#cbd5e1', st.cut > 0 && `📦 stock से ${st.cut} नग घटे`)}
       {p(C.muted, st.oldBill > 0 && `📦 ${st.oldBill} नग सिर्फ़ गिनती में — ये bill stock भरने से पहले के हैं, इसलिए stock नहीं घटाया`)}
-      {p('#fcd34d', st.zero.length > 0 && `⚠️ इनका stock 0 लिखा है, इसलिए कुछ घटा नहीं — Parts पेज पर असली गिनती भरें: ${few(st.zero)}`)}
+      {o.notes?.length > 0 && <More color="#93c5fd" head={`ℹ️ ${o.notes.length} bill का नंबर अपने-आप ठीक किया`} list={o.notes}/>}
+      {p('#fcd34d', st.zero.length > 0 && `⚠️ इनका stock 0 लिखा है, इसलिए कुछ घटा नहीं — 📦 Parts पेज पर "गिनकर भरें": ${few(st.zero)}`)}
       {p('#fcd34d', st.short.length > 0 && `⚠️ stock कम था, 0 पर रुक गया: ${few(st.short)}`)}
-      {p('#fcd34d', st.notFound.length > 0 && `⚠️ Parts सूची में नहीं हैं (stock नहीं घटा): ${few(st.notFound)}`)}
+      {p('#fcd34d', st.notFound.length > 0 && `ℹ️ ये Parts सूची में नहीं थे — दो या ज़्यादा बार लगे हों तो अपने-आप जुड़ गए: ${few(st.notFound)}`)}
       {o.conflicts.map(c => p('#fcd34d', c.why === 'chassis'
         ? `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यही गाड़ी (chassis) पहले से bill #${c.existing?.number} में है. नया bill सही हो तो पहले पुराना हटाएँ`
         : `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यह नंबर पहले से ${c.existing?.customer || '—'} (₹${Number(c.existing?.total || 0).toLocaleString('en-IN')}) के bill पर है`, c.file))}
@@ -155,6 +157,7 @@ export default function DataImportCenter({ user }) {
       setStatus({ ...st });
     }
     try { localStorage.setItem(LS_LAST, JSON.stringify({ at: new Date().toISOString(), file: fileName, done })); } catch { /* ignore */ }
+    window.dispatchEvent(new Event('vp-stock'));             // Parts पेज / फ़ॉर्म खुले हों तो stock ताज़ा
     setRunning(false);
   };
 
@@ -325,7 +328,10 @@ export default function DataImportCenter({ user }) {
             <li>क्रम अपने आप सही रहता है: पहले दाम, फिर ग्राहक (बिक्री), फिर स्टॉक — ताकि बिकी गाड़ियाँ स्टॉक से हटें.</li>
             <li>पुरानी गाड़ियाँ और P&amp;L Excel जैसे हो जाते हैं.</li>
             <li>ग्राहक: वही गाड़ी हो तो उसी record पर Excel का data लिखा जाता है, दूसरा नहीं बनता. Excel का खाना ख़ाली हो तो फ़ॉर्म में भरा बना रहता है. फ़ॉर्म से भरी जो बिक्री Excel में नहीं है, वह भी बनी रहती है. बदलने से पहले server backup रखता है.</li>
-            <li>Excel से Parts में सिर्फ़ नए part जुड़ते हैं — किसी part का stock नहीं बदलता. stock पार्ट्स bill से घटता है.</li>
+            <li><b style={{ color:'#e2e8f0' }}>🏍️ गाड़ी का bill</b> एक गाड़ी का एक ही बनता है (chassis से पहचान). <b style={{ color:'#e2e8f0' }}>🔧 पार्ट्स का bill</b> एक गाड़ी के कितने भी — 1st, 2nd, 3rd सर्विस. दोनों की सूची और नंबर अलग.</li>
+            <li>🔩 Parts और 🎁 Accessories की ख़रीद से stock बढ़ता है, bill से घटता है. जो part list में न हो वह बन जाता है, एक ही part दो बार हो तो जुड़ जाता है.</li>
+            <li>जिस part का stock आपने गिनकर भरा है, पुराना bill या पुरानी ख़रीद उसे नहीं बदलती.</li>
+            <li>पार्ट्स bill Excel की Data_Backup sheet से आ जाते हैं. PDF से ऊपर से सर्विस नंबर और KM जुड़ता है.</li>
             <li>"🔍 कॉलम ख़ुद मिलाएँ" — स्टॉक और P&amp;L के लिए वही पुरानी जाँच वाली स्क्रीन: कॉलम हाथ से चुनना, sheet जोड़ना/बदलना.</li>
           </ul>
         </div>

@@ -225,7 +225,11 @@ export default function InvoiceDetailsPage() {
           >
             <ArrowLeft size={18} /> Back
           </Button>
-          <h1 className="text-2xl font-bold text-white">Invoice #{invoice.invoiceNumber || invoiceNo}</h1>
+          <h1 className="text-2xl font-bold text-white">Invoice #{invoice.invoiceNumber || invoiceNo}
+            {invoice.invoiceType !== 'vehicle' && (invoice.frameNo || invoice.regNo || invoice.customerPhone) && (
+              <button onClick={() => navigate(`/parts?tab=vehicles&q=${encodeURIComponent(invoice.frameNo || invoice.regNo || invoice.customerPhone)}`)} className="block text-sm text-blue-300 underline font-bold mt-1">🏍️ इस गाड़ी की सारी सर्विस और parts</button>
+            )}
+          </h1>
           <div className="flex gap-2">
             <Button 
               onClick={() => setIsEditing(!isEditing)}

@@ -267,7 +267,8 @@ export default function CustomerServiceProfile() {
             <ArrowLeft size={20} /> Back to Reminders
           </Button>
           <h1 className="text-3xl font-bold text-white">👤 {customer.name}</h1>
-          <div className="w-20"></div>
+          <button onClick={() => navigate(`/parts?tab=vehicles&q=${encodeURIComponent(customer.linkedVehicle?.frameNo || (/\d{4}$/.test(customer.linkedVehicle?.regNo || '') && customer.linkedVehicle.regNo) || customer.phone || customer.name || '')}`)}
+            className="text-sm text-blue-300 underline font-bold">🏍️ सारी सर्विस और लगे parts</button>
         </div>
 
         {/* SUCCESS MESSAGE */}
