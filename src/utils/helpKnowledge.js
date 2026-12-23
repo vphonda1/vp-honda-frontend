@@ -77,6 +77,7 @@ const SYNONYM_GROUPS = [
   ['कोटेशन', 'quotation', 'quote', 'कोट', 'अनुमान', 'estimate'],
   ['दाम', 'कीमत', 'रेट', 'rate', 'price', 'प्राइस', 'daam', 'keemat', 'onroad', 'ऑनरोड'],
   ['पार्ट', 'पार्ट्स', 'part', 'parts', 'स्पेयर', 'spare', 'सामान'],
+  ['एक्सेसरीज', 'एक्सेसरीज़', 'एक्सेसरी', 'accessories', 'accessory', 'accessries'], ['helmet', 'हेलमेट', 'helmat'],
   ['किराया', 'किराए', 'किराये', 'rent', 'kiraya', 'भाड़ा'],
   ['डबल', 'दोहरा', 'दोहरे', 'दोहरी', 'double', 'duplicate', 'डुप्लीकेट'],
   ['ढांचा', 'ढाँचा', 'structure', 'basic', 'बेसिक', 'hra', 'da', 'pf', 'पीएफ', 'esi', 'ईएसआई'],
@@ -132,10 +133,10 @@ function expand(word) {
 export const GUIDES = [
   {
     key: 'new-sale', icon: '🏍️', title: 'नई गाड़ी की बिक्री (ग्राहक) दर्ज करना',
-    intro: 'ऊपर के "🏍️ बिक्री" icon से पन्ना खुलता है। स्टॉक से गाड़ी चुनते ही इंजन नंबर, रंग, दाम, insurance और RTO अपने-आप भर जाते हैं।',
+    intro: 'दाईं तरफ़ 🔎 के नीचे हरे "📝 फ़ॉर्म" बटन से खुलता है। स्टॉक से गाड़ी चुनते ही इंजन नंबर, रंग, दाम, insurance और RTO अपने-आप भर जाते हैं।',
     before: ['ग्राहक का आधार/पैन', 'गाड़ी का चेसिस नंबर और Key नंबर', 'डाउन पेमेंट, और फ़ाइनेंस हो तो कंपनी का नाम'],
     steps: [
-      { t: 'नई बिक्री का पन्ना खोलें', d: ['हर पेज के ऊपर "🏍️ बिक्री" icon दबाएँ।'] },
+      { t: 'नई बिक्री का पन्ना खोलें', d: ['दाईं तरफ़ "📝 फ़ॉर्म" बटन दबाएँ → सूची में "🏍️ गाड़ी की बिक्री" चुनें।'] },
       { t: 'गाड़ी चुनें', d: ['मॉडल दबाएँ (जैसे SP 125 DLX), फिर रंग वाली गाड़ी चुनें। दाम Rate List से आएगा।'] },
       { t: 'चेसिस नंबर पूरा करें', d: ['स्टॉक में सिर्फ़ आख़िरी अंक होते हैं। निर्माण की तारीख़ भरें तो पूरा 17 अंक बन जाता है — गाड़ी से मिला लें।'] },
       { t: 'ग्राहक का ब्योरा भरें', d: ['नाम, पिता/पति, मोबाइल, पता, आधार और नॉमिनी भरें — * वाले ज़रूरी हैं।'] },
@@ -146,10 +147,10 @@ export const GUIDES = [
   },
   {
     key: 'service-entry', icon: '🔧', title: 'गाड़ी की सर्विस दर्ज करना',
-    intro: 'ऊपर के "🔧 सर्विस" icon से पन्ना खुलता है। गाड़ी नंबर, मोबाइल या नाम लिखते ही ग्राहक और पिछली सर्विस दिख जाती है।',
+    intro: 'दाईं तरफ़ 🔎 के नीचे हरे "📝 फ़ॉर्म" बटन से खुलता है। गाड़ी नंबर, मोबाइल या नाम लिखते ही ग्राहक और पिछली सर्विस दिख जाती है।',
     before: ['गाड़ी नंबर या मोबाइल', 'गाड़ी कितने KM चली'],
     steps: [
-      { t: 'सर्विस का पन्ना खोलें', d: ['हर पेज के ऊपर "🔧 सर्विस" icon दबाएँ।'] },
+      { t: 'सर्विस का पन्ना खोलें', d: ['दाईं तरफ़ "📝 फ़ॉर्म" बटन दबाएँ → सूची में "🔧 गाड़ी की सर्विस" चुनें।'] },
       { t: 'गाड़ी ढूँढकर चुनें', d: ['गाड़ी नंबर, मोबाइल या नाम लिखें। सूची में न हो तो "नई गाड़ी" दबाकर भरें।'] },
       { t: 'सर्विस और KM भरें', d: ['कौन सी सर्विस है, अपने-आप चुनी आती है। फ़्री/पेड, KM और क्या काम हुआ, चुनें।'] },
       { t: 'पार्ट्स और लेबर भरें', d: ['"🔩 पार्ट जोड़ें" से पार्ट चुनें, लेबर लिखें। पैसा हो तो bill (APP-1, APP-2…) अपने-आप बनता है और पार्ट्स stock से घटते हैं।'] },
@@ -157,6 +158,32 @@ export const GUIDES = [
     ],
     tips: ['ग़लत भर दी हो तो नीचे "🕘 हाल की सर्विस" से हटाएँ — पार्ट्स stock में वापस आ जाते हैं।', 'Excel वाला Tax Invoice PDF बाद में import करें तो यही bill उससे बदल जाता है, दूसरा नहीं बनता।'],
     link: '/service-form',
+  },
+  {
+    key: 'parts-entry', icon: '🔩', title: 'नए parts आए — stock में जोड़ना या घटाना',
+    intro: 'दाईं तरफ़ "📝 फ़ॉर्म" → "🔩 Parts"। खाने Excel की Parts sheet वाले ही हैं। सेव करते ही Parts list का stock बढ़ता है और P&L में ख़र्च जुड़ता है।',
+    before: ['कंपनी का bill — part code, मात्रा, MRP और छूट %'],
+    steps: [
+      { t: 'Parts का फ़ॉर्म खोलें', d: ['दाईं तरफ़ हरा "📝 फ़ॉर्म" बटन → सूची में "🔩 Parts"।'] },
+      { t: 'आया या निकला चुनें', d: ['माल आया हो तो "➕ आया"। बिना bill के लगा, टूटा या वापस गया हो तो "➖ निकला"। दुकान में गिनकर stock मिलाना हो तो "🔢 गिनती"।'] },
+      { t: 'bill के सारे parts जोड़ें', d: ['नाम या code से खोजकर चुनें — पिछली बार का दाम, छूट और GST भर जाता है। मात्रा लिखें। list में न हो तो "➕ नई चीज़"।'] },
+      { t: 'कुल मिलाएँ और सेव करें', d: ['नीचे का कुल काग़ज़ वाले bill से मिला लें, फिर सेव।'] },
+    ],
+    tips: ['जॉब कार्ड, सर्विस फ़ॉर्म और PDF bill से stock अपने-आप घटता है — वहाँ "➖ निकला" मत भरें।', 'ग़लत भर दिया तो नीचे "🕘 हाल की entries" से हटाएँ।', 'MRP बदली हो तो फ़ॉर्म पूछता है कि Parts list में भी बदलें या नहीं।'],
+    link: '/parts-form',
+  },
+  {
+    key: 'acc-entry', icon: '🎁', title: 'Accessories (Helmet, Leg guard, Matty) stock में डालना',
+    intro: 'दाईं तरफ़ "📝 फ़ॉर्म" → "🎁 Accessories"। खाने Excel की AcS_SUR sheet वाले ही हैं।',
+    before: ['Surana / Sahu का bill — नाम, मात्रा, MRP, छूट %'],
+    steps: [
+      { t: 'Accessories का फ़ॉर्म खोलें', d: ['दाईं तरफ़ हरा "📝 फ़ॉर्म" बटन → सूची में "🎁 Accessories"।'] },
+      { t: 'सामान और मात्रा भरें', d: ['नाम से खोजें, जैसे Helmet। न मिले तो "➕ नई चीज़" से जोड़ें।'] },
+      { t: 'सेव करें', d: ['Parts list में "Accessory" नाम से stock बढ़ जाता है और P&L में Accessory का ख़र्च जुड़ता है।'] },
+      { t: 'गाड़ी के साथ दें तो', d: ['बिक्री फ़ॉर्म में "🎁 Helmet, Leg guard, Matty… जोड़ें" से चुनें — stock अपने-आप घटेगा।'] },
+    ],
+    tips: ['शुरू में एक बार "🔢 गिनती" दबाकर दुकान में रखी चीज़ों की गिनती भर दें — यह ख़रीद नहीं गिनी जाती।', 'ऐप से डाली ख़रीद Excel में चढ़ानी हो तो फ़ॉर्म के नीचे "📋 Excel में नहीं है" से कॉपी करें (मालिक)।'],
+    link: '/accessory-form',
   },
   {
     key: 'vehicle-stock', icon: '🚚', title: 'गाड़ी स्टॉक — Challan Excel से import',
@@ -194,7 +221,7 @@ export const GUIDES = [
       { t: 'खोज में लिखें', d: ['नाम, मोबाइल के आख़िरी अंक या गाड़ी नंबर लिखें — सूची उसी समय छोटी होगी।'] },
       { t: 'ग्राहक पर टैप करें', d: ['उसकी गाड़ी, सर्विस, बीमा और भुगतान का ब्योरा खुल जाएगा।'] },
     ],
-    tips: ['जल्दी हो तो ऊपर "कुछ भी मदद" में बोलें — "रमेश की गाड़ी"।'],
+    tips: ['जल्दी हो तो दाईं तरफ़ "मदद" बटन दबाकर बोलें — "रमेश की गाड़ी"।'],
     link: '/customers',
   },
   {
@@ -601,6 +628,8 @@ export const FAQS = [
   { q: 'पार्ट का stock 0 है या bill से घटा नहीं — क्यों?', a: 'जिस पार्ट का असली stock कभी भरा नहीं गया वह 0 रहता है, तो घटेगा कहाँ से। Parts पेज पर गिनकर एक बार सही मात्रा भरें — उसके बाद के हर bill से अपने-आप घटेगा।', guide: 'parts', link: '/parts' },
   { q: 'हाज़िरी में दूरी (GPS) बदलती क्यों रहती है?', a: 'कमरे के अंदर GPS 30–80 मीटर तक इधर-उधर बताता है। ऐप कई बार पढ़कर सबसे सही लेता है और 100 मीटर तक मान्य है। फिर भी दिक़्क़त हो तो खुले में आकर लगाएँ।', guide: 'attendance', link: '/staff-management' },
   { q: 'SOP क्या है?', a: 'SOP = दुकान का रोज़ का काम करने का तय तरीका। हर कर्मचारी शाम को अपने पद की दैनिक रिपोर्ट भरता है और मालिक को सबका पूरा दिन एक जगह दिखता है।', guide: 'sop', link: '/sop' },
+  { q: 'Helmet, एक्सेसरीज (accessories) stock में कैसे चढ़ाएँ?', a: 'दाईं तरफ़ हरा "📝 फ़ॉर्म" बटन → "🎁 Accessories" → "➕ आया"। नाम से चुनें, मात्रा भरें, सेव करें।', guide: 'acc-entry' },
+  { q: '"कुछ भी मदद" और फ़ॉर्म का बटन कहाँ है?', a: 'हर पेज पर दाईं तरफ़: 🔎 खोज, उसके नीचे 📝 फ़ॉर्म, उसके नीचे ✨ मदद।' },
   { q: 'PDF bill नहीं पढ़ी गई, क्यों?', a: 'इंपोर्ट केंद्र में ❌ वाली पंक्ति दबाएँ, वजह और file के नाम दिखेंगे। "scan/फ़ोटो" लिखा हो तो Excel से दोबारा PDF बनाकर चुनें; "internet" लिखा हो तो "🔁 फिर से पढ़ें" दबाएँ।' },
   { q: 'Excel या PDF का import कहाँ से करें?', a: 'मेनू → ⚙️ Manage → "📥 इंपोर्ट केंद्र"। हर तरह का import अब वहीं है; बाक़ी पेजों के import बटन भी वहीं ले जाते हैं।', guide: 'import-center', link: '/data-import' },
   { q: 'क्या ऐप iPhone पर चलता है?', a: 'हाँ। Safari में खोलें → Share (⬆️) → "Add to Home Screen"। फिर हमेशा उसी आइकन से खोलें, तभी notification आते हैं।', guide: 'notifications', link: '/reminders' },
@@ -643,13 +672,13 @@ function hasAny(set, words) {
 const PATH_GUIDES = [
   ['/veh-dashboard', ['new-sale', 'vehicle-stock']], ['/vehicle-stock', ['vehicle-stock']],
   ['/customer', ['customers']], ['/new-customers', ['customers', 'new-sale']], ['/service-customers', ['customers']],
-  ['/job-cards', ['jobcard', 'parts']], ['/parts', ['parts', 'jobcard']],
+  ['/job-cards', ['jobcard', 'parts']], ['/parts', ['parts', 'parts-entry']],
   ['/data-import', ['import-center', 'invoices']], ['/invoice', ['invoices', 'import-center']], ['/rto', ['rto']], ['/sop', ['sop']],
   ['/attendance-dashboard', ['attendance-dashboard', 'attendance']],
   ['/payments', ['payment-tracker', 'receipt']], ['/received-payments', ['receipt', 'payment-tracker']],
   ['/documents', ['documents']], ['/reminders', ['reminders', 'notifications']], ['/visitors', ['enquiry']],
   ['/quotation', ['quotation', 'price-list']], ['/price-list', ['price-list', 'quotation']],
-  ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']],
+  ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
   ['/chat', ['chat']], ['/meeting', ['chat']], ['/pickup-drop', ['pickup']],
   ['/dashboard', ['pnl', 'offline', 'import-center']],
@@ -797,7 +826,7 @@ const NOT_NAME = new Set(normalize(`
   matlab मतलब kya kyu kyon क्यों क्यूं sabse सबसे ज्यादा zyada jyada top वाले वाली wale wali
   डैशबोर्ड dashboard हाल सारांश summary रिपोर्ट report हिसाब hisab
   रजिस्टर register दैनिक डेली daily भरी भरा bhari किसने kisne गिनती पेनल्टी लेट late देर der चल चालू जुड़े फ़ोन phone
-  लगे लगा लगी इस्तेमाल used बची bache बचे bacha है कम kam ज़रूरत खर्च
+  खरीदे ख़रीदे खरीदा ख़रीदा खरीदी खरीद ख़रीद kharide purchase आए मंगाए मँगाए लगे लगा लगी इस्तेमाल used बची bache बचे bacha है कम kam ज़रूरत खर्च
 `).split(' '));
 
 const ALL_INTENT = new Map();
@@ -1031,7 +1060,7 @@ export function parseReportQuestion(q) {
 
   // ── status ────────────────────────────────────────────────────────────────
   let status = '';
-  if (type === 'parts') status = part || no ? '' : has(['सबसे', 'sabse', 'top', 'लगे', 'लगा', 'लगी', 'इस्तेमाल', 'used', 'बिके', 'बिका']) ? 'used' : has(['खत्म', 'ख़त्म', 'खतम', 'khatam', 'zero']) ? 'out' : has(['कम', 'kam', 'low']) ? 'low' : '';
+  if (type === 'parts') status = part || no ? '' : has(['सबसे', 'sabse', 'top', 'लगे', 'लगा', 'लगी', 'इस्तेमाल', 'used', 'बिके', 'बिका']) ? 'used' : has(['ख़रीदे', 'खरीदे', 'ख़रीदा', 'खरीदा', 'ख़रीद', 'खरीद', 'kharide', 'purchase', 'आए', 'मँगाए', 'मंगाए']) ? 'bought' : has(['खत्म', 'ख़त्म', 'खतम', 'khatam', 'zero']) ? 'out' : has(['कम', 'kam', 'low']) ? 'low' : '';
   else if (type === 'bills') status = no ? '' : has(DOUBLE) ? 'duplicate' : partWord ? 'service' : vehWord ? 'vehicle' : '';
   else if (type === 'salary') status = has(['किराया', 'किराए', 'किराये', 'rent', 'kiraya']) && !has(['वेतन', 'सैलरी', 'salary']) ? 'rent' : has(['वेतन', 'सैलरी', 'salary', 'तनख्वाह', 'पगार']) ? 'staff' : '';
   else if (type === 'rto' && has(['पेनल्टी', 'penalty', 'जुर्माना', 'बीते', 'निकल'])) status = 'overdue';
@@ -1145,6 +1174,8 @@ const CHIPS = {
   '/sop':              [['आज किसने रिपोर्ट भरी', 'sop'], ['कल किसने रिपोर्ट भरी', 'sop'], ['दैनिक रिपोर्ट कैसे भरें', null]],
   '/sale-form':        [['कुल स्टॉक', 'stock'], ['इस महीने की सेल', 'sales'], ['नई बिक्री कैसे डालें', null], ['RTO किसका बाक़ी', 'rto']],
   '/service-form':     [['सर्विस कैसे दर्ज करें', null], ['अगले हफ़्ते सर्विस किसकी', 'servicedue'], ['आज के जॉब कार्ड', 'jobcard']],
+  '/parts-form':       [['parts stock में कैसे जोड़ें', null], ['इस महीने कितने parts ख़रीदे', 'parts'], ['कौन से पार्ट ख़त्म हैं', 'parts']],
+  '/accessory-form':   [['helmet stock में कैसे डालें', null], ['इस महीने कितने parts ख़रीदे', 'parts']],
   '/leave':            [['छुट्टी के आवेदन', 'leave'], ['छुट्टी का आवेदन कैसे करें', null], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff']],
   '/attendance-dashboard':[['आज कौन आया', 'staff'], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff'], ['पिछले महीने का हाज़िरी रजिस्टर', 'staff'], ['हाज़िरी की PDF कैसे निकालें', null]],
   '/customer':         [['कुल कितने ग्राहक', 'customers'], ['ग्राहक कैसे ढूँढें', null], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],

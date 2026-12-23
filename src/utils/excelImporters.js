@@ -14,6 +14,8 @@ import { api, apiPost } from './apiConfig';
 import { parsePriceWorkbook, mergeIntoSharedRatePrices, comparePriceLists } from './priceListParser';
 import { findStockSheets, readSheet, importStockSheets } from './stockExcel';
 import { readSummary, saveSummary, serverPnlKeys, fmtINR } from './summaryExcel';
+import { autoDetectCategory } from './partCategory';
+import { readPurchases } from './purchaseExcel';
 
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -264,35 +266,6 @@ export function readOldBikes(XLSX, wb) {
 
 // ══════════════ 3. Job_card → Parts (सिर्फ़ नए part जुड़ते हैं, stock नहीं छूता) ═══
 // (PartsManagement.jsx वाला ही नियम)
-const autoDetectCategory = (hsnCode, description) => {
-  const hsn = String(hsnCode || '').trim();
-  const desc = String(description || '').toLowerCase();
-  if (['27101973', '27101980', '27101990'].includes(hsn)) return 'Consumables';
-  if (hsn.startsWith('8421')) return 'Filters';
-  if (hsn.startsWith('4016')) return 'Engine';
-  if (hsn.startsWith('8799') || hsn.startsWith('8714')) return 'Brakes';
-  if (hsn.startsWith('8482')) return 'Bearings';
-  if (hsn.startsWith('8536') || hsn.startsWith('8544')) return 'Electrical';
-  if (hsn.startsWith('4011') || hsn.startsWith('4013')) return 'Tyres';
-  if (hsn.startsWith('8301') || hsn.startsWith('8302')) return 'Body Parts';
-  if (hsn.startsWith('8483') || hsn.startsWith('8484')) return 'Engine';
-  if (hsn.startsWith('7318') || hsn.startsWith('8791')) return 'Hardware';
-  if (hsn.startsWith('8512')) return 'Electrical';
-  if (hsn.startsWith('4009') || hsn.startsWith('4005')) return 'Suspension';
-  if (desc.includes('oil') || desc.includes('grease') || desc.includes('lubric')) return 'Consumables';
-  if (desc.includes('filter')) return 'Filters';
-  if (desc.includes('brake') || desc.includes('pad') || desc.includes('shoe')) return 'Brakes';
-  if (desc.includes('bearing')) return 'Bearings';
-  if (desc.includes('wire') || desc.includes('bulb') || desc.includes('switch') || desc.includes('electric')) return 'Electrical';
-  if (desc.includes('tyre') || desc.includes('tube')) return 'Tyres';
-  if (desc.includes('gasket') || desc.includes('o-ring') || desc.includes('seal') || desc.includes('washer')) return 'Engine';
-  if (desc.includes('spring') || desc.includes('shock') || desc.includes('fork')) return 'Suspension';
-  if (desc.includes('cover') || desc.includes('panel') || desc.includes('guard') || desc.includes('plate')) return 'Body Parts';
-  if (desc.includes('bolt') || desc.includes('nut') || desc.includes('screw') || desc.includes('clip')) return 'Hardware';
-  if (desc.includes('chain') || desc.includes('sprocket')) return 'Transmission';
-  if (desc.includes('carbur') || desc.includes('piston') || desc.includes('valve') || desc.includes('cylinder')) return 'Engine';
-  return 'Other';
-};
 
 export function readJobCardParts(XLSX, wb) {
   const sheetName = wb.SheetNames.find(n => n.toLowerCase().replace(/[_\s]/g, '') === 'jobcard' || n.toLowerCase().trim() === 'job_card');
@@ -451,6 +424,17 @@ export const IMPORTERS = [
     save: async (p, { onProgress }) => {
       const o = await saveNewParts(p.parts, onProgress);
       return `${o.added} नए parts जुड़े · ${o.existed} पहले से थे` + (o.errors ? ` · ⚠️ ${o.errors} नहीं जुड़े` : '');
+    },
+  },
+  {
+    // 🆕 Parts और AcS_SUR sheet की ख़रीद — फ़ॉर्म वाली entry से मिलाकर, stock में सिर्फ़ नई पंक्तियाँ
+    key: 'buys', title: '🧾 Parts + Accessories ख़रीद (Parts, AcS_SUR)', page: '/parts',
+    detect: (XLSX, wb) => { const p = readPurchases(XLSX, wb, parseExcelDate); return p.ok ? { ...p, line: `Parts ${p.parts.length} पंक्तियाँ · Accessories ${p.acc.length} पंक्तियाँ` } : p; },
+    save: async (p) => {
+      const o = await postJSON('/api/entry/stock/excel', { parts: p.parts, acc: p.acc });
+      const say = (n, r) => r && `${n}: ` + (r.first ? `${r.new} पुरानी ख़रीद रिकॉर्ड में आईं, stock नहीं बदला`
+        : [`${r.new} नई`, r.added && `stock में +${r.added}`, r.counted && `${r.counted} गिनती से पहले की`, r.changed && `${r.changed} सुधरीं`, r.linked && `${r.linked} ऐप वाली से मिलीं`, r.removed && `${r.removed} हटीं`].filter(Boolean).join(', '));
+      return [say('🔩 Parts', o.parts), say('🎁 Accessories', o.acc)].filter(Boolean).join(' · ');
     },
   },
   {
