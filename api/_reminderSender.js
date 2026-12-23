@@ -16,6 +16,7 @@
 // (नाम "_" से शुरू है — Vercel इसे अलग API नहीं बनाता)
 // ════════════════════════════════════════════════════════════════════════════
 import { buildReminders, ladderRung, istDay } from '../src/utils/reminderEngine.js';
+import { buildBook, bookToMap, partsNeed } from '../src/utils/serviceBook.js';
 
 const DAY = 86400000;
 // ⏰ vercel.json के crons से मेल खाते हैं (IST)
@@ -30,7 +31,7 @@ export const SLOTS = [
 ];
 const LAST_TIME = '20:30';           // इसके बाद किसी को परेशान नहीं करते
 const MAX_EACH = 6, MAX_OLD = 2;     // एक slot में ज़्यादा से ज़्यादा, और उनमें पुराने overdue
-const ANY_SLOT = ['manual', 'followup'];
+const ANY_SLOT = ['manual', 'followup', 'booking'];
 
 const istHM = ms => new Date(ms + 330 * 60000).toISOString().slice(11, 16);
 const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
@@ -42,45 +43,53 @@ const isDup = e => e?.code === 11000 || /E11000/.test(e?.message || '');
 const rungOf = r => {
   const d = r.daysRemaining;
   if (r.type === 'insurance' && d !== null && d >= 0) return d <= 4 ? d : null;
+  if (r.type === 'insurance-renewal' && d !== null && d > 7) return d <= 15 ? 15 : d <= 30 ? 30 : null;      // 🆕 बीमा: 30 और 15 दिन पहले भी
   return ladderRung(d);
 };
 const keyOf = r => `${r.id}@${rungOf(r)}@${istDay(r.dueDate) || 'x'}`;
 
-/** RTO रजिस्टर (Excel से) → रिमाइंडर. routes/rto.js वाला ही नियम */
-function rtoReminders(rows, today) {
-  const real = s => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}$/.test(String(s || '').toUpperCase().replace(/[\s-]/g, ''));
-  const ok = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && s >= '2024-06-01' && num(s) <= num(today) + 1;
-  return rows.filter(r => !r.rtoDate && !r.doneInApp && !real(r.regNo)).map(r => {
-    const base = ok(r.insDate) ? r.insDate : ok(r.saleDate) ? r.saleDate : '';
-    if (!base) return null;
-    const due = new Date((num(base) + 7) * DAY).toISOString().slice(0, 10);
-    return { id: `rto-${r._id}`, type: 'insurance', title: '🚗 RTO बाक़ी', customerName: r.name || '—', customerPhone: r.phone || '', vehicle: r.model || '', regNo: '',
-      daysRemaining: num(due) - num(today), dueDate: due, notifiable: true, url: '/rto' };
-  }).filter(Boolean);
+const F = l => Object.fromEntries(l.split(' ').map(k => [k, 1]));
+/** 📒 database → हर गाड़ी का पन्ना (utils/serviceBook.js). Reminders पेज, notification और सहायक — तीनों यहीं से */
+export async function readBook(db, today) {
+  const all = async (name, q = {}, projection) => { try { return await db.collection(name).find(q, projection ? { projection } : undefined).toArray(); } catch { return []; } };
+  const [sd, customers, rto, invoices, records, parts] = await Promise.all([
+    db.collection('servicedatas').find({}).toArray(),              // यह न मिले तो error ऊपर जाए (slot दोबारा चलेगा)
+    all('customers', {}, F('customerName name phone mobileNo registrationNo regNo vehicleModel chassisNo invoiceDate insDate')),
+    all('rtorecords', {}, F('name phone model regNo rtoDate insDate saleDate doneInApp chassisNo customerId')),
+    all('invoices', { invoiceType: { $ne: 'vehicle' } }, F('invoiceType invoiceNumber invoiceDate customerName customerPhone vehicle regNo frameNo serviceKm serviceNumber serviceType serviceDetails.service serviceDetails.serviceKm serviceDetails.serviceType vehicleDetails.name vehicleDetails.regNo vehicleDetails.chassisNo items.partNo items.description items.quantity items.qty parts.partNo parts.description parts.quantity')),
+    all('servicerecords', {}),
+    all('parts', {}, F('partNumber partNo aliases stock')),
+  ]);
+  return buildBook({ sd, customers, rto, invoices, records, parts }, today);
 }
 
-/** database से सारा डेटा पढ़कर चालू रिमाइंडर बनाओ */
-export async function collect(db, today) {
-  const all = async (name, q = {}, projection) => {
-    try { return await db.collection(name).find(q, projection ? { projection } : undefined).toArray(); } catch { return []; }
-  };
-  const [sd, custs, manual, leads, fus, rto] = await Promise.all([
-    db.collection('servicedatas').find({}).toArray(),              // यह न मिले तो error ऊपर जाए (slot दोबारा चलेगा)
-    all('customers', {}, { customerName: 1, name: 1, phone: 1, registrationNo: 1, regNo: 1, vehicleModel: 1 }),
-    all('reminders', { status: { $nin: ['completed', 'cancelled'] } }),
+/** सारे रिमाइंडर (पूरे हुए और टाले हुए भी) + 🔩 आने वाली सर्विस के parts */
+export async function listAll(db, today) {
+  const all = async (name, q = {}, projection) => { try { return await db.collection(name).find(q, projection ? { projection } : undefined).toArray(); } catch { return []; } };
+  const [book, manual, leads, fus, trackers, bookings] = await Promise.all([
+    readBook(db, today),
+    all('reminders', { status: { $ne: 'cancelled' } }),
     all('visitors', { nextFollowUp: { $nin: ['', null] } }),
-    all('followups', {}, { reminderId: 1, date: 1, status: 1, note: 1, nextCallDate: 1 }),
-    all('rtorecords', { doneInApp: { $ne: true } }, { name: 1, phone: 1, model: 1, regNo: 1, rtoDate: 1, insDate: 1, saleDate: 1, doneInApp: 1 }),
+    all('followups', {}, F('reminderId date status note nextCallDate by')),
+    all('paymenttrackers', { status: 'active' }, F('customerId customerName customerPhone vehicleModel regNo type status pendingAmount dueDate source sdKey entries.amount notes')),
+    all('appointments', { date: { $gte: new Date((num(today) - 3) * DAY).toISOString().slice(0, 10) } }),
   ]);
-  const map = {};
-  sd.forEach((r, i) => { const k = String(r.regNo || r._id || i); map[map[k] ? `${k} ` : k] = r; });
-  const log = {};
-  [...fus].sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(f => { (log[f.reminderId] ||= []).push(f); });
-  const { reminders } = buildReminders(map, custs, log, manual, leads, today);
-  const rtos = rtoReminders(rto, today);
-  const rtoPhones = new Set(rtos.map(r => digits(r.customerPhone)).filter(Boolean));
-  return [...reminders.filter(r => !(r.type === 'insurance' && rtoPhones.has(digits(r.customerPhone)))), ...rtos]
-    .filter(r => !r.closed && !r.snoozed && r.notifiable && r.daysRemaining !== null);
+  const map = bookToMap(book), log = {};
+  // गाड़ी नंबर आने पर चाबी बदलती है — पुरानी चाबी वाली call की याद नई पर दिखे
+  const now = new Map(Object.values(map).flatMap(r => (r.olds || []).map(k => [k, r.regNo])));
+  [...fus].sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(f => {
+    let id = String(f.reminderId || ''); const m = /^([a-z]+(?:-(?:\d+(?:st|nd|rd|th)|next))?-)(.+)$/.exec(id); if (m && now.has(m[2])) id = m[1] + now.get(m[2]);
+    (log[id] ||= []).push({ date: f.date, status: f.status, note: f.note, nextCallDate: f.nextCallDate, by: f.by });
+  });
+  const since = Date.now() - 45 * DAY, mine = manual.filter(m => m.status !== 'completed' || !m.completedAt || +new Date(m.completedAt) > since);       // पूरे हुए सिर्फ़ डेढ़ महीने के
+  const { reminders } = buildReminders(map, [], log, mine, leads, today, { book: true, trackers, bookings });
+  return { reminders, log, map, need: partsNeed(reminders) };
+}
+
+/** अभी चालू, भेजने लायक रिमाइंडर */
+export async function collect(db, today) {
+  const { reminders } = await listAll(db, today);
+  return reminders.filter(r => !r.closed && !r.snoozed && r.notifiable && r.daysRemaining !== null);
 }
 
 export function countsOf(live) {
@@ -135,12 +144,12 @@ const score = r => {
 };
 function textOf(r, extra) {
   const d = r.daysRemaining, ph = digits(r.customerPhone);
-  const when = d === 0 ? (r.type === 'insurance' ? '🔴 आज आख़िरी दिन!' : '📅 आज है') : d === 1 ? '⏰ कल है' : d > 1 ? `⏰ ${d} दिन बाक़ी`
+  const when = d === 0 ? (r.type.startsWith('insurance') ? '🔴 आज आख़िरी दिन!' : '📅 आज है') : d === 1 ? '⏰ कल है' : d > 1 ? `⏰ ${d} दिन बाक़ी`
     : r.type === 'insurance' ? `🚨 ${-d} दिन से पेनल्टी लग रही` : `🚨 ${-d} दिन ऊपर हो गए`;
   const same = r.source === 'manual' && r.customerName === r.title;
   return {
     title: same ? r.title : `${r.customerName} — ${r.title}`,
-    body: [when + (r.amount ? ` · ${money(r.amount)}` : ''), [r.vehicle && `🏍 ${r.vehicle}`, ph && `📞 ${ph}`].filter(Boolean).join(' · '), extra ? `➕ इनके ${extra} और काम बाक़ी` : ''].filter(Boolean).join('\n'),
+    body: [when + (r.amount ? ` · ${money(r.amount)}` : '') + (r.type === 'service' && r.dueKm ? ` · ${Number(r.dueKm).toLocaleString('en-IN')} KM` : ''), [r.vehicle && `🏍 ${r.vehicle}`, ph && `📞 ${ph}`].filter(Boolean).join(' · '), extra ? `➕ इनके ${extra} और काम बाक़ी` : ''].filter(Boolean).join('\n'),
     url: r.url || `/reminders?rid=${encodeURIComponent(r.id)}&focus=${encodeURIComponent(r.customerName)}&phone=${ph}&type=${r.type}`,
     tag: `vph-${r.id}`, type: r.type,
   };
@@ -175,7 +184,7 @@ export async function runReminders(db, webpush, { slot = null, source = 'vercel'
   const ids = mine.map(s => `${today}#${s.n}`);
 
   try {
-    const [subs, live] = await Promise.all([activeSubs(db), collect(db, today)]);
+    const [subs, L] = await Promise.all([activeSubs(db), listAll(db, today)]), live = L.reminders.filter(r => !r.closed && !r.snoozed && r.notifiable && r.daysRemaining !== null);
     const save = async (x) => { await runs.updateMany({ _id: { $in: ids } }, { $set: x }).catch(() => {}); return { ok: true, slots: mine.map(s => s.n), ...x }; };
     if (!subs.length) return save({ mode: 'no-devices', devices: 0, sent: 0, count: 0 });
 
@@ -187,7 +196,7 @@ export async function runReminders(db, webpush, { slot = null, source = 'vercel'
     if (c.today + c.tomorrow + c.overdue > 0 && await claim(runs, `${today}#सार`, { day: today })) {
       const by = t => live.filter(r => r.daysRemaining <= 1 && t.includes(r.type)).length;
       const parts = [['🔧 सर्विस', ['service']], ['💳 पैसे', ['payment']], ['🛡️ Insurance', ['insurance-renewal']], ['🚗 RTO', ['insurance']], ['📞 call/काम', ANY_SLOT]]
-        .map(([l, t]) => [l, by(t)]).filter(x => x[1]).map(([l, n]) => `${l} ${n}`).join(' · ');
+        .map(([l, t]) => [l, by(t)]).filter(x => x[1]).map(([l, n]) => `${l} ${n}`).concat(L.need.short ? [`🔩 ${L.need.short} parts कम पड़ेंगे`] : []).join(' · ');
       const r = await pushTo(db, webpush, subs, { title: '🔔 VP Honda — आज के काम', body: `📅 आज ${c.today} · ⏰ कल ${c.tomorrow} · 🚨 निकल चुके ${c.overdue}\n${parts}`, url: '/reminders', tag: `vph-day-${today}` });
       add(r); total.count++;
       if (!r.sent) await runs.deleteOne({ _id: `${today}#सार` }).catch(() => {});
