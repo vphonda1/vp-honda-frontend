@@ -88,6 +88,8 @@ const SalaryKhataPage            = lazy(() => import('./pages/SalaryKhataPage'))
 const AttendanceDashboardPage    = lazy(() => import('./pages/AttendanceDashboardPage')); // 🆕 हाज़िरी डैशबोर्ड
 const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
+const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));            // 🆕 🎥
+const BirthdayPage               = lazy(() => import('./pages/BirthdayPage'));           // 🆕 🎂
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
@@ -372,8 +374,9 @@ export default function App() {
               <Route path="/rto" element={<RtoPage user={user} />} />   {/* 🆕 🚗 RTO बाक़ी */}
 
               {/* बातचीत */}
-              <Route path="/chat"    element={<TeamChat user={user} />} />
-              <Route path="/meeting" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/chat"    element={<TeamChat />} />
+              <Route path="/meeting" element={<MeetingRoom />} />
+              <Route path="/birthdays" element={<BirthdayPage />} />
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsPage user={user} /></AdminOnly>} />
