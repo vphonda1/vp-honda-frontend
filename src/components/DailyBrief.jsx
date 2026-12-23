@@ -144,11 +144,11 @@ function LeaveBox({ leave, owner, go }) {
             <b style={{ fontSize: 14 }}>🌴 छुट्टी की मंज़ूरी बाक़ी ({todo.length})</b>
             <button onClick={() => go('/leave?tab=todo')} style={{ ...btn(C.green), padding: '5px 10px', fontSize: 12 }}>फ़ैसला दें →</button>
           </div>
-          {todo.slice(0, 4).map(l => <div key={l.id} style={{ marginTop: 4 }}>{l.kind === 'emergency' ? '🚨 ' : ''}<b>{l.name}</b> · {when(l)} · {l.category}{owner && l.status === 'pending' ? <span style={{ color: C.sub }}> (मैनेजर ने नहीं देखा)</span> : ''}</div>)}
+          {todo.slice(0, 4).map(l => <div key={l.id} style={{ marginTop: 4 }}>{l.kind === 'emergency' ? '🚨 ' : ''}<b>{l.name}</b> · {when(l)} · {l.category}{owner && l.status === 'pending' ? <span style={{ color: C.sub }}> ({l.seen ? 'मैनेजर ने देखी, फ़ैसला बाक़ी' : 'मैनेजर ने नहीं देखा'})</span> : l.fwd ? <span style={{ color: C.sub }}> (मैनेजर ने आगे भेजी)</span> : ''}</div>)}
           {todo.length > 4 && <div style={{ color: C.sub }}>+{todo.length - 4} और</div>}
         </>
       )}
-      {mine.map(l => <button key={l.id} onClick={() => go('/leave?tab=mine')} style={{ display: 'block', background: 'none', border: 'none', padding: '3px 0', textAlign: 'left', cursor: 'pointer', fontSize: 13, color: C.ink }}>🌴 मेरी छुट्टी {when(l)}: <b>{LV_ST[l.status]}</b>{l.status === 'approved' ? ` · ${l.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'वेतन कटेगा'}` : ''}</button>)}
+      {mine.map(l => <button key={l.id} onClick={() => go('/leave?tab=mine')} style={{ display: 'block', background: 'none', border: 'none', padding: '3px 0', textAlign: 'left', cursor: 'pointer', fontSize: 13, color: C.ink }}>🌴 मेरी छुट्टी {when(l)}: <b>{l.status === 'pending' && l.seen ? '👀 मैनेजर ने देखी, फ़ैसला बाक़ी' : LV_ST[l.status]}</b>{l.status === 'approved' ? ` · ${l.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'वेतन कटेगा'}` : ''}</button>)}
     </div>
   );
 }
