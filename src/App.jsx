@@ -97,11 +97,9 @@ const AttendanceDashboardPage    = lazy(() => import('./pages/AttendanceDashboar
 const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));
-const ReportsAnalytics           = lazy(() => import('./pages/ReportsAnalytics'));
 const DataManagement             = lazy(() => import('./pages/DataManagement'));
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
-const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
-const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
+const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
@@ -334,10 +332,10 @@ export default function App() {
               <Route path="/veh-dashboard" element={<VehDashboard />} />
               <Route path="/vehicle-stock" element={<VehicleStockPage user={user} />} />
 
-              {/* पुराने dashboard के पते — अब सब एक ही Dashboard के tabs में हैं */}
+              {/* पुराने dashboard के पते — अब सब एक ही Dashboard में हैं */}
               <Route path="/vph-dashboard"          element={<Navigate to="/dashboard" replace />} />
               <Route path="/comprehensivedashboard" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/business-intelligence"  element={<Navigate to="/dashboard?tab=insights" replace />} />
+              <Route path="/business-intelligence"  element={<Navigate to="/dashboard?open=sales" replace />} />
               <Route path="/manager"                element={<Navigate to="/dashboard" replace />} />
 
               {/* ग्राहक */}
@@ -388,12 +386,13 @@ export default function App() {
               <Route path="/meeting" element={<MeetingRoom user={user} />} />
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
-              <Route path="/reports"         element={<AdminOnly user={user}><ReportsAnalytics user={user} /></AdminOnly>} />
+              <Route path="/reports"         element={<AdminOnly user={user}><ReportsPage user={user} /></AdminOnly>} />
+              <Route path="/settings"        element={<Navigate to="/reports?tab=set" replace />} />
               <Route path="/data-management" element={<AdminOnly user={user}><DataManagement /></AdminOnly>} />
               <Route path="/data-import"     element={<DataImportCenter user={user} />} />   {/* मालिक: सब; staff: बिल PDF + Parts */}
-              <Route path="/admin"           element={<AdminOnly user={user}><AdminPanel user={user} /></AdminOnly>} />
-              <Route path="/admin-panel"     element={<Navigate to="/admin" replace />} />
-              <Route path="/diagnostic"      element={<AdminOnly user={user}><DiagnosticPage /></AdminOnly>} />
+              <Route path="/admin"           element={<Navigate to="/reports?tab=tools" replace />} />
+              <Route path="/admin-panel"     element={<Navigate to="/reports?tab=tools" replace />} />
+              <Route path="/diagnostic"      element={<Navigate to="/reports" replace />} />
 
               {/* ❓ मदद और गाइड — सबके लिए */}
               <Route path="/help" element={<HelpSupportPage user={user} />} />
