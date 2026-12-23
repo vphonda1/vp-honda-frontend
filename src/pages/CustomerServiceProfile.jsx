@@ -14,6 +14,7 @@ import { Page, topBtn, Err, F, today } from '../components/EntryKit';
 import { C, btn, card, fmt, small, n0, Grid, Stat, None, leftText, tel, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
+import DobSheet from '../components/DobSheet';
 
 const AMBER = '#b45309';
 const nth = n => (n ? `${nthName(n)} सर्विस` : 'सर्विस'), rs = v => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
@@ -107,11 +108,17 @@ export default function CustomerServiceProfile() {
         <div style={{ fontSize: 13.5 }}>{d.docs.n ? `${d.docs.n} काग़ज़ रखे हैं।` : 'अभी कोई काग़ज़ नहीं रखा।'}{!out && d.docs.miss.length > 0 && <> बाक़ी: <b style={{ color: AMBER }}>{d.docs.miss.join(', ')}</b></>}</div>
       </section>}
 
+      {/* 🎂 ग्राहक और नॉमिनी का जन्मदिन */}
+      {d.bday?.length > 0 && <section style={card}><Top right={d.bday.some(b => b.md && !b.jan1) ? <button type="button" onClick={() => nav('/birthdays')} style={{ ...act, padding: '6px 10px' }}>💬 बधाई</button> : null}>🎂 जन्मदिन</Top>
+        {d.bday.map(b => <div key={b.w} style={{ display: 'flex', gap: 8, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><span style={{ flex: 1, minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{b.name}</b><span style={small}> · {b.w === 'n' ? b.rel || 'नॉमिनी' : 'ग्राहक'}</span><div style={{ ...small, color: b.md && !b.jan1 && b.n >= 0 && b.n <= 7 ? '#be185d' : C.sub, fontWeight: 700 }}>{!b.md ? 'तारीख़ नहीं भरी' : b.jan1 ? '1 जनवरी (आधार वाली, असली अलग हो सकती है)' : `${fmt(b.d).replace(/ \d{4}$/, '')}${b.n >= -15 && b.n <= 60 ? ` · ${b.n < 0 ? `${-b.n} दिन पहले था` : leftText(b.n)}` : ''}`}</div></span>
+          {(!b.md || b.jan1 || owner) && /^[0-9a-f]{24}$/i.test(d.id) && <button type="button" onClick={() => setSheet(`dob-${b.w}`)} aria-label={`${b.name} का जन्मदिन भरें`} style={{ ...act, padding: '5px 9px' }}>✏️</button>}</div>)}</section>}
+
       {d.talk.length > 0 && <section style={card}><Top>💬 पिछली बातचीत</Top>{d.talk.map((t, i) => <div key={i} style={{ borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><b>{fmt(t.d)}</b> · {TALK[t.st] || 'बात हुई'}{t.note ? ` · ${t.note}` : ''}{t.by ? <span style={small}> · {t.by}</span> : ''}</div>)}</section>}
 
       <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}{owner && key && !noIns && <button type="button" onClick={() => setSheet('fixins')} style={{ ...act, marginTop: 10 }}>✏️ बीमे की तारीख़ सुधारें</button>}</div></details>
 
       {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
+      {/^dob-/.test(sheet) && <DobSheet x={{ id: d.id, w: sheet.slice(4), name: d.bday.find(b => b.w === sheet.slice(4))?.name || d.name, of: sheet === 'dob-n' ? d.name : '' }} close={() => setSheet('')} done={saved} />}
       {sheet === 'edit' && <EditPerson d={d} close={() => setSheet('')} saved={saved} gone={() => nav('/customers?tab=outside')} />}
       {['ins', 'fixins', 'renew', 'rto', 'old'].includes(sheet) && <Mark kind={sheet} d={d} sdKey={key} close={() => setSheet('')} saved={saved} />}
     </Page>
