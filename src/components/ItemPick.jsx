@@ -17,7 +17,7 @@ export default function ItemPick({ items, pick, onNew, need, placeholder = '🔍
   return (
     <div>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={items ? placeholder : '⏳ सूची आ रही है…'} aria-label="सामान खोजें" style={{ ...fld, marginTop: 0 }} />
-      {k.length < 2 && list.length > 0 && <div style={{ fontSize: 12, color: C.sub, fontWeight: 700, margin: '7px 0 0' }}>हाल में आई चीज़ें</div>}
+      {k.length < 2 && list.length > 0 && <div style={{ fontSize: 12, color: C.sub, fontWeight: 700, margin: '7px 0 0' }}>जो अक्सर आती हैं, दबाकर चुनें</div>}
       {list.map((x, i) => {
         const off = need && !(x.stock > 0);
         return (

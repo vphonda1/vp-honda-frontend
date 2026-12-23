@@ -1,8 +1,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 // src/components/AccountModal.jsx — 🆕 🔑 मेरा login
 // ════════════════════════════════════════════════════════════════════════════
-// username / password बदलना, जुड़े हुए फ़ोन, OTP की जाँच. मालिक: OTP का ईमेल/मोबाइल और
-// "नए फ़ोन पर OTP" का स्विच. खुलता है: ऊपर अपने नाम पर दबाने से, या Admin पन्ने से.
+// username / password बदलना (स्टाफ़ का password ईमेल वाले OTP से ही बदलता है), जुड़े हुए फ़ोन, OTP की जाँच.
+// मालिक: OTP का ईमेल/मोबाइल, स्टाफ़ के login पर OTP कब (हर बार / नए फ़ोन पर / बंद), अपना "नए फ़ोन पर OTP". खुलता है: ऊपर अपने नाम पर दबाने से, या Admin पन्ने से.
 // ════════════════════════════════════════════════════════════════════════════
 import { useState, useEffect } from 'react';
 import { authPost, pushEndpoint } from '../utils/authClient';
@@ -20,21 +20,25 @@ const F = ({ label, hint, children }) => (
 );
 const when = t => new Date(t).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
 
+const bad = e => '❌ ' + String(e.message || '').replace(/^❌\s*/, '');
+
 export default function AccountModal({ onClose }) {
   const [a, setA]     = useState(null);
-  const [f, setF]     = useState({ username: '', new1: '', new2: '', email: '', phone: '', otpNew: false, logoutAll: false, old: '' });
+  const [f, setF]     = useState({ username: '', new1: '', new2: '', email: '', phone: '', otpNew: false, otpStaff: '', logoutAll: false, old: '' });
+  const [otp, setOtp] = useState(null);              // 🆕 {rid, sent} — password बदलने का OTP
+  const [code, setCode] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const set = (k, v) => { setF(x => ({ ...x, [k]: v })); setMsg(''); };
-  const load = d => { setA(d); setF({ username: d.username, new1: '', new2: '', email: d.email, phone: d.phone, otpNew: d.otpNew, logoutAll: false, old: '' }); };
+  const set = (k, v) => { setF(x => ({ ...x, [k]: v })); setMsg(''); setOtp(null); setCode(''); };
+  const load = d => { setA(d); setF({ username: d.username, new1: '', new2: '', email: d.email, phone: d.phone, otpNew: d.otpNew, otpStaff: d.otpStaff || '', logoutAll: false, old: '' }); setOtp(null); setCode(''); };
 
-  useEffect(() => { pushEndpoint().then(endpoint => authPost('/account', { endpoint })).then(load).catch(e => setMsg('❌ ' + e.message)); }, []);
+  useEffect(() => { pushEndpoint().then(endpoint => authPost('/account', { endpoint })).then(load).catch(e => setMsg(bad(e))); }, []);
 
   const act = (name, fn) => async (e) => {
     e?.preventDefault?.();
     if (busy) return;
     setBusy(name); setMsg('');
-    try { setMsg('✅ ' + await fn()); } catch (x) { setMsg('❌ ' + x.message); }
+    try { setMsg('✅ ' + await fn()); } catch (x) { setMsg(bad(x)); }
     setBusy('');
   };
   const save = act('save', async () => {
@@ -42,13 +46,15 @@ export default function AccountModal({ onClose }) {
     if (!f.old) throw new Error('सेव करने के लिए मौजूदा password लिखें।');
     const body = { old: f.old, username: f.username, logoutAll: f.logoutAll, endpoint: await pushEndpoint() };
     if (f.new1) body.password = f.new1;
-    if (a.role === 'admin') Object.assign(body, { email: f.email, phone: f.phone, otpNew: f.otpNew });
-    const d = await authPost('/account/save', body);
+    if (a.role === 'admin') Object.assign(body, { email: f.email, phone: f.phone, otpNew: f.otpNew, otpStaff: f.otpStaff });
+    if (otp) { if (code.length !== 6) throw new Error('6 अंक का OTP भरें।'); Object.assign(body, { rid: otp.rid, code }); }
+    const d = await authPost('/account/save', body).catch(e => { if (e.data?.expired) { setOtp(null); setCode(''); } throw e; });
+    if (d.needOtp) { setOtp(d); setCode(''); return 'OTP भेज दिया। नीचे भरकर "password बदलें" दबाएँ।'; }
     saveAssistSession(d.session);
     load(d.account);
     return f.new1 ? 'सेव हो गया। अब नए password से login होगा; बाक़ी फ़ोन पर दोबारा login करना पड़ेगा।' : f.logoutAll ? 'बाक़ी सब फ़ोन logout हो गए।' : 'सेव हो गया।';
   });
-  const test = act('test', async () => `जाँच वाला OTP यहाँ भेजा: ${(await authPost('/otp/test')).sent.join(' · ')}`);
+  const test = act('test', async () => { const d = await authPost('/otp/test'); return `जाँच वाला OTP यहाँ भेजा: ${d.sent.join(' · ')}${d.why ? `. ⚠️ ${d.why}` : ''}`; });
 
   const owner = a?.role === 'admin', here = a?.devices.find(d => d.here);
   const off = [owner && !a?.senders.email && 'ईमेल', owner && !a?.senders.sms && 'SMS'].filter(Boolean);
@@ -74,9 +80,16 @@ export default function AccountModal({ onClose }) {
               <F label="OTP का ईमेल"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} autoComplete="email" style={inp} /></F>
               <F label="OTP का मोबाइल"><input inputMode="tel" value={f.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" style={inp} /></F>
               {off.length > 0 && <p style={{ fontSize: 12.5, color: C.sub, margin: '-4px 0 12px' }}>{off.join(' और ')} पर OTP भेजना अभी चालू नहीं है (Render में key नहीं डली)। अभी OTP जुड़े हुए फ़ोन पर notification से आता है।</p>}
+              {(a.senders.email || a.senders.sms) && <div style={{ background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: 11, marginBottom: 12, fontSize: 13.5 }}>
+                <label><b>स्टाफ़ के login पर ईमेल OTP</b>
+                  <select value={f.otpStaff} onChange={e => set('otpStaff', e.target.value)} style={{ ...inp, marginTop: 5 }}>
+                    <option value="always">हर login पर</option><option value="new">सिर्फ़ नए फ़ोन पर</option><option value="off">बंद</option></select></label>
+                <div style={{ color: C.sub, marginTop: 5 }}>चालू हो तो स्टाफ़ अपना password भी OTP से ही बदल पाएगा।</div>
+                {a.noMail?.length > 0 && f.otpStaff !== 'off' && <div style={{ color: '#b45309', fontWeight: 700, marginTop: 6 }}>⚠️ इनका ईमेल Staff पन्ने पर भरा नहीं है, इसलिए ये login नहीं कर पाएँगे: {a.noMail.join(', ')}</div>}
+              </div>}
               <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: 11, marginBottom: 12 }}>
                 <input type="checkbox" checked={f.otpNew} onChange={e => set('otpNew', e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
-                <span style={{ fontSize: 13.5 }}><b>नए फ़ोन पर OTP भी माँगो</b><br /><span style={{ color: C.sub }}>आप या स्टाफ़ किसी नए फ़ोन/कंप्यूटर से login करें तो password के बाद OTP भी लगेगा।</span></span>
+                <span style={{ fontSize: 13.5 }}><b>मेरे login पर भी, नए फ़ोन से</b><br /><span style={{ color: C.sub }}>आप किसी नए फ़ोन/कंप्यूटर से login करें तो password के बाद OTP भी लगेगा।</span></span>
               </label>
             </>}
 
@@ -91,10 +104,16 @@ export default function AccountModal({ onClose }) {
 
             <F label="मौजूदा password" hint="हर बदलाव के लिए ज़रूरी">
               <input type="password" value={f.old} onChange={e => set('old', e.target.value)} autoComplete="current-password" style={inp} /></F>
+            {!owner && f.new1 && !otp && <p style={{ fontSize: 12.5, color: C.sub, margin: '-4px 0 12px' }}>{a.mail ? `password बदलने के लिए OTP आपके ईमेल ${a.mail} पर आएगा।` : ''}</p>}
+            {otp && <div style={{ background: '#fffbeb', border: '2px solid #f59e0b', borderRadius: 10, padding: 11, marginBottom: 12 }}>
+              <F label="6 अंक का OTP" hint={`यहाँ गया है: ${otp.sent.join(' · ')} · 10 मिनट चलेगा`}>
+                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setMsg(''); }} style={{ ...inp, fontSize: 22, fontWeight: 800, letterSpacing: 6, textAlign: 'center' }} /></F>
+              <button type="button" disabled={!!busy} onClick={act('again', async () => { const d = await authPost('/otp/resend', { rid: otp.rid }); setOtp({ ...otp, ...d }); return 'नया OTP भेज दिया।'; })} style={{ ...btn('#e2e8f0', C.ink), padding: '7px 12px', fontSize: 13 }}>दोबारा भेजें</button>
+            </div>}
           </form>
         )}
         {msg && <div role="status" style={{ background: msg[0] === '✅' ? '#f0fdf4' : '#fef2f2', color: msg[0] === '✅' ? C.green : '#b91c1c', borderRadius: 10, padding: '10px 12px', fontSize: 14, fontWeight: 700, marginBottom: 12 }}>{msg}</div>}
-        {a && <button onClick={save} disabled={!!busy} style={{ ...btn(C.red), width: '100%' }}>{busy === 'save' ? '⏳ सेव हो रहा है…' : 'सेव करें'}</button>}
+        {a && <button onClick={save} disabled={!!busy} style={{ ...btn(C.red), width: '100%' }}>{busy === 'save' ? '⏳ सेव हो रहा है…' : otp ? 'password बदलें' : 'सेव करें'}</button>}
       </div>
     </div>
   );

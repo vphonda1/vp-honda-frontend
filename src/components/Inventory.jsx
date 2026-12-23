@@ -10,16 +10,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
 import { openForm } from '../utils/formDock';
-import { C, btn, card, chip, fld, rs, fmt, CopyBtn } from './EntryKit';
+import { C, btn, card, chip, fld, rs, fmt, today, num, newId, CopyBtn } from './EntryKit';
 
-const IN = '#2a78d6', OUT = '#eb6834';                       // आया / लगा — पूरे पेज पर यही दो रंग
-const n0 = v => Number(v || 0).toLocaleString('en-IN');
+export const IN = '#2a78d6', OUT = '#eb6834';                       // आया / लगा — पूरे पेज पर यही दो रंग
+export const n0 = v => Number(v || 0).toLocaleString('en-IN');
 const MON = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
-const monName = m => `${MON[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`;
+export const monName = m => `${MON[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`;
 const SRC = { form: '🔩 Parts फ़ॉर्म', 'form-acc': '🎁 Accessories फ़ॉर्म', 'excel-in': '📊 Excel की ख़रीद', 'excel-out': '📊 Excel के bill', pdf: '🧾 PDF bill', bill: '🔧 जॉब कार्ड / सर्विस', sale: '🏍️ बिक्री के साथ', use: '➖ बिना bill' };
-const H = ({ children, sub }) => <div style={{ marginBottom: 8 }}><h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 900 }}>{children}</h3>{sub && <div style={{ fontSize: 12, color: C.sub }}>{sub}</div>}</div>;
-const small = { fontSize: 12, color: C.sub };
-const link = { background: 'none', border: 'none', padding: 0, color: C.blue, fontWeight: 800, cursor: 'pointer', textAlign: 'left', fontSize: 'inherit' };
+export const H = ({ children, sub }) => <div style={{ marginBottom: 8 }}><h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 900 }}>{children}</h3>{sub && <div style={{ fontSize: 12, color: C.sub }}>{sub}</div>}</div>;
+export const small = { fontSize: 12, color: C.sub };
+export const link = { background: 'none', border: 'none', padding: 0, color: C.blue, fontWeight: 800, cursor: 'pointer', textAlign: 'left', fontSize: 'inherit' };
 
 /** पूरी इन्वेंटरी. कहीं से भी stock बदले (फ़ॉर्म, import) → अपने-आप ताज़ा */
 export function useInventory() {
@@ -37,7 +37,7 @@ export const stateOf = p => (p.work ? 'work' : p.stock <= 0 ? 'out' : (p.min > 0
 const TAG = { out: ['✖ ख़त्म', '#fee2e2', '#991b1b'], low: ['⚠ कम', '#fef3c7', '#92400e'], ok: ['✔ ठीक', '#dcfce7', '#166534'], work: ['काम', '#f1f5f9', '#475569'] };
 export const StateTag = ({ p }) => { const [t, bg, fg] = TAG[stateOf(p)]; return <span style={{ background: bg, color: fg, borderRadius: 99, padding: '2px 8px', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap' }}>{t}</span>; };
 
-function Tile({ label, value, sub, onClick, tone }) {
+export function Tile({ label, value, sub, onClick, tone }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick} style={{ ...card, margin: 0, textAlign: 'left', cursor: onClick ? 'pointer' : 'default', color: C.ink, borderLeft: tone ? `4px solid ${tone}` : card.border }}>
       <div style={{ fontSize: 12.5, fontWeight: 700, color: C.sub }}>{label}</div>
@@ -256,6 +256,37 @@ export function VehicleBook({ start = '' }) {
   );
 }
 
+/** ➕ आज माल आया — मात्रा लिखो और जोड़ो. दाम, छूट, GST पिछली ख़रीद वाले */
+function AddToday({ d, onDone, onErr }) {
+  const l = d.last, p0 = { mrp: String(l?.mrp || d.mrp || ''), unit: String(l?.unit || (d.mrp ? Math.round(d.mrp / (1 + d.gst / 100) * 100) / 100 : '')), disc: String(l?.disc ?? 0), gst: String(l ? l.gst : d.gst) };
+  const [qty, setQty] = useState(''), [date, setDate] = useState(today()), [p, setP] = useState(p0), [more, setMore] = useState(!num(p0.unit)), [busy, setBusy] = useState(false), id = useMemo(newId, [d]);
+  const n = Number(qty), good = Number.isInteger(n) && n > 0, tax = num(p.unit) * n * (1 - num(p.disc) / 100), total = tax * (1 + num(p.gst) / 100);
+  const save = async () => {
+    if (!good) return onErr('कितने नग आए, लिखें।');
+    if (!num(p.unit) && !num(p.mrp)) { setMore(true); return onErr('दाम भरें।'); }
+    setBusy(true);
+    try {
+      await apiPost('/api/entry/stock', { formId: id, kind: d.acc ? 'acc' : 'parts', dir: 'in', date, supplier: l?.supplier || '', lines: [{ partId: d.part.id, code: d.part.code, name: d.part.name, hsn: d.hsn, mrp: p.mrp, unitPrice: p.unit, qty: n, uom: l?.uom || 'Nos', discPct: p.disc, gstRate: p.gst }] });
+      await onDone(`${n} नग जुड़ गए: ${d.part.stock} → ${d.part.stock + n}`);
+    } catch (e) { onErr(e.message); }
+    setBusy(false);
+  };
+  const box = (k, t) => <label key={k} style={{ fontSize: 12.5, fontWeight: 800 }}>{t}<input inputMode="decimal" value={p[k]} onChange={e => setP({ ...p, [k]: e.target.value })} style={fld} /></label>;
+  return (
+    <div style={{ border: `2px solid ${C.green}`, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+      <b style={{ fontSize: 14.5 }}>➕ नया माल आया? यहीं जोड़ें</b>
+      <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 90px' }}>कितने नग<input inputMode="numeric" value={qty} onChange={e => setQty(e.target.value.replace(/\D/g, ''))} placeholder="जैसे 10" style={{ ...fld, fontSize: 18, fontWeight: 800 }} /></label>
+        <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 130px' }}>तारीख़{date === today() ? ' (आज)' : ''}<input type="date" max={today()} value={date} onChange={e => setDate(e.target.value || today())} style={fld} /></label>
+        <button type="button" disabled={busy} onClick={save} style={{ ...btn(C.green), flex: '1 1 120px', fontSize: 15, padding: '11px 12px' }}>{busy ? '⏳' : good ? `✅ ${n} जोड़ें` : '✅ जोड़ें'}</button>
+      </div>
+      {more ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 6 }}>{box('mrp', 'MRP')}{box('unit', 'Unit ₹')}{box('disc', 'छूट %')}{box('gst', 'GST %')}</div>
+        : <div style={{ ...small, marginTop: 6 }}>दाम {rs(num(p.unit))}{num(p.disc) ? `, छूट ${p.disc}%` : ''}{l ? ` (${fmt(l.date)} वाला)` : ''} <button type="button" onClick={() => setMore(true)} style={{ ...link, fontSize: 12.5 }}>दाम बदलें</button></div>}
+      {good && num(p.unit) > 0 && <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 6 }}>stock {d.part.stock} → {d.part.stock + n} · bill {rs(total)}</div>}
+    </div>
+  );
+}
+
 /** एक part का खाता */
 export function PartSheet({ id, part, onClose }) {
   const nav = useNavigate(), [d, setD] = useState(null), [err, setErr] = useState(''), [cnt, setCnt] = useState(''), [min, setMin] = useState(part?.min ? String(part.min) : ''), [busy, setBusy] = useState(false), [ok, setOk] = useState('');
@@ -274,7 +305,7 @@ export function PartSheet({ id, part, onClose }) {
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.6)', zIndex: 60, display: 'flex', justifyContent: 'center', alignItems: 'flex-end' }}>
       <div role="dialog" aria-modal="true" aria-label="part का खाता" onClick={e => e.stopPropagation()} style={{ background: '#fff', color: C.ink, width: '100%', maxWidth: 620, maxHeight: '92vh', overflowY: 'auto', borderRadius: '16px 16px 0 0', padding: 14 }}>
         <div style={{ display: 'flex', gap: 10 }}><div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 900, fontSize: 17 }}>{p.name || part?.name || '…'}</div><div style={{ ...small, fontFamily: 'monospace' }}>{p.code || part?.code}</div>
-          {part?.merged && <div style={small}>इसमें जुड़े: {part.merged.join(', ')}</div>}</div>
+          {(d?.aliases?.length > 0 || part?.merged) && <div style={small}>इसमें जुड़े: {[...new Set([...(d?.aliases || []), ...(part?.merged || [])])].join(', ')}</div>}</div>
           <button type="button" onClick={onClose} aria-label="बंद करें" style={{ ...btn('#fff', C.ink, C.line), alignSelf: 'flex-start' }}>✕</button></div>
         {err && <p role="alert" style={{ color: C.red, fontSize: 13.5 }}>{err}</p>}{ok && <p style={{ color: '#166534', fontWeight: 700, fontSize: 13.5 }}>✅ {ok}</p>}
         {!d && !err && <p style={small}>⏳ आ रहा है…</p>}
@@ -283,12 +314,14 @@ export function PartSheet({ id, part, onClose }) {
             {[['कुल आया', d.in, IN], ['कुल लगा', d.out, OUT], [p.est ? 'बचा ≈' : 'बचा', p.stock, C.ink]].map(([t, v, c]) => <div key={t} style={{ background: C.soft, borderTop: `3px solid ${c}`, borderRadius: 8, padding: '6px 8px' }}><div style={small}>{t}</div><b style={{ fontSize: 20 }}>{n0(v)}</b></div>)}
           </div>
           <p style={{ ...small, margin: '0 0 8px' }}>{p.est ? `≈ यह stock ख़रीद और bill के हिसाब से निकला है, गिना नहीं गया।${d.gap ? ` ${n0(d.gap)} नग ऐसे लगे जिनकी ख़रीद Excel में नहीं है।` : ''} एक बार गिनकर भर दें, फिर पक्का रहेगा।` : `✅ ${p.counted ? `${fmt(p.counted)} को` : ''} गिनकर भरा गया। उसके बाद का हर आना-जाना इसी पर जुड़ता-घटता है।`}</p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', background: C.soft, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+          <AddToday d={d} onDone={async say => { setOk(say); setErr(''); await load(); window.dispatchEvent(new Event('vp-stock')); }} onErr={setErr} />
+          <details style={{ background: C.soft, borderRadius: 10, padding: 10, marginBottom: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5 }}>🔢 गिनकर stock ठीक करें, या "कम बचे" की सीमा भरें</summary>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
             <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 130px' }}>दुकान में गिनकर कितने हैं?<input type="number" min="0" inputMode="numeric" value={cnt} onChange={e => setCnt(e.target.value)} placeholder={String(p.stock)} style={fld} /></label>
             <button type="button" disabled={busy || !num} onClick={() => save({ stock: Number(cnt), counted: true }, `stock ${Number(cnt)} पक्का हुआ`)} style={{ ...btn(C.green), opacity: num ? 1 : .45 }}>🔢 यही stock है</button>
             <label style={{ fontSize: 13, fontWeight: 800, flex: '1 1 110px' }}>कितने बचें तो बताएँ<input type="number" min="0" inputMode="numeric" value={min} onChange={e => setMin(e.target.value)} placeholder="0" style={fld} /></label>
             <button type="button" disabled={busy} onClick={() => save({ minStock: Math.max(0, Number(min) || 0) }, 'सीमा सेव हुई')} style={btn('#fff', C.ink, C.line)}>सेव</button>
-          </div>
+          </div></details>
           <H sub={`${n0(d.total)} बार बदला, नया ऊपर`}>📒 पूरा खाता</H>
           {!d.list.length && <p style={small}>अभी कोई ख़रीद या bill नहीं।</p>}
           {d.list.map((x, i) => <MoveRow key={i} x={x} nav={nav} part={false} />)}
