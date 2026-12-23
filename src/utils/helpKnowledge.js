@@ -220,39 +220,66 @@ export const GUIDES = [
     steps: [
       { t: 'ग्राहक पन्ना खोलें', d: ['नीचे की पट्टी में "ग्राहक" या ऊपर मेनू में "👥 Customers" दबाएँ।'] },
       { t: '"👥 सब" दबाकर खोज में लिखें', d: ['नाम, मोबाइल, गाड़ी नंबर या चेसिस लिखें — सूची उसी समय छोटी होगी।', 'हर डिब्बे में गाड़ी, बिक्री की तारीख़, पिछली और अगली सर्विस, बाक़ी पैसा, 📞 और 💬 है।'] },
-      { t: 'ग्राहक के नाम पर टैप करें', d: ['उसकी गाड़ी, सर्विस, बीमा और भुगतान का ब्योरा खुल जाएगा। सिर्फ़ जानकारी देखनी हो तो "👁️ देखें"।'] },
+      { t: 'ग्राहक के नाम पर टैप करें', d: ['उसका पूरा पन्ना खुलेगा: बीमा, RTO, हर सर्विस (KM, parts, bill), अगली सर्विस, बाक़ी पैसा और काग़ज़। वहीं से "🛡️ बीमा हो गया", "🚗 RTO हो गया" और पुरानी सर्विस दर्ज होती है। सिर्फ़ जानकारी देखनी हो तो "👁️ देखें"।'] },
       { t: 'सारांश देखें', d: ['"📊 सारांश" में महीने-वार नए ग्राहक, फ़ाइनेंस / कैश, कौन-सी गाड़ी, और "📝 किसकी जानकारी अधूरी है"। उस पर दबाएँ तो वही नाम खुलेंगे।'] },
     ],
     tips: ['जल्दी हो तो दाईं तरफ़ "मदद" बटन दबाकर बोलें — "रमेश की गाड़ी"।'],
     link: '/customers',
   },
   {
-    key: 'jobcard', icon: '🎫', title: 'जॉब कार्ड / सर्विस बिल बनाना',
-    intro: 'सर्विस के लिए आई गाड़ी का बिल (Tax Invoice) जॉब कार्ड पन्ने से बनता है।',
-    before: ['गाड़ी नंबर या ग्राहक का नाम', 'लगे हुए पार्ट्स', 'लेबर चार्ज और Service KM'],
+    key: 'jobcard', icon: '🎫', title: 'जॉब कार्ड बनाना: गाड़ी आई से bill तक',
+    intro: 'वर्कशॉप में खड़ी हर गाड़ी का कार्ड यहाँ बनता है। काम पूरा होने पर उसी कार्ड से सर्विस का bill बन जाता है, दोबारा कुछ नहीं भरना पड़ता।',
+    before: ['गाड़ी नंबर या मोबाइल', 'क्या काम कराना है और कब तक देनी है'],
     steps: [
-      { t: 'जॉब कार्ड पन्ना खोलें', d: ['नीचे की पट्टी में "जॉब कार्ड" दबाएँ।'] },
-      { t: 'ग्राहक चुनें', d: ['"⭐ SELECT CUSTOMER" में पुराना ग्राहक (existing) चुनें या नया (new) भरें — गाड़ी का ब्योरा अपने-आप भर जाएगा।'] },
-      { t: 'सर्विस का ब्योरा भरें', d: ['Service Type, Service KM, Labour Charges (₹) और Payment Mode भरें।'] },
-      { t: 'पार्ट्स जोड़ें', d: ['"Select Parts" से पार्ट चुनकर "+ Add" दबाएँ; गलत हो तो "Remove"।'] },
-      { t: 'बिल बनाएँ', d: ['"Create Tax Invoice" दबाएँ — बिल सेव होगा और पार्ट्स का स्टॉक अपने-आप घटेगा।'] },
+      { t: 'गाड़ी आते ही "➕ गाड़ी आई" दबाएँ', d: ['नीचे की पट्टी में "जॉब कार्ड" → "➕ गाड़ी आई"। नंबर, मोबाइल या नाम लिखकर गाड़ी चुनें। नई गाड़ी हो तो हाथ से भरें।'] },
+      { t: 'काम और समय भरें', d: ['कौन सी सर्विस, क्या करना है, ग्राहक ने क्या कहा, KM, मैकेनिक, अंदाज़न ख़र्च और कब तक देनी है।'] },
+      { t: 'पर्ची दें', d: ['🖨️ से पर्ची छपती है (ग्राहक की और वर्कशॉप की)। 💬 से WhatsApp पर भी जाती है।'] },
+      { t: 'काम के साथ आगे बढ़ाएँ', d: ['"▶️ शुरू करें" → "✅ तैयार"। तैयार होने पर 💬 से ग्राहक को बता दें।'] },
+      { t: '"🧾 bill बनाएँ" दबाएँ', d: ['सर्विस का फ़ॉर्म गाड़ी, KM और काम भरा हुआ खुलेगा। parts और लेबर जोड़कर सेव करें। bill बनेगा, parts stock से घटेंगे और जॉब कार्ड अपने-आप पूरा हो जाएगा।'] },
     ],
-    tips: ['पुराने बिल "🔍 Filter Invoices" से तारीख़ या नाम से ढूँढें।', 'बिल नंबर अपने-आप अगला आता है; वह नंबर किसी और के नाम हो तो ऐप बता देता है। गाड़ी के bill के नंबर इससे अलग हैं।'],
+    tips: ['जिस गाड़ी का बताया समय निकल गया, वह लाल दिखती है।', 'गाड़ी तुरंत निपट जाए तो जॉब कार्ड ज़रूरी नहीं, सीधे "🔧 गाड़ी की सर्विस" फ़ॉर्म भरें।', 'पुराने bill ऊपर "🧾 पुराने bill" में हैं।'],
     link: '/job-cards',
   },
   {
-    key: 'payment-tracker', icon: '💰', title: 'बाक़ी पैसा / EMI का हिसाब (Payment Tracker)',
-    intro: 'जिस ग्राहक का पैसा बाक़ी है या जो किस्त में दे रहा है, उसका पूरा हिसाब यहाँ रहता है।',
-    before: ['ग्राहक का नाम, मोबाइल, गाड़ी', 'कुल दाम, डाउन पेमेंट, बाक़ी रक़म या EMI'],
+    key: 'payment-tracker', icon: '💰', title: 'बाक़ी पैसा / EMI का हिसाब (Payment)',
+    intro: 'किससे कितना लेना है, कितने दिन से बाक़ी है और हर महीने कितना आया, सब इसी पन्ने पर है।',
+    before: ['ग्राहक का नाम और मोबाइल', 'बाक़ी रक़म और कब देगा, या EMI की किस्त'],
     steps: [
       { t: 'Payments पन्ना खोलें', d: ['मेनू में ⚡ Smart → "💰 Payments" दबाएँ।'] },
-      { t: 'नई entry बनाएँ', d: ['Customer Name, Phone, Vehicle Model, Reg No भरें।'] },
-      { t: 'Payment Type चुनें', d: ['EMI हो तो EMI Amount, Total EMIs, EMI Start Date भरें; सिर्फ़ बाक़ी हो तो Pending Amount भरें।'] },
-      { t: 'पैसा आने पर जोड़ें', d: ['उस ग्राहक पर "💸 Payment Add करें" दबाकर रक़म, तारीख़ और तरीका (कैश/UPI) भरें।'] },
-      { t: 'हिसाब देखें', d: ['"⚠️ Pending Payments" में बाक़ी वाले, "📈 Monthly Collection" में महीने की वसूली दिखती है।'] },
+      { t: 'ऊपर के chart देखें', d: ['"⏳ कितने दिन से बाक़ी" में किसी पंक्ति पर दबाएँ तो नीचे वही ग्राहक दिखेंगे। "📈 हर महीने कितना पैसा आया" में रसीद और खाता मिलाकर गिना है।'] },
+      { t: 'पेमेंट जोड़ें: "💵 पैसा मिला" दबाएँ', d: ['रक़म, तरीक़ा (नक़द / UPI / बैंक / चेक) और तारीख़ भरें। पूरा चुकते ही नाम बाक़ी से हट जाता है और रिमाइंडर भी बंद।'] },
+      { t: 'तारीख़ आगे करनी हो', d: ['"📅 तारीख़" दबाकर नया दिन चुनें, उस दिन याद आएगी। 📞 और 💬 से वहीं से बात करें।'] },
+      { t: 'नया बाक़ी या EMI जोड़ें', d: ['ऊपर "➕ नया बाक़ी / EMI" → बाक़ी, उधारी या EMI चुनें और रक़म भरें।'] },
     ],
-    tips: ['हर ग्राहक की लाइन में WhatsApp बटन से याद-दिलाने का संदेश भेजें।'],
+    tips: ['बिक्री और सर्विस फ़ॉर्म में भरा बाक़ी अपने-आप यहाँ आता है।', 'खाता बदलना, entry हटाना और डिफ़ॉल्टर का निशान सिर्फ़ मालिक कर सकते हैं ("✏️ खाता")।'],
     link: '/payments',
+  },
+  {
+    key: 'veh-sales', icon: '🏍️', title: 'Vehicle Sales: किसने कितनी सर्विस कराई, कौन सा part ज़्यादा लगा, सर्विस का मुनाफ़ा',
+    intro: 'कितनी गाड़ियाँ बिकीं, किस ग्राहक ने एक भी सर्विस नहीं कराई, किसने कितनी बार कराई, सबसे ज़्यादा लगे parts और सर्विस का मुनाफ़ा, सब chart में।',
+    before: [],
+    steps: [
+      { t: 'Vehicle Sales खोलें', d: ['मेनू में "Veh Sales"। ऊपर "अब तक / इस साल / इस महीने" या कोई महीना चुनें।'] },
+      { t: 'किसने सर्विस नहीं कराई', d: ['"🔧 किसने कितनी बार सर्विस कराई" में "एक भी नहीं" पर दबाएँ। सूची में 📞 और 💬 (लिखा हुआ संदेश) है।'] },
+      { t: 'सर्विस का मुनाफ़ा', d: ['"💰 सर्विस से कितना मुनाफ़ा" = सर्विस bill की रक़म (GST हटाकर) − लगे parts की ख़रीद लागत। मैकेनिक का वेतन और किराया इसमें नहीं घटता, वह P&L में है।'] },
+      { t: 'कौन सा part ज़्यादा लगा', d: ['"🔩 सबसे ज़्यादा लगे parts" में नग, रक़म या मुनाफ़े से देखें।'] },
+      { t: 'पूरी सूची', d: ['"📋 गाड़ियाँ" में नाम, मॉडल, महीना और सर्विस की गिनती से छाँटें। "⬇️ Excel" से file मिलती है।'] },
+    ],
+    tips: ['मुनाफ़ा सिर्फ़ मालिक को दिखता है।'],
+    link: '/veh-dashboard',
+  },
+  {
+    key: 'calendar', icon: '📅', title: 'Calendar (कैलेंडर) देखना: किस दिन क्या करना है',
+    intro: 'सर्विस, बीमा, RTO, पैसे, call, बुकिंग, छुट्टी और वर्कशॉप की गाड़ियाँ अपने दिन पर अपने-आप दिखती हैं।',
+    before: [],
+    steps: [
+      { t: 'Calendar खोलें', d: ['मेनू में ⚡ Smart → "📅 Calendar"।'] },
+      { t: 'दिन पर दबाएँ', d: ['नीचे उस दिन का पूरा काम खुलेगा, 📞 के साथ। रंग वाले बटन दबाकर किसी तरह का काम छिपाएँ या दिखाएँ।'] },
+      { t: '"✅ क्या हुआ" देखें', d: ['उस दिन कितनी गाड़ियाँ बिकीं, कितनी सर्विस हुई और किसका पैसा मिला।'] },
+      { t: 'बुकिंग जोड़ें', d: ['ऊपर "➕ बुकिंग" → तारीख़, समय, ग्राहक का नाम और काम भरें।'] },
+    ],
+    tips: ['जिनकी सर्विस का दिन 60 दिन से ज़्यादा पहले निकल चुका, वे यहाँ नहीं, रिमाइंडर → "😴 पुराने ग्राहक" में हैं।'],
+    link: '/calendar',
   },
   {
     key: 'receipt', icon: '🧾', title: 'पैसे की रसीद बनाना',
@@ -575,7 +602,7 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
   },
   {
     key: 'rto', icon: '🚗', title: 'RTO बाक़ी — किसका कितने दिन बचा',
-    intro: 'बीमा की तारीख़ से 7 दिन के अंदर RTO होना चाहिए; उसके बाद पेनल्टी। RTO पेज हर गाड़ी के बचे दिन दिखाता है और रोज़ याद दिलाता है।',
+    intro: 'बीमा की तारीख़ से 7 दिन के अंदर RTO होना चाहिए; उसके बाद पेनल्टी। बीमा हुआ ही न हो तो पेनल्टी नहीं गिनी जाती, "🛡️ बीमा बाक़ी" दिखता है; बीमा कराकर वहीं "🛡️ बीमा हो गया" दबाएँ। RTO पेज हर गाड़ी के बचे दिन दिखाता है और रोज़ याद दिलाता है।',
     before: [],
     steps: [
       { t: 'RTO पेज खोलें', d: ['मेनू में "🚗 RTO बाक़ी" दबाएँ — पेनल्टी वाले सबसे ऊपर।'] },
@@ -687,6 +714,8 @@ export const FAQS = [
   { q: 'Access का मतलब क्या है (P&L में)?', a: 'P&L में "Access/Accs" का मतलब गाड़ी बिक्री का मुनाफ़ा है — यह कमाई है, accessories का ख़र्च नहीं।', guide: 'pnl', link: '/dashboard?open=profit' },
   { q: 'कोई पन्ना मुझे क्यों नहीं दिखता?', a: 'मुनाफ़ा, वेतन, रिपोर्ट और Admin जैसे पन्ने सिर्फ़ मालिक के login में दिखते हैं।', guide: null, link: null },
   { q: 'गलत entry हो गई तो?', a: 'उसी पन्ने पर उस entry को खोलकर Edit करें। हटाने का अधिकार ज़्यादातर मालिक के पास है।', guide: null, link: null },
+  { q: 'किस ग्राहक ने एक भी सर्विस नहीं कराई?', a: 'Vehicle Sales → "🔧 किसने कितनी बार सर्विस कराई" → "एक भी नहीं" पर दबाएँ। वहीं से call और WhatsApp हो जाता है।', guide: 'veh-sales' },
+  { q: 'सर्विस का मुनाफ़ा कैसे गिना जाता है?', a: 'सर्विस bill की रक़म से GST हटाई, फिर उसमें लगे parts की ख़रीद लागत घटाई। लेबर, धुलाई और consumable की कोई ख़रीद नहीं, इसलिए वे पूरे मुनाफ़े में। मैकेनिक का वेतन, किराया और बिजली इसमें नहीं घटते, वे P&L में हैं।', guide: 'veh-sales' },
   { q: 'शोरूम का पता और खुलने का समय?', a: 'VP Honda, नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल (म.प्र.) — शोरूम रोज़ लगभग 11 घंटे खुला रहता है।', guide: null, link: null },
   { q: 'Document Wallet में कोई काग़ज़ नहीं खुल रहा?', a: 'Document Wallet में ऊपर "🩺 जाँचें" दबाएँ। जिन काग़ज़ों की फ़ाइल नहीं मिलती, उनकी सूची ग्राहक के नाम के साथ आ जाएगी। नाम दबाकर folder खोलें और वह काग़ज़ दोबारा डाल दें। (सिर्फ़ मालिक)', guide: 'documents', link: '/documents' },
   { q: 'फ़ोटो अपलोड नहीं हो रही?', a: 'Internet जाँचें। बहुत बड़ी फ़ोटो अपने-आप छोटी होती है — थोड़ा रुककर फिर कोशिश करें।', guide: 'documents', link: '/documents' },
@@ -754,7 +783,7 @@ function hasAny(set, words) {
 
 /** किस रास्ते (path) पर कौन सी गाइड "अपनी" है */
 const PATH_GUIDES = [
-  ['/veh-dashboard', ['new-sale', 'vehicle-stock']], ['/vehicle-stock', ['vehicle-stock']],
+  ['/veh-dashboard', ['veh-sales', 'new-sale', 'vehicle-stock']], ['/calendar', ['calendar', 'reminders']], ['/vehicle-stock', ['vehicle-stock']],
   ['/customer', ['customers']], ['/new-customers', ['customers', 'new-sale']], ['/service-customers', ['customers']],
   ['/job-cards', ['jobcard', 'parts']], ['/parts', ['parts', 'parts-entry']],
   ['/data-import', ['import-center', 'invoices']], ['/invoice', ['invoices', 'import-center']], ['/rto', ['rto']], ['/sop', ['sop']],
@@ -903,6 +932,7 @@ const GUIDE_VOCAB = new Set([
 
 /** रिपोर्ट/समय/हालत के शब्द और आम बोलचाल — ये भी नाम नहीं (नीचे REPORT_RULES जुड़ते हैं) */
 const NOT_NAME = new Set(normalize(`
+  खुले खुला खड़ी खड़े खड़ा वर्कशॉप workshop
   ड्यू due खत्म ख़त्म खतम khatam बीते बीता छूटे छूटी निकल अधूरे अधूरा पूरे बचे बचा
   agle agla pichhle pichle hafte hafta mahine mahina abhi aaj kal tak ab
   हुआ हुई हुए गया गई गए आया आई आए रहा रही रहे है हैं nahi nahin नहीं na aa raha rahi hua gaya
@@ -1091,7 +1121,13 @@ export function parseReportQuestion(q) {
   const expWord = has(['बिजली', 'electricity', 'bijli', 'मेंटेनेंस', 'मेंटीनेंस', 'maintenance', 'खर्च', 'ख़र्च', 'खर्चा', 'खर्चे', 'expense', 'expenses', 'kharch', 'kharcha']) && !vehWord && !has(['सर्विस', 'service', 'बैटरी', 'battery']);
   const from = supplierOf(words, partWord);
   if (from) { const r = parseReportQuestion(q.split(/\s+/).filter(w => !SUPPLIERS[normalize(w)]).join(' ') + ' parts ख़रीदे'); return { ...r, type: 'parts', status: 'bought', part: '', no: '', from, range: r.explicitRange ? r.range : 'all', force: true }; }
-  if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
+  // 🆕 🏍️ "किसने एक भी सर्विस नहीं कराई", "किसने सबसे ज़्यादा बार कराई", "सर्विस में कितना मुनाफ़ा" (Vehicle Sales वाला हिसाब)
+  const svcW = has(['सर्विस', 'service', 'servis', 'सर्विसिंग']), whoW = has(['किस', 'किसने', 'किन', 'किन्होंने', 'किसकी', 'कौन', 'कितने', 'कितनों', 'kisne', 'kis', 'kin', 'kiski', 'kaun', 'kitne']), howW = has(['कैसे', 'कैसा', 'क्यों', 'kaise', 'kyon', 'kyu', 'kyun']);
+  const svcAsk = !svcW || howW ? '' : has(['मुनाफ़ा', 'मुनाफा', 'प्रॉफिट', 'profit', 'munafa', 'फायदा', 'फ़ायदा', 'fayda']) ? 'service' : !whoW ? ''
+    : has(['कराई', 'कराया', 'करवाई', 'करवाया', 'हुई', 'karai', 'karayi', 'karwai', 'hui']) && has(['नहीं', 'नही', 'nahi', 'nahin', 'nhi', 'बिना']) ? 'never'
+      : (has(['सबसे', 'sabse']) && has(['ज्यादा', 'ज़्यादा', 'zyada', 'jyada'])) || (has(['कितनी', 'kitni']) && has(['बार', 'baar', 'bar'])) ? 'most' : '';
+  if (svcAsk) type = svcAsk === 'service' ? 'profit' : 'servicedue';
+  else if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
   else if (expWord) type = 'expense';
   else if (billNo && (billWord || /[a-z]\s*\//i.test(billNo))) { type = 'bills'; no = billNo; }
   else if (billWord && has(DOUBLE)) type = 'bills';
@@ -1145,6 +1181,7 @@ export function parseReportQuestion(q) {
   else if (has(['आज', 'aaj', 'today', 'abhi', 'अभी'])) range = 'today';
   else if (raw.includes('अब तक') || raw.includes('ab tak') || has(['abtak', 'कुल', 'total'])) range = 'all';
 
+  if (svcAsk && !range) range = 'all';
   const explicitRange = !!range;
   // डिफ़ॉल्ट range — हर type का अपना
   if (!range && type) {
@@ -1167,11 +1204,13 @@ export function parseReportQuestion(q) {
   else if (has(['बीते', 'overdue', 'छूटे', 'छूटी', 'निकल'])) status = 'overdue';
   else if (has(['अधूरे', 'अधूरा', 'incomplete'])) status = 'incomplete';
   else if (type === 'enquiry' && has(['फॉलो', 'फ़ॉलो', 'follow', 'followup'])) status = 'followup';
-  else if (type === 'jobcard' && has(['डिलीवरी', 'delivery', 'खुले', 'open'])) status = 'open';
+  else if (type === 'jobcard' && has(['डिलीवरी', 'delivery', 'खुले', 'open', 'वर्कशॉप', 'workshop', 'खड़ी', 'खड़े', 'खडी', 'खडे', 'khadi', 'खुला'])) status = 'open';
   else if (type === 'staff' && (topSeller || has(['leaderboard', 'लीडरबोर्ड']))) status = 'leaderboard';
   else if (type === 'staff' && whoCame) status = 'attendance';
   else if (type === 'staff' && has(['इंसेंटिव', 'incentive'])) status = 'incentive';
   else if (type === 'staff' && has(['पेनल्टी', 'penalty'])) status = 'penalty';
+
+  if (svcAsk) status = svcAsk;
 
   // ── ask: गिनती या सूची? ───────────────────────────────────────────────────
   const ask = [];
@@ -1180,7 +1219,7 @@ export function parseReportQuestion(q) {
   if (has(['रकम', 'राशि', 'रुपये', 'रुपए', 'amount', 'पैसा', 'पैसे'])) ask.push('amount');
 
   const mine = ['reminders', 'salary', 'staff'].includes(type) && has(['मेरे', 'मेरा', 'मेरी', 'mere', 'mera', 'meri', 'my']);
-  const force = mine || words.some(w => FORCE_WORDS.has(w)) || raw.includes('अब तक');
+  const force = mine || !!svcAsk || words.some(w => FORCE_WORDS.has(w)) || raw.includes('अब तक');
   return { type, range, status, force, ask, model, color, explicitRange, part, no, mine };
 }
 
@@ -1277,7 +1316,7 @@ const CHIPS = {
   '/leave':            [['छुट्टी के आवेदन', 'leave'], ['छुट्टी का आवेदन कैसे करें', null], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff']],
   '/attendance-dashboard':[['आज कौन आया', 'staff'], ['इस महीने सबसे ज़्यादा छुट्टी किसकी', 'staff'], ['पिछले महीने का हाज़िरी रजिस्टर', 'staff'], ['हाज़िरी की PDF कैसे निकालें', null]],
   '/customer':         [['कुल कितने ग्राहक', 'customers'], ['ग्राहक कैसे ढूँढें', null], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],
-  '/job-cards':        [['आज के जॉब कार्ड', 'jobcard'], ['जॉब कार्ड कैसे बनाएँ', null], ['पार्ट कैसे जोड़ें', null], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],
+  '/job-cards':        [['आज के जॉब कार्ड', 'jobcard'], ['जॉब कार्ड कैसे बनाएँ', null], ['वर्कशॉप में कौन सी गाड़ी खड़ी है', 'jobcard'], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue']],
   '/payments':         [['किसका पैसा बाक़ी है', 'pending'], ['डिफ़ॉल्टर लिस्ट', 'pending'], ['पेमेंट कैसे जोड़ें', null], ['आज कितना पैसा आया', 'payments']],
   '/received-payments':[['आज कितना पैसा आया', 'payments'], ['इस महीने की वसूली', 'payments'], ['रसीद कैसे बनाएँ', null]],
   '/documents':        [['किसके दस्तावेज़ अधूरे', 'docs'], ['दस्तावेज़ कैसे जोड़ें', null], ['बीमा कैसे भेजें', null]],

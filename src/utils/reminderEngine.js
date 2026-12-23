@@ -190,15 +190,28 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
 
     // ── 2. RTO ──────────────────────────────────────────────────────────
     // 🆕 गाड़ी नंबर आ गया = RTO हो गया (पहले नंबर आने के बाद भी याद आती रहती थी). RTO sheet में हो तो उसी से — नियम routes/rto.js वाला:
-    //    बीमा (न हो तो बिक्री) की तारीख़ + 7 दिन = आख़िरी दिन, + 3 दिन से याद, उसके बाद पेनल्टी जब तक न हो
+    //    बीमे की तारीख़ + 7 दिन = आख़िरी दिन, + 3 दिन से याद, उसके बाद पेनल्टी जब तक न हो.
+    //    🆕 बीमे की तारीख़ ही नहीं = बीमा नहीं हुआ → पेनल्टी नहीं; याद "बीमा कराना है" की आती है (need:'ins')
     const R = data.rto, rtoOk = d => d && d >= '2024-06-01' && num(d) <= num(today) + 1;
-    const rtoBase = R ? (rtoOk(istDay(R.insDate)) ? istDay(R.insDate) : rtoOk(istDay(R.saleDate)) ? istDay(R.saleDate) : '') : istDay(data.insuranceDate) || (opts.book && data.ours && istDay(data.purchaseDate) && left(istDay(data.purchaseDate)) >= -45 ? istDay(data.purchaseDate) : '');     // RTO sheet में अभी चढ़ी नहीं, पर बिकी है
-    if (rtoBase && !data.rtoDoneDate && !isRealRegNo(regNo) && !(R && (R.rtoDate || R.doneInApp || isRealRegNo(R.regNo)))) {
+    const newSale = opts.book && data.ours && istDay(data.purchaseDate) && left(istDay(data.purchaseDate)) >= -45 ? istDay(data.purchaseDate) : '';     // RTO sheet में अभी चढ़ी नहीं, पर बिकी है
+    const rtoBase = R && rtoOk(istDay(R.insDate)) ? istDay(R.insDate) : R ? '' : istDay(data.insuranceDate) || (newSale ? istDay(data.insuranceStartDate) : '');
+    const rtoLeft = !data.rtoDoneDate && !isRealRegNo(regNo) && !(R && (R.rtoDate || R.doneInApp || isRealRegNo(R.regNo)));
+    const soldOn = R ? (rtoOk(istDay(R.saleDate)) ? istDay(R.saleDate) : '') : newSale;
+    if (!rtoBase && rtoLeft && soldOn && left(soldOn) >= -120) {
+      const ds = plus(soldOn, 1), dr = left(ds);
+      add({
+        id: R ? `insdo-${R._id}` : `insdo-${regNo}`, type:'insurance', need:'ins', serviceType:null, rtoId: R ? String(R._id) : '', ...(R ? { url:'/rto' } : {}), soldOn,
+        title:'🛡️ बीमा कराना है',
+        description:`बिक्री: ${fmtDate(soldOn)} | बीमे की तारीख़ नहीं भरी | RTO बीमे के बाद ही होगा`,
+        daysRemaining:dr, status: dr <= 0 ? 'critical' : 'warning', dueDate:asDate(ds), notifiable:true,
+      });
+    }
+    if (rtoBase && rtoLeft) {
       const rtoDs = plus(rtoBase, 7), rto = asDate(rtoDs), dr = left(rtoDs);
       if (dr <= (R ? 4 : 7) && (R || dr >= -30)) add({
         id: R ? `rto-${R._id}` : `ins-${regNo}`, type:'insurance', serviceType:null, rtoId: R ? String(R._id) : '', ...(R ? { url:'/rto' } : {}),
         title:'🚗 RTO बाक़ी',
-        description:`${(R ? rtoOk(istDay(R.insDate)) : istDay(data.insuranceDate)) ? 'बीमा' : 'बिक्री'}: ${fmtDate(rtoBase)} | आख़िरी दिन: ${fmtDate(rto)}${dr < 0 ? ' — पेनल्टी लग रही' : ''}`,
+        description:`बीमा: ${fmtDate(rtoBase)} | आख़िरी दिन: ${fmtDate(rto)}${dr < 0 ? ' — पेनल्टी लग रही' : ''}`,
         daysRemaining:dr, status: dr <= 1 ? 'critical' : 'warning', dueDate:rto, notifiable:true,
       });
     }
