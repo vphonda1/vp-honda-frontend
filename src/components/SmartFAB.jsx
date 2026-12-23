@@ -266,7 +266,7 @@ export default function SmartFAB({ user }) {
       )}
 
       {/* Main FAB Button */}
-      <button
+      <button className={open || listening ? undefined : 'vp-float'}       // नीचे पढ़ते समय किनारे खिसकता है (SideDock.jsx)
         onClick={() => { setOpen(o => !o); if (listening) stopVoice(); }}
         style={{
           position: 'fixed', bottom: fabBottom, right: 16, zIndex: 160,

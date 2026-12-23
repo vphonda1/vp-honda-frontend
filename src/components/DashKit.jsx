@@ -88,6 +88,23 @@ export function Bars({ rows, color = BLUE, val = n0 }) {
     </div>))}</div>;
 }
 
+export const GREY = '#94a3b8';
+/** बटन के अंदर का छोटा graph: 12 महीने, आख़िरी गहरा */
+export function Spark({ data, sign, color = BLUE, h = 30 }) {
+  const v = data.map(x => Number(x) || 0); if (!v.some(Boolean)) return null;
+  const max = Math.max(0, ...v), min = sign ? Math.min(0, ...v) : 0, span = max - min || 1, w = 100 / v.length, y0 = max / span * h;
+  return (
+    <svg viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" aria-hidden="true" style={{ display: 'block', width: '100%', height: h, marginTop: 6 }}>
+      {v.map((x, i) => { const t = Math.max(x ? 1.5 : .8, Math.abs(x) / span * h); return <rect key={i} x={i * w + w * .14} width={w * .72} y={x < 0 ? y0 : y0 - t} height={t} rx=".8" fill={sign ? (x < 0 ? BAD : GOOD) : x ? color : C.line} opacity={i === v.length - 1 ? 1 : .55} />; })}
+    </svg>
+  );
+}
+/** एक पट्टी में हिस्से (पूरा = सब जोड़कर) */
+export function Strip({ rows, h = 10 }) {
+  const t = rows.reduce((s, r) => s + r.v, 0); if (!t) return null;
+  return <div aria-hidden="true" style={{ display: 'flex', gap: 2, height: h, marginTop: 8 }}>{rows.filter(r => r.v > 0).map(r => <span key={r.l} style={{ flex: `${r.v} 0 0`, minWidth: 3, background: r.c, borderRadius: 3 }} />)}</div>;
+}
+
 /** एक पंक्ति: नाम, नीचे ब्योरा, दाईं तरफ़ आँकड़ा, 📞 */
 export function Line({ name, sub, right, tone, phone, to, onClick }) {
   const nav = useNavigate(), go = onClick || (to ? () => nav(to) : null), p = tel(phone);

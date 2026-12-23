@@ -76,7 +76,7 @@ export default function UniversalSearch() {
   return (
     <>
       {/* Floating Search Button (always visible top-right) */}
-      <button
+      <button className="vp-float"
         onClick={() => setOpen(true)}
         title="Search (Ctrl+K)"
         style={{
