@@ -11,9 +11,10 @@
 // नियम यहीं हैं: स्टॉक और P&L में "🔍 कॉलम ख़ुद मिलाएँ" से वही पुरानी जाँच वाली स्क्रीन,
 // और नीचे 🧾 PDF बिल — 🏍️ गाड़ी और 🔧 पार्ट्स/सर्विस Tax Invoice अलग-अलग (utils/invoicePdfImport.js).
 // ════════════════════════════════════════════════════════════════════════════
-import { useState, useRef, lazy, Suspense } from 'react';
+import { useState, useRef, useEffect, useSyncExternalStore, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IMPORTERS, readWorkbook } from '../utils/excelImporters';
+import { getJob, subscribe, startJob, stopJob, markSeen, leftSec } from '../utils/pdfImportJob';
 
 // भारी हिस्से सिर्फ़ ज़रूरत पर load (app धीमा न हो)
 const StockImportPanel = lazy(() => import('../components/StockImportPanel'));
@@ -24,6 +25,16 @@ const C = { bg:'#0b1220', card:'rgba(255,255,255,.04)', border:'rgba(255,255,255
 
 const fmtTime = d => d ? new Date(d).toLocaleString('hi-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
 const LS_LAST = 'vpImportCenterLast';
+
+// लंबी सूची: 5 सीधे, बाक़ी दबाने पर
+function More({ color, head, list }) {
+  return (
+    <details open={list.length <= 5} style={{ margin:'8px 0 0', fontSize:12, lineHeight:1.6, color, overflowWrap:'anywhere' }}>
+      <summary style={{ cursor:'pointer', fontWeight:800 }}>{head}</summary>
+      <div style={{ maxHeight:260, overflowY:'auto', paddingLeft:16 }}>{list.map((x, i) => <div key={i}>{x}</div>)}</div>
+    </details>
+  );
+}
 
 // 🧾 PDF import का नतीजा — क्या हुआ, क्या नहीं, और आगे क्या करना है
 function PdfResult({ o, retry, busy }) {
@@ -42,9 +53,11 @@ function PdfResult({ o, retry, busy }) {
       {o.conflicts.map(c => p('#fcd34d', c.why === 'chassis'
         ? `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यही गाड़ी (chassis) पहले से bill #${c.existing?.number} में है. नया bill सही हो तो पहले पुराना हटाएँ`
         : `⚠️ #${c.number} (${c.customer}, ${c.file}) सेव नहीं हुआ — यह नंबर पहले से ${c.existing?.customer || '—'} (₹${Number(c.existing?.total || 0).toLocaleString('en-IN')}) के bill पर है`, c.file))}
-      {o.warnings.slice(0, 8).map(w => p('#fcd34d', '⚠️ ' + w, w))}
-      {o.errors.slice(0, 8).map(e => p('#fca5a5', '❌ ' + e, e))}
-      {o.errors.length > 8 && p('#fca5a5', `…और ${o.errors.length - 8}`)}
+      {o.warnings.length > 0 && <More color="#fcd34d" head={`⚠️ ${o.warnings.length} बातें जाँच लें`} list={o.warnings}/>}
+      {/* एक ही वजह वाली सब file एक साथ — क्यों नहीं पढ़ी गईं, साफ़ दिखे */}
+      {Object.entries(o.errors.reduce((m, e) => { (m[e.why] = m[e.why] || []).push(e.file); return m; }, {})).sort((x, y) => y[1].length - x[1].length)
+        .map(([why, files]) => <More key={why} color="#fca5a5" head={`❌ ${files.length} file: ${why}`} list={files}/>)}
+      {p(C.muted, o.stopped > 0 && `⏹️ रोका गया — ${o.stopped} file बाक़ी रह गईं. वही सूची दोबारा चुनें, जो सेव हो चुके वे दोहरे नहीं बनेंगे`)}
       {o.failedFiles.length > 0 && (
         <button onClick={retry} disabled={busy} style={{ marginTop:8, padding:'8px 14px', background:'rgba(239,68,68,.15)', border:'1px solid rgba(239,68,68,.45)', borderRadius:10, color:'#fca5a5', fontWeight:800, fontSize:12.5, cursor:'pointer' }}>
           🔁 इन {o.failedFiles.length} को फिर से पढ़ें
@@ -73,9 +86,9 @@ export default function DataImportCenter({ user }) {
   // 🧾 PDF बिल
   const pdfRef = useRef(null);
   const [pdfType, setPdfType] = useState('vehicle');
-  const [pdfProg, setPdfProg] = useState(null);   // { cur, total }
-  const [pdfMsg, setPdfMsg]   = useState('');
-  const [pdfOut, setPdfOut]   = useState(null);   // पूरा नतीजा — नए / सुधरे / टकराए / फेल
+  const job = useSyncExternalStore(subscribe, getJob);
+  const pdfProg = job.running ? job.prog : null, pdfMsg = job.msg, pdfOut = job.out, left = leftSec(job);
+  useEffect(() => { markSeen(); }, [job.running]);         // नतीजा यहीं दिख गया → छोटी पट्टी की ज़रूरत नहीं
   const [last] = useState(() => { try { return JSON.parse(localStorage.getItem(LS_LAST) || 'null'); } catch { return null; } });
 
   const onFile = async (e) => {
@@ -165,23 +178,12 @@ export default function DataImportCenter({ user }) {
     } catch (e2) { setErr('Price list preview नहीं खुला: ' + e2.message); }
   };
 
-  // 🧾 PDF बिल — सारे नियम utils/invoicePdfImport.js में
-  const pickPdf = (type) => { setPdfType(type); setPdfMsg(''); setPdfOut(null); pdfRef.current?.click(); };
-  const runPdf = async (files, type) => {
-    if (!files.length) return;
-    setPdfMsg(''); setPdfOut(null);
-    setPdfProg({ cur: 0, total: files.length });
-    try {
-      const { importInvoicePDFs } = await import('../utils/invoicePdfImport');
-      const out = await importInvoicePDFs(files, type, (cur, total) => setPdfProg({ cur, total }));
-      setPdfMsg(out.message); setPdfOut(out);
-    } catch (e2) { setPdfMsg('❌ ' + e2.message); }
-    setPdfProg(null);
-  };
+  // 🧾 PDF बिल — नियम utils/invoicePdfImport.js में; काम utils/pdfImportJob.js में चलता है, इसलिए पन्ना बदलने पर नहीं रुकता
+  const pickPdf = (type) => { setPdfType(type); pdfRef.current?.click(); };
   const onPdf = (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
-    runPdf(files, pdfType);
+    if (files.length) startJob(files, pdfType);
   };
 
   const box = { background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:14 };
@@ -294,18 +296,21 @@ export default function DataImportCenter({ user }) {
           <input ref={pdfRef} type="file" accept=".pdf,application/pdf" multiple onChange={onPdf} style={{ display:'none' }}/>
           {pdfProg && (
             <div style={{ marginTop:10 }}>
-              <p style={{ margin:0, fontSize:12.5, color:'#93c5fd', fontWeight:700 }}>⏳ PDF import: {pdfProg.cur}/{pdfProg.total} — पेज बंद न करें</p>
-              <div style={{ height:6, background:'#334155', borderRadius:4, marginTop:6 }}>
-                <div style={{ height:6, background:'#3b82f6', borderRadius:4, width:`${pdfProg.total ? pdfProg.cur / pdfProg.total * 100 : 0}%` }}/>
+              <p style={{ margin:0, fontSize:13, color:'#93c5fd', fontWeight:800 }}>⏳ {pdfProg.total} में से {pdfProg.read} पढ़ीं · {pdfProg.saved} सेव{left ? ` · लगभग ${left > 90 ? `${Math.round(left / 60)} मिनट` : `${left} सेकंड`} और` : ''}</p>
+              <div style={{ height:6, background:'#334155', borderRadius:4, margin:'6px 0' }}>
+                <div style={{ height:6, background:'#22c55e', borderRadius:4, width:`${pdfProg.total ? (pdfProg.read + pdfProg.saved) / pdfProg.total * 50 : 0}%` }}/>
               </div>
+              {pdfProg.scan > 0 && pdfProg.read >= pdfProg.total && <p style={{ margin:'0 0 6px', fontSize:12, color:'#fcd34d' }}>📷 {pdfProg.scan} PDF यहाँ नहीं खुलीं (फ़ोटो/scan) — वे server पर धीरे पढ़ी जा रही हैं</p>}
+              <p style={{ margin:0, fontSize:12, color:'#86efac' }}>✅ आप दूसरे पेज पर काम करते रहें, यह पीछे चलता रहेगा. बस ऐप का tab बंद न करें.
+                {' '}<button onClick={stopJob} disabled={job.stopping} style={{ background:'none', border:'none', color:'#fca5a5', fontWeight:700, cursor:'pointer', textDecoration:'underline' }}>{job.stopping ? 'रुक रहा है…' : 'रोकें'}</button></p>
             </div>
           )}
           {pdfMsg && (
             <p style={{ margin:'10px 0 0', fontSize:13, fontWeight:800, lineHeight:1.7, color: pdfMsg.startsWith('❌') ? '#fca5a5' : '#86efac' }}>
-              {pdfMsg} {!pdfMsg.startsWith('❌') && <button onClick={() => nav('/invoice-management')} style={{ background:'none', border:'none', color:'#93c5fd', fontWeight:700, cursor:'pointer' }}>देखें →</button>}
+              {pdfMsg}{job.took ? ` · ${job.took > 90 ? `${Math.round(job.took / 60)} मिनट` : `${job.took} सेकंड`} में` : ''} {!pdfMsg.startsWith('❌') && <button onClick={() => nav('/invoice-management')} style={{ background:'none', border:'none', color:'#93c5fd', fontWeight:700, cursor:'pointer' }}>देखें →</button>}
             </p>
           )}
-          {pdfOut && <PdfResult o={pdfOut} busy={!!pdfProg} retry={() => runPdf(pdfOut.failedFiles, pdfType)}/>}
+          {pdfOut && <PdfResult o={pdfOut} busy={!!pdfProg} retry={() => startJob(pdfOut.failedFiles, job.type)}/>}
         </div>
 
         {isAdmin && (
