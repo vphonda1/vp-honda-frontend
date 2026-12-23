@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // html2pdf पन्ने की फ़ोटो खींचकर PDF बनाता है: धीमा, भारी (500 KB+), और पन्ना छिपा हो तो PDF ख़ाली निकलती है (invoice-APP-1.pdf).
 // यह browser से हर डिब्बे और हर अक्षर की जगह पूछकर सीधे PDF लिखता है: 1 सेकंड से कम, ~40 KB, छपाई एकदम साफ़.
+// लंबी सूची (रिमाइंडर की PDF): <tr class="rep"> = हर नए पन्ने पर दोहराओ · <tr class="nb"> = इसके ठीक ऊपर से पन्ना मत तोड़ो · foot = नीचे पन्ना नंबर.
 // अंग्रेज़ी/अंक = PDF का अपना Helvetica. हिंदी और ₹ = छोटी तस्वीर. table की लाइनें, रंग वाले डिब्बे, <img> — बस इतना ही समझता है.
 // ════════════════════════════════════════════════════════════════════════════
 const W = { // Helvetica के अक्षरों की चौड़ाई (32–126)
@@ -12,10 +13,10 @@ const W = { // Helvetica के अक्षरों की चौड़ाई 
 const K = 0.75, PW = 595.28, PH = 841.89, f = n => (Math.round(n * 100) / 100).toString();
 const rgb = c => { const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[, /]+([\d.]+))?/.exec(c || ''); return m && m[4] !== '0' ? [m[1], m[2], m[3]].map(x => f(x / 255)).join(' ') : ''; };
 const jpegBytes = url => Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
-const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return [c, g]; };
+const canvasOf = (w, h, bg = '#fff') => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); return [c, g]; };
 
 /** html = पूरा document. लौटाता है Blob (application/pdf) */
-export async function htmlToPdf(html, title = '') {
+export async function htmlToPdf(html, title = '', { foot = '' } = {}) {
   const box = document.createElement('iframe'); box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:fixed;left:-3000px;top:0;width:794px;height:1123px;border:0;visibility:hidden';
   document.body.appendChild(box);
   try {
@@ -50,18 +51,24 @@ export async function htmlToPdf(html, title = '') {
         if (run && run.plain === plain && Math.abs(run.top - c.top) < 2) { run.text += ch; run.right = Math.max(run.right, c.right); } else runs.push(run = { text: ch, plain, left: c.left, right: c.right, top: c.top, bottom: c.bottom });
       }
       const line = p.closest('[style*="underline"]') ? 1 : 0;
+      let under = '#fff'; for (let e = p; e && e !== D.body; e = e.parentElement) { const c = V.getComputedStyle(e).backgroundColor; if (rgb(c)) { under = c; break; } }         // रंगीन डिब्बे पर हिंदी के पीछे सफ़ेद धब्बा न दिखे
       for (const x of runs) {
         const base = x.top + up, text = x.text.replace(/ +$/, ''); if (!text) continue;
         if (line) ops.push({ y: base + 1.4, b: base + 2.3, z: 1, rect: [x.left, base + 1.4, x.right - x.left, 0.9], col });
         if (x.plain) ops.push({ y: x.top, b: x.bottom, z: 3, x: x.left, base, text: x.text, w: x.right - x.left, size, bold, col });
-        else { const w = x.right - x.left, h = x.bottom - x.top, n = image(`${font}|${text}`, () => { const [c, g] = canvasOf(w * 5, h * 5); g.scale(5, 5); g.fillStyle = s.color; g.font = font; g.fillText(text, 0, up); return c; }); ops.push({ y: x.top, b: x.bottom, z: 2, img: n, rect: [x.left, x.top, w, h] }); }
+        else { const w = x.right - x.left, h = x.bottom - x.top, n = image(`${font}|${text}|${s.color}|${under}`, () => { const [c, g] = canvasOf(w * 5, h * 5, under); g.scale(5, 5); g.fillStyle = s.color; g.font = font; g.fillText(text, 0, up); return c; }); ops.push({ y: x.top, b: x.bottom, z: 2, img: n, rect: [x.left, x.top, w, h] }); }
       }
     }
 
     // पन्ने: 297mm से लंबा हो तो किसी पंक्ति के ऊपर से तोड़ो
-    const end = Math.max(...ops.map(o => o.b)), fit = end > PH / K + 2 && end < PH / K * 1.14 ? PH / K / end : 1, k = K * fit, X = x => f(x * k + PW * (1 - fit) / 2);      // ज़रा-सा बड़ा → छोटा करके एक ही पन्ने में
-    const full = PH / k, cuts = [...D.querySelectorAll('tr')].filter(r => !r.closest('.in')).map(r => r.getBoundingClientRect().top), pages = [];
-    for (let from = 0; from < end;) { const top = from ? 26 : 0, room = full - top - 12; let to = end; if (end - from > (from ? room : full + 2)) to = Math.max(...cuts.filter(c => c > from + 40 && c <= from + room), 0) || from + room; pages.push({ from, to, top }); from = to; }
+    const end = Math.max(...ops.map(o => o.b)), fit = !foot && end > PH / K + 2 && end < PH / K * 1.14 ? PH / K / end : 1, k = K * fit, X = x => f(x * k + PW * (1 - fit) / 2);      // ज़रा-सा बड़ा → छोटा करके एक ही पन्ने में
+    const full = PH / k, cuts = [...D.querySelectorAll('tr')].filter(r => !r.closest('.in') && !r.matches('.nb')).map(r => r.getBoundingClientRect().top - (r.matches('.rep') ? 6 : 0)), pages = [];
+    const reps = [...D.querySelectorAll('table')].map(t => { const r = t.querySelectorAll('tr.rep'); return r.length ? { from: r[0].getBoundingClientRect().top, to: r[r.length - 1].getBoundingClientRect().bottom, end: t.getBoundingClientRect().bottom } : null; }).filter(Boolean);
+    for (let from = 0; from < end;) {
+      const head = from ? reps.find(h => from >= h.to - 1 && from < h.end - 2) : null, top = (from ? 26 : 0) + (head ? head.to - head.from : 0), room = full - top - (foot ? 30 : 12); let to = end;
+      if (end - from > (from || foot ? room : full + 2)) to = Math.max(...cuts.filter(c => c > from + 40 && c <= from + room), 0) || from + room;
+      pages.push({ from, to, top, head }); from = to;
+    }
 
     const parts = [], at = []; let size = 0; const enc = new TextEncoder();
     const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); size += b.length; };
@@ -75,7 +82,7 @@ export async function htmlToPdf(html, title = '') {
     obj(5, `<< /Title (${title.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}) /Producer (VP Honda App) >>`);
     images.forEach((im, i) => obj(I0 + i, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>`, im.data));
     ops.sort((a, b) => a.z - b.z);
-    pages.forEach((pg, i) => {
+    const paint = (pg, i) => {
       const Y = y => f(PH - (y - pg.from + pg.top) * k); let s = `q 0 ${Y(pg.to + 1)} ${PW} ${f((pg.to - pg.from + 1 + (i ? 1 : pg.top)) * k)} re W n\n`;
       for (const o of ops) {
         if (o.b < pg.from - 0.5 || o.y > pg.to + 0.5) continue; if (o.z >= 2 && (o.y + o.b) / 2 >= pg.to) continue; if (o.z >= 2 && (o.y + o.b) / 2 < pg.from) continue;
@@ -83,7 +90,10 @@ export async function htmlToPdf(html, title = '') {
         else if (o.rect) { const [x, y, w, h] = o.rect; s += `${o.col} rg ${X(x)} ${Y(y + h)} ${f(w * k)} ${f(h * k)} re f\n`; }
         else { const T = W[o.bold ? 'b' : 'n'], own = [...o.text].reduce((a, c) => a + T[c.charCodeAt(0) - 32], 0) * o.size / 1000; s += `BT ${o.col} rg /F${o.bold ? 2 : 1} ${f(o.size * k)} Tf ${f(Math.min(130, Math.max(70, o.w / own * 100)))} Tz ${X(o.x)} ${Y(o.base)} Td (${o.text.replace(/[\\()]/g, '\\$&')}) Tj ET\n`; }
       }
-      const body = enc.encode(s + 'Q');
+      return s + 'Q';
+    };
+    pages.forEach((pg, i) => {
+      const body = enc.encode(paint(pg, i) + (pg.head ? `\n${paint({ from: pg.head.from, to: pg.head.to, top: 26 }, 1)}` : '') + (foot ? `\nBT 0.35 0.4 0.48 rg /F1 8 Tf 24 13 Td (${foot.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}   |   Page ${i + 1} of ${pages.length}) Tj ET` : ''));
       obj(P0 + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Contents ${P0 + i * 2 + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${images.map((_, j) => `/I${j + 1} ${I0 + j} 0 R`).join(' ')} >> >> >>`);
       obj(P0 + i * 2 + 1, `<< /Length ${body.length} >>`, body);
     });

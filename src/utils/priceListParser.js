@@ -21,8 +21,9 @@ const FIELDS = [
   ['exShowroom', (t) => /^ex|show\s*room|shroom/.test(t)],
   ['rto',        (t) => /^rto|registration/.test(t)],
   ['insurance',  (t) => /^insur/.test(t)],
-  ['zeroDep',    (t) => /0\s*%|zero|dep/.test(t)],
-  ['warranty',   (t) => /3\s*\+\s*3|warrant|\byr\b/.test(t)],
+  // 🆕 Excel में इस खाने का नाम कभी "0% Dep" है, कभी "EW 3+1 Yr". पहले "3+1 Yr" ग़लती से 3+3 वाले खाने में पढ़ा जाता था, इसलिए दोनों में ₹695 दिखता था
+  ['zeroDep',    (t) => /0\s*%|zero|dep|3\s*\+\s*1/.test(t)],
+  ['warranty',   (t) => /3\s*\+\s*3|warrant|\byr\b/.test(t) && !/3\s*\+\s*1/.test(t)],
   ['accessory',  (t) => /acces|acc\b/.test(t)],
   ['cc',         (t) => /^cc$/.test(t)],
 ];
