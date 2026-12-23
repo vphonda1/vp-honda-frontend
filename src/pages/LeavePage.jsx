@@ -2,14 +2,15 @@
 // LeavePage.jsx — 🌴 छुट्टी 🆕   (route: /leave · सबके लिए)
 //
 // स्टाफ़:    ✍️ आवेदन पत्र (कारण, तारीख़) → 📋 मेरी छुट्टियाँ
-// मैनेजर:   ⏳ पहली मंज़ूरी (सागर तोमर — ⚙️ नियम में बदल सकते हैं)
+// मैनेजर:   ⏳ पहली मंज़ूरी (सागर तोमर — ⚙️ नियम में बदल सकते हैं): मंज़ूर / बिना राय आगे भेजें / मना
+// 🆕 हर आवेदन पर "🕒 कहाँ, कब पहुँचा": किसे कब सूचना गई, कब देखी, कितनी देर में फ़ैसला. याद अपने-आप जाती है (server: nudge)
 // मालिक:    ⏳ अंतिम मंज़ूरी + वेतन कटेगा या नहीं · 📒 किसने कितनी, कब, क्यों · ⚙️ नियम
 //
 // वेतन पर असर utils/salaryLedger.js में गिना जाता है — यहाँ सिर्फ़ दिखता है.
 // server: routes/leaves.js
 // ════════════════════════════════════════════════════════════════════════════
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { fmtFull, fmtMonth, nextMonth, rs } from '../utils/salaryLedger';
 import { esc, inr, openPrint, header } from '../utils/salaryPrint';
@@ -21,8 +22,25 @@ const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '10px', f
 const lb = { fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 10 };
 const pill = (bg, fg) => ({ background: bg, color: fg, borderRadius: 999, padding: '3px 9px', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap', display: 'inline-block' });
 
-const CATS = ['घर का काम', 'शादी / समारोह', 'यात्रा', 'बीमारी', 'परिवार में बीमारी', 'परीक्षा / पढ़ाई', 'सरकारी काम', 'त्योहार', 'दूसरा'];
-const EMER = ['अचानक बीमारी', 'दुर्घटना', 'परिवार में आपात स्थिति', 'परिवार में मृत्यु', 'दूसरी आपात स्थिति'];
+// 🆕 कारण — समूह में, ताकि लंबी सूची में जल्दी मिले
+const CATS = {
+  'घर-परिवार': ['घर का काम', 'शादी / सगाई', 'कथा / पूजा / धार्मिक कार्यक्रम', 'जन्मदिन / सालगिरह / मुंडन', 'गाँव जाना', 'मेहमान आ रहे हैं', 'बच्चों का स्कूल / एडमिशन', 'घर बदलना / मकान का काम'],
+  'सेहत': ['तबीयत ठीक नहीं', 'डॉक्टर को दिखाना / जाँच', 'परिवार में किसी को डॉक्टर को दिखाना'],
+  'ज़रूरी काम': ['बैंक का काम', 'आधार / PAN / सरकारी काग़ज़', 'तहसील / ज़मीन का काम', 'कोर्ट की तारीख़', 'खेती का काम', 'परीक्षा / पढ़ाई', 'अपनी गाड़ी का काम'],
+  'यात्रा और त्योहार': ['यात्रा', 'तीर्थ यात्रा', 'त्योहार', 'आराम / निजी छुट्टी'],
+  'और': ['दूसरा कारण'],
+};
+const EMER = {
+  'सेहत': ['अचानक बीमारी', 'दुर्घटना / चोट', 'परिवार में अचानक बीमारी', 'परिवार में कोई अस्पताल में भर्ती', 'बच्चे की तबीयत', 'घर में डिलीवरी'],
+  'परिवार': ['परिवार में मृत्यु', 'घर में आपात स्थिति', 'आग / चोरी / नुक़सान'],
+  'रास्ता': ['गाड़ी ख़राब / रास्ता बंद', 'भारी बारिश / मौसम'],
+  'और': ['दूसरी आपात स्थिति'],
+};
+const firstOf = o => Object.values(o)[0][0];
+const NOTES = {                                         // एक दबाव में लिखने के लिए
+  mgr: ['उस दिन काम कम है', 'जगह पर दूसरा आदमी है', 'उस दिन काम ज़्यादा है', 'पहले से कोई छुट्टी पर है', 'तारीख़ आगे-पीछे कर लें', 'कारण साफ़ नहीं है'],
+  own: ['काम पूरा करके जाएँ', 'उस दिन काम ज़्यादा है', 'पहले से कोई छुट्टी पर है', 'तारीख़ आगे-पीछे कर लें', 'आगे से पहले बताएँ'],
+};
 const ST = {
   pending: ['#fef9c3', '#854d0e', '⏳ मैनेजर के पास'], manager_ok: ['#dbeafe', '#1e40af', '⏳ मालिक के पास'],
   approved: ['#dcfce7', '#166534', '✅ मंज़ूर'], rejected: ['#fee2e2', '#b91c1c', '❌ मंज़ूर नहीं'], cancelled: ['#e2e8f0', '#475569', '↩️ वापस ली'],
@@ -52,7 +70,7 @@ const letterOf = (l) => ({
   why: `${l.category ? `${l.category} — ` : ''}${l.reason ? l.reason.trim().replace(/[।.\s]+$/, '') : '………'}।`,
   hand: l.handover ? `मेरी जगह मेरा काम ${l.handover} देखेंगे।` : '',
 });
-const signLine = (s) => (s ? `${s.ok ? '✅ मंज़ूर' : '❌ मना'}${s.note ? ` — ${s.note}` : ''}` : 'बाक़ी');
+const signLine = (s) => (s ? `${s.fwd ? '➡️ बिना राय आगे भेजी' : s.ok ? '✅ मंज़ूर' : '❌ मना'}${s.note ? ` — ${s.note}` : ''}` : 'बाक़ी');
 const payText = (l, fine) => (l.status !== 'approved' ? '' : `${l.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'उस दिन का वेतन कटेगा'}${l.penalty ? ` + ${rs(fine)} जुर्माना` : ''}`);
 
 function Letter({ l, mgr, fine }) {
@@ -89,13 +107,57 @@ function printLetter(l, mgr, fine) {
 <div class="sig"><div>मैनेजर के हस्ताक्षर</div><div>मालिक के हस्ताक्षर</div></div>`);
 }
 
+// ── 🆕 🕒 कहाँ, कब पहुँचा ────────────────────────────────────────────────────────
+const gapText = ms => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 60) return `${m} मिनट`; const h = Math.floor(m / 60); if (h < 24) return `${h} घंटे${m % 60 ? ` ${m % 60} मिनट` : ''}`; return `${Math.floor(h / 24)} दिन${h % 24 ? ` ${h % 24} घंटे` : ''}`; };
+const inTime = x => (x < 60000 ? 'तुरंत' : `${gapText(x)} में`), since = x => (x < 60000 ? 'अभी-अभी से' : `${gapText(x)} से`);
+const ms = d => (d ? +new Date(d) : 0);
+/** अभी जिसके पास है, उसके पास कब से */
+const waitSince = l => (l.status === 'pending' ? ms(l.mgrAt) || ms(l.createdAt) : l.status === 'manager_ok' ? ms(l.ownAt) || ms(l.manager?.at) || ms(l.createdAt) : 0);
+const EV = {
+  apply: e => ['✍️', `${e.by} ने आवेदन किया`], told: e => (e.via ? ['🔔', `${e.by} को सूचना पहुँची (${e.via})`] : ['⚠️', `${e.by} को सूचना नहीं पहुँची — फ़ोन पर notification बंद है`]),
+  seen: e => ['👀', `${e.by} ने देखी`], remind: e => (e.via ? ['⏰', `${e.by} को याद दिलाई (${e.via})`] : ['⚠️', `${e.by} को याद नहीं पहुँची — फ़ोन पर notification बंद है`]), late: e => ['⌛', `${e.by} ने जवाब नहीं दिया — मालिक को बताया`],
+  ok: e => ['👍', `${e.by} ने मंज़ूर करके मालिक को भेजी`], fwd: e => ['➡️', `${e.by} ने बिना राय मालिक को आगे भेजी`], no: e => ['❌', `${e.by} ने मना की`],
+  back: () => ['↪️', 'मालिक ने मैनेजर के पास भेजी'], final_ok: () => ['✅', 'मालिक ने अंतिम मंज़ूरी दी'], final_no: () => ['❌', 'मालिक ने मना की'], cancel: e => ['↩️', `${e.by} ने वापस ली`],
+};
+function Track({ l, mgr, now }) {
+  // पुराने आवेदन (जिनमें यह रिकॉर्ड नहीं था) — जितना पता है उतना
+  const kept = l.log || [], has = k => kept.some(e => e.k === k), old = has('apply') ? [] : [
+    { k: 'apply', by: l.filledBy || l.staffName, at: l.createdAt, note: !l.manager && (l.status === 'manager_ok' || has('back')) ? `सीधे मालिक के पास — ${l.filledBy ? 'मालिक के login से भरी गई' : 'उस समय मैनेजर तय नहीं था'}` : '' },
+    ...(l.manager && !['ok', 'fwd', 'no'].some(has) ? [{ k: l.manager.fwd ? 'fwd' : l.manager.ok ? 'ok' : 'no', by: l.manager.by, at: l.manager.at, note: l.manager.note }] : []),
+    ...(l.owner && !['final_ok', 'final_no'].some(has) ? [{ k: l.owner.ok ? 'final_ok' : 'final_no', by: 'मालिक', at: l.owner.at, note: l.owner.note }] : [])];
+  const log = [...old, ...kept].sort((a, b) => ms(a.at) - ms(b.at));
+  let from = 0;                                          // जिसके पास पहुँची, तब से समय गिनो
+  const rows = log.map((e, i) => {
+    const took = from && ['seen', 'ok', 'fwd', 'no', 'final_ok', 'final_no'].includes(e.k) ? ms(e.at) - from : -1;
+    if (['apply', 'back', 'ok', 'fwd'].includes(e.k)) from = ms(e.at);
+    const [ic, t] = (EV[e.k] || (() => ['•', e.k]))(e);
+    return <li key={i} style={{ display: 'flex', gap: 8, padding: '5px 0', borderTop: i ? `1px dashed ${C.line}` : 'none' }}><span aria-hidden="true">{ic}</span><span style={{ minWidth: 0 }}><b style={{ color: ic === '⚠️' ? C.amber : C.ink }}>{t}</b>{took >= 0 && <span style={{ color: C.blue, fontWeight: 700 }}> · {inTime(took)}</span>}<span style={{ display: 'block', color: C.sub, fontSize: 12 }}>{atText(e.at)}{e.note ? ` · ${e.note}` : ''}</span></span></li>;
+  });
+  const w = waitSince(l), who = l.status === 'pending' ? mgr || 'मैनेजर' : 'मालिक';
+  return (
+    <div style={{ background: C.soft, border: `1px solid ${C.line}`, borderRadius: 11, padding: '8px 11px', fontSize: 13, margin: '6px 0 9px' }}>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{rows}</ul>
+      {w > 0 && <div style={{ borderTop: `1px dashed ${C.line}`, padding: '6px 0 1px', fontWeight: 800, color: C.amber }}>⏳ {who} के फ़ैसले का इंतज़ार — {since(now - w)}</div>}
+    </div>
+  );
+}
+/** 🆕 "🔔 याद दिलाएँ" — जिसके पास रुकी है उसे अभी */
+function Nudge({ l, done, to }) {
+  const [busy, setBusy] = useState(false), [m, setM] = useState('');
+  const go = async () => {
+    setBusy(true); setM('');
+    try { const r = await call(`/${l._id}/remind`, 'POST', {}); if (r.via) done(`🔔 ${r.to} को याद दिलाई (${r.via})`); else setM(`⚠️ ${r.to} तक सूचना नहीं पहुँची — उनके फ़ोन पर notification बंद है। फ़ोन करके बता दें।`); } catch (e) { setM(`⚠️ ${e.message}`); }
+    setBusy(false);
+  };
+  return <><button onClick={go} disabled={busy} style={btn('#fff', C.blue, '#bfdbfe')}>{busy ? '⏳' : `🔔 ${to} को याद दिलाएँ`}</button>{m && <div role="status" style={{ fontSize: 13, fontWeight: 700, color: C.amber, width: '100%' }}>{m}</div>}</>;
+}
 const Chip = ({ s }) => <span style={pill(ST[s][0], ST[s][1])}>{ST[s][2]}</span>;
 /** कितने दिन पहले बताया */
 const notice = l => { const n = Math.round((Date.parse(l.from) - Date.parse(l.applied)) / 864e5); return n > 0 ? [`${n} दिन पहले बताया`, C.green] : n === 0 ? ['उसी दिन बताया', C.amber] : [`${-n} दिन बाद बताया`, C.red]; };
 
 export default function LeavePage() {
   const navigate = useNavigate();
-  const [sp] = useSearchParams();
+  const [sp] = useSearchParams(), want = sp.get('tab') || '', visit = useLocation().key;      // visit: उसी पते पर दोबारा आए (notification दबाई) तो भी बदलता है
   const [pg, setPg] = useState(null);
   const [list, setList] = useState([]);
   const [tab, setTab] = useState(sp.get('tab') || '');
@@ -104,12 +166,17 @@ export default function LeavePage() {
 
   const load = useCallback(async () => {
     try {
-      const [p, l] = await Promise.all([call('/page'), call('')]);
+      const [p, l] = await Promise.all([call('/page'), call('?full=1')]);
       setPg(p); setList(Array.isArray(l) ? l : []); setErr('');
       setTab(t => t || (p.role === 'staff' ? 'new' : 'todo'));
     } catch (e) { setErr(e.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // 🆕 पन्ना खुला हो और notification दबाई → सही टैब, ताज़ा सूची
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } if (want) setTab(want); load(); }, [want, visit, load]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
   const done = useCallback((m) => { setMsg(m); setTimeout(() => setMsg(''), 5000); load(); }, [load]);
 
   const role = pg?.role, fine = pg?.rules?.penalty ?? 50, mgr = pg?.manager?.name || '';
@@ -119,7 +186,7 @@ export default function LeavePage() {
   const tabs = !pg ? [] : role === 'owner'
     ? [['todo', `⏳ मंज़ूरी${todo.length ? ` (${todo.length})` : ''}`], ['rec', '📒 रिकॉर्ड'], ['all', '📨 सब आवेदन'], ['new', '✍️ भरें'], ['rules', '⚙️ नियम']]
     : [...(role === 'manager' ? [['todo', `⏳ मंज़ूरी${todo.length ? ` (${todo.length})` : ''}`]] : []), ['new', '✍️ आवेदन'], ['mine', '📋 मेरी छुट्टियाँ'], ['rec', '📒 रिकॉर्ड'], ...(role === 'manager' ? [['all', '📨 सब आवेदन']] : [])];
-  const P = { pg, role, fine, mgr, list, done, load };
+  const P = { pg, role, fine, mgr, list, done, load, now };
 
   return (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
@@ -145,6 +212,8 @@ export default function LeavePage() {
         {!pg ? (!err && <div style={{ textAlign: 'center', color: C.sub, padding: 30 }}>⏳ खुल रहा है…</div>) : (
           <>
             {role === 'owner' && !pg.manager && <Warn>पहली मंज़ूरी देने वाला मैनेजर तय नहीं है (स्टाफ़ सूची में "सागर तोमर" नहीं मिला), इसलिए आवेदन सीधे आपके पास आ रहे हैं। <button onClick={() => setTab('rules')} style={linkBtn}>मैनेजर चुनें</button></Warn>}
+            {role === 'owner' && pg.manager && pg.mgrPhones === 0 && <Warn>{mgr} के फ़ोन पर notification चालू नहीं है, इसलिए छुट्टी की सूचना {pg.mgrMail ? 'उनके ईमेल पर जाएगी।' : 'उन तक नहीं पहुँचेगी।'} उनसे कहें: ऐप में login करके 🔔 रिमाइंडर पन्ने पर "इस फ़ोन पर चालू करें" दबाएँ।</Warn>}
+            {pg.phones === 0 && <Warn>आपके फ़ोन पर notification चालू नहीं है, इसलिए छुट्टी की सूचना नहीं आएगी। <button onClick={() => navigate('/reminders')} style={linkBtn}>अभी चालू करें</button></Warn>}
             {role === 'owner' && !pg.rules.attendanceFrom && <Warn>हाज़िरी से कटौती अभी चालू नहीं है, इसलिए बिना बताए न आने पर न वेतन कटेगा, न {rs(fine)} जुर्माना लगेगा। Staff पेज → GPS वाले डिब्बे में "⚙️ Edit" → "Salary Rules Activation Date" भरें। <button onClick={() => navigate('/staff-management')} style={linkBtn}>Staff पेज खोलें</button></Warn>}
             {tab === 'todo' && role !== 'staff' && <Todo {...P} todo={todo} />}
             {tab === 'new' && <Apply {...P} after={() => setTab(role === 'owner' ? 'todo' : 'mine')} />}
@@ -172,7 +241,7 @@ const RuleBox = ({ fine, rules }) => (
 // ════════════════════════════════════════════════════════════════════════════
 function Apply({ pg, role, fine, mgr, done, after }) {
   const owner = role === 'owner', today = pg.today;
-  const [f, setF] = useState({ staffId: '', kind: 'normal', category: CATS[0], from: addDay(today, 1), to: addDay(today, 1), half: false, reason: '', handover: '' });
+  const [f, setF] = useState({ staffId: '', kind: 'normal', category: firstOf(CATS), from: addDay(today, 1), to: addDay(today, 1), half: false, reason: '', handover: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = o => setF(x => ({ ...x, ...o }));
@@ -203,10 +272,10 @@ function Apply({ pg, role, fine, mgr, done, after }) {
         <RuleBox fine={fine} rules={pg.rules} />
         {owner && <label style={lb}>कर्मचारी<select value={f.staffId} onChange={e => set({ staffId: e.target.value })} style={fld}><option value="">— चुनें —</option>{pg.staff.map(s => <option key={s.id} value={s.id}>{s.name}{s.position ? ` (${s.position})` : ''}</option>)}</select></label>}
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-          <button type="button" aria-pressed={f.kind === 'normal'} onClick={() => set({ kind: 'normal', category: CATS[0] })} style={seg(f.kind === 'normal')}>📝 सामान्य</button>
-          <button type="button" aria-pressed={f.kind === 'emergency'} onClick={() => set({ kind: 'emergency', category: EMER[0], from: f.from > today ? today : f.from, to: f.from > today ? today : f.to })} style={seg(f.kind === 'emergency')}>🚨 आपातकाल</button>
+          <button type="button" aria-pressed={f.kind === 'normal'} onClick={() => set({ kind: 'normal', category: firstOf(CATS) })} style={seg(f.kind === 'normal')}>📝 सामान्य</button>
+          <button type="button" aria-pressed={f.kind === 'emergency'} onClick={() => set({ kind: 'emergency', category: firstOf(EMER), from: f.from > today ? today : f.from, to: f.from > today ? today : f.to })} style={seg(f.kind === 'emergency')}>🚨 आपातकाल</button>
         </div>
-        <label style={lb}>किस कारण से<select value={f.category} onChange={e => set({ category: e.target.value })} style={fld}>{(f.kind === 'emergency' ? EMER : CATS).map(c => <option key={c}>{c}</option>)}</select></label>
+        <label style={lb}>किस कारण से<select value={f.category} onChange={e => set({ category: e.target.value })} style={fld}>{Object.entries(f.kind === 'emergency' ? EMER : CATS).map(([g, l]) => <optgroup key={g} label={g}>{l.map(c => <option key={c}>{c}</option>)}</optgroup>)}</select></label>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <label style={lb}>कब से<input type="date" value={f.from} min={min} max={max} onChange={e => set({ from: e.target.value, to: !f.to || f.to < e.target.value ? e.target.value : f.to })} style={fld} /></label>
           {!f.half && <label style={lb}>कब तक<input type="date" value={f.to} min={f.from || min} max={max} onChange={e => set({ to: e.target.value })} style={fld} /></label>}
@@ -229,10 +298,32 @@ function Apply({ pg, role, fine, mgr, done, after }) {
 // ⏳ मंज़ूरी — मैनेजर (पहली) और मालिक (अंतिम)
 // ════════════════════════════════════════════════════════════════════════════
 function Todo({ todo, ...P }) {
-  if (!todo.length) return <Empty>🎉 कोई आवेदन बाक़ी नहीं।</Empty>;
-  return todo.map(l => <Decide key={l._id} l={l} {...P} />);
+  const { role, mgr, now } = P, owner = role === 'owner';
+  const mine = todo.filter(l => !owner || l.status === 'manager_ok'), wait = owner ? todo.filter(l => l.status === 'pending') : [];
+  // 🆕 खोलकर देख ली → समय दर्ज (एक बार)
+  const fresh = mine.filter(l => !(owner ? l.ownSeen : l.mgrSeen)).map(l => l._id).join();
+  useEffect(() => { if (fresh) call('/seen', 'POST', { ids: fresh.split(',') }).catch(() => {}); }, [fresh]);
+  if (!todo.length) return <><Pace {...P} /><Empty>🎉 कोई आवेदन बाक़ी नहीं।</Empty></>;
+  const h = { fontWeight: 900, fontSize: 14, margin: '4px 2px 8px' };
+  return (
+    <>
+      <Pace {...P} />
+      {owner && wait.length > 0 && mine.length > 0 && <div style={h}>आपके फ़ैसले का इंतज़ार ({mine.length})</div>}
+      {mine.map(l => <Decide key={l._id} l={l} {...P} />)}
+      {wait.length > 0 && <div style={h}>अभी {mgr} के पास ({wait.length}) <span style={{ fontWeight: 600, color: C.sub, fontSize: 12.5 }}>· सबसे पुरानी {since(now - Math.min(...wait.map(waitSince)))}</span></div>}
+      {wait.map(l => <Decide key={l._id} l={l} {...P} />)}
+    </>
+  );
 }
-function Decide({ l, role, fine, mgr, list, done, pg, onClose }) {
+/** 🆕 ⏱️ मैनेजर औसत कितनी देर में देखते और फ़ैसला देते हैं (90 दिन) — सिर्फ़ मालिक को */
+function Pace({ role, mgr, list, now }) {
+  if (role !== 'owner' || !mgr) return null;
+  const L = list.filter(l => ms(l.mgrAt) > now - 90 * 864e5 && l.manager), avg = f => { const v = L.map(f).filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  if (!L.length) return null;
+  const seen = avg(l => ms(l.mgrSeen) - ms(l.mgrAt)), dec = avg(l => ms(l.manager.at) - ms(l.mgrAt));
+  return <div style={{ ...card, fontSize: 13, padding: '9px 12px' }}>⏱️ <b>{mgr}</b>: {seen ? <>औसत <b>{inTime(seen)}</b> देखते हैं, </> : ''}<b>{inTime(dec)}</b> फ़ैसला देते हैं <span style={{ color: C.sub }}>({L.length} आवेदन, 90 दिन)</span></div>;
+}
+function Decide({ l, role, fine, mgr, list, done, pg, now, onClose }) {
   const [note, setNote] = useState('');
   const [pen, setPen] = useState(l.status === 'approved' ? !!l.penalty : !!l.sudden);
   const [busy, setBusy] = useState(false);
@@ -241,11 +332,15 @@ function Decide({ l, role, fine, mgr, list, done, pg, onClose }) {
   const owner = role === 'owner', [nt, nc] = notice(l);
   const year = l.from.slice(0, 4);
   const before = list.filter(x => x.staffId === l.staffId && x._id !== l._id && x.status === 'approved' && x.from.slice(0, 4) === year);
+  // उन्हीं तारीख़ों पर और कौन छुट्टी पर (या माँग रहा) है
+  const also = list.filter(x => x._id !== l._id && x.staffId !== l.staffId && ['approved', 'manager_ok', 'pending'].includes(x.status) && x.from <= l.to && x.to >= l.from);
+  const canBack = owner && l.status === 'manager_ok' && !l.manager && mgr && l.staffId !== pg.manager?.id;
+  const toMgr = async () => { setErr(''); setBusy(true); try { await call(`/${l._id}/to-manager`, 'POST', { note }); done(`↪️ ${mgr} के पास भेज दी — उनकी राय आते ही आपको सूचना मिलेगी`); onClose?.(); } catch (e) { setErr(e.message); } setBusy(false); };
   const act = async (body) => {
     setErr(''); setBusy(true);
     try {
       await call(`/${l._id}/${owner ? 'final' : 'manager'}`, 'POST', { ...body, note });
-      done(body.ok ? (owner ? `✅ ${l.staffName} की छुट्टी मंज़ूर — ${body.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'उस दिन का वेतन कटेगा'}${body.penalty ? ` + ${rs(fine)} जुर्माना` : ''}` : `✅ मंज़ूर — अब मालिक के पास गई`) : `❌ ${l.staffName} की छुट्टी मना कर दी`);
+      done(body.act === 'fwd' ? '➡️ मालिक के पास आगे भेज दी' : body.ok ? (owner ? `✅ ${l.staffName} की छुट्टी मंज़ूर — ${body.pay === 'paid' ? 'वेतन नहीं कटेगा' : 'उस दिन का वेतन कटेगा'}${body.penalty ? ` + ${rs(fine)} जुर्माना` : ''}` : `✅ मंज़ूर — अब मालिक के पास गई`) : `❌ ${l.staffName} की छुट्टी मना कर दी`);
       onClose?.();
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -261,10 +356,14 @@ function Decide({ l, role, fine, mgr, list, done, pg, onClose }) {
       </div>
       <div style={{ fontSize: 14, margin: '6px 0' }}>{l.kind === 'emergency' && <b style={{ color: C.red }}>🚨 आपातकाल · </b>}<b>{l.category}</b> — {l.reason}</div>
       <div style={{ fontSize: 12.5, color: C.sub }}><b style={{ color: nc }}>{nt}</b>{l.handover ? ` · जगह पर: ${l.handover}` : ''} · {year} में पहले मंज़ूर: {before.reduce((t, x) => t + x.days, 0)} दिन</div>
-      {owner && <div style={{ fontSize: 13, marginTop: 4 }}>{l.manager ? <>मैनेजर {l.manager.by}: <b>{signLine(l.manager)}</b></> : l.status === 'pending' ? <span style={{ color: C.amber, fontWeight: 700 }}>{mgr} ने अभी नहीं देखा — आप सीधे भी फ़ैसला दे सकते हैं।</span> : 'सीधे आपके पास आई'}</div>}
-      <button onClick={() => setShow(s => !s)} style={{ ...linkBtn, fontSize: 13, margin: '6px 0' }}>{show ? 'आवेदन पत्र बंद करें' : '📄 आवेदन पत्र देखें'}</button>
+      {owner && l.manager && <div style={{ fontSize: 13, marginTop: 4 }}>मैनेजर {l.manager.by}: <b>{signLine(l.manager)}</b></div>}
+      {owner && l.status === 'pending' && <div style={{ fontSize: 13, marginTop: 4, color: C.amber, fontWeight: 700 }}>{l.mgrSeen ? `${mgr} ने देख ली है, फ़ैसला बाक़ी है।` : `${mgr} ने अभी नहीं देखा।`} आप सीधे भी फ़ैसला दे सकते हैं।</div>}
+      {also.length > 0 && <div style={{ fontSize: 12.5, marginTop: 4, color: C.amber, fontWeight: 700 }}>⚠️ इन्हीं दिनों: {also.slice(0, 4).map(x => `${x.staffName} (${x.status === 'approved' ? 'मंज़ूर' : 'माँगी है'})`).join(', ')}</div>}
+      <Track l={l} mgr={mgr} now={now} />
+      <button onClick={() => setShow(s => !s)} style={{ ...linkBtn, fontSize: 13, margin: '0 0 8px' }}>{show ? 'आवेदन पत्र बंद करें' : '📄 आवेदन पत्र देखें'}</button>
       {show && <div style={{ marginBottom: 8 }}><Letter l={l} mgr={mgr} fine={fine} /><button onClick={() => printLetter(l, mgr, fine)} style={{ ...btn(C.navy), marginTop: 6 }}>🖨️ PDF</button></div>}
-      <input value={note} onChange={e => setNote(e.target.value)} aria-label="टिप्पणी" placeholder={owner ? 'टिप्पणी (ज़रूरी नहीं)' : 'टिप्पणी — मना करें तो कारण ज़रूरी'} style={{ ...fld, marginBottom: 8 }} />
+      <input value={note} onChange={e => setNote(e.target.value)} aria-label="टिप्पणी" placeholder={owner ? 'टिप्पणी (ज़रूरी नहीं)' : 'टिप्पणी — मना करें तो कारण ज़रूरी'} style={{ ...fld, marginBottom: 6 }} />
+      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 9 }}>{NOTES[owner ? 'own' : 'mgr'].map(t => <button key={t} type="button" onClick={() => setNote(note === t ? '' : t)} aria-pressed={note === t} style={{ ...btn(note === t ? C.ink : '#fff', note === t ? '#fff' : '#334155', C.line), padding: '6px 9px', fontSize: 12, fontWeight: 700 }}>{t}</button>)}</div>
       {err && <div role="alert" style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13, marginBottom: 6 }}>⚠️ {err}</div>}
       {owner ? (
         <>
@@ -277,11 +376,16 @@ function Decide({ l, role, fine, mgr, list, done, pg, onClose }) {
             <button disabled={busy} onClick={() => act({ ok: true, pay: 'cut', penalty: pen })} style={btn(C.blue)}>✅ मंज़ूर<br /><span style={{ fontSize: 11.5 }}>उस दिन का वेतन कटेगा</span></button>
           </div>
           <button disabled={busy} onClick={() => act({ ok: false })} style={{ ...btn('#fff', '#b91c1c', '#fecaca'), width: '100%', marginTop: 6 }}>❌ मना करें — न आए तो वेतन + {rs(fine)} कटेगा</button>
+          {(canBack || l.status === 'pending') && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            {canBack && <button disabled={busy} onClick={toMgr} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>↪️ पहले {mgr} से राय लें</button>}
+            {l.status === 'pending' && <Nudge l={l} done={done} to={mgr} />}
+          </div>}
         </>
       ) : (
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button disabled={busy} onClick={() => act({ ok: true })} style={{ ...btn(C.green), flex: 1.4 }}>✅ मंज़ूर — मालिक को भेजें</button>
-          <button disabled={busy} onClick={() => act({ ok: false })} style={{ ...btn('#fff', '#b91c1c', '#fecaca'), flex: 1 }}>❌ मना करें</button>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <button disabled={busy} onClick={() => act({ act: 'ok', ok: true })} style={{ ...btn(C.green), gridColumn: '1 / -1', fontSize: 15, padding: '12px' }}>✅ मंज़ूर करके मालिक को भेजें</button>
+          <button disabled={busy} onClick={() => act({ act: 'fwd', ok: true })} style={btn('#fff', C.blue, '#bfdbfe')}>➡️ सिर्फ़ आगे भेजें<br /><span style={{ fontSize: 11.5, fontWeight: 600 }}>फ़ैसला मालिक करें</span></button>
+          <button disabled={busy} onClick={() => act({ act: 'no', ok: false })} style={btn('#fff', '#b91c1c', '#fecaca')}>❌ मना करें<br /><span style={{ fontSize: 11.5, fontWeight: 600 }}>कारण ज़रूरी</span></button>
         </div>
       )}
     </div>
@@ -289,8 +393,8 @@ function Decide({ l, role, fine, mgr, list, done, pg, onClose }) {
 }
 
 // ── एक आवेदन की पंक्ति ──────────────────────────────────────────────────────────
-function Item({ l, mgr, fine, name, children }) {
-  const [open, setOpen] = useState(false);
+function Item({ l, mgr, fine, name, now, children, start = false }) {
+  const [open, setOpen] = useState(start), w = waitSince(l);
   return (
     <div style={card}>
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, width: '100%', background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: C.ink }}>
@@ -298,12 +402,13 @@ function Item({ l, mgr, fine, name, children }) {
           {name && <b style={{ fontSize: 15, display: 'block' }}>{l.staffName}</b>}
           <span style={{ fontSize: 14, fontWeight: 700 }}>{rangeOf(l)} · {dayWord(l)}</span>
           <span style={{ display: 'block', fontSize: 13, color: C.sub }}>{l.kind === 'emergency' ? '🚨 ' : ''}{l.category} — {l.reason}</span>
+          {w > 0 && <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: C.amber }}>{l.status === 'pending' ? `${mgr} ने ${l.mgrSeen ? 'देख ली, फ़ैसला बाक़ी' : 'अभी नहीं देखी'}` : 'मालिक का फ़ैसला बाक़ी'} · {since(now - w)}</span>}
           {l.status === 'approved' && <span style={{ fontSize: 12.5, fontWeight: 800, color: l.pay === 'paid' && !l.penalty ? C.green : C.amber }}>{payText(l, fine)}</span>}
           {l.status === 'rejected' && (l.owner?.note || l.manager?.note) && <span style={{ fontSize: 12.5, color: '#b91c1c' }}>{l.owner?.note || l.manager?.note}</span>}
         </span>
         <span style={{ flexShrink: 0 }}><Chip s={l.status} /></span>
       </button>
-      {open && <div style={{ marginTop: 10 }}><Letter l={l} mgr={mgr} fine={fine} />
+      {open && <div style={{ marginTop: 10 }}><Track l={l} mgr={mgr} now={now} /><Letter l={l} mgr={mgr} fine={fine} />
         <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}><button onClick={() => printLetter(l, mgr, fine)} style={btn(C.navy)}>🖨️ PDF</button>{children}</div></div>}
     </div>
   );
@@ -312,10 +417,11 @@ async function cancelLeave(l, done) {
   if (!window.confirm(`${rangeOf(l)} की छुट्टी का आवेदन वापस लें?`)) return;
   try { await call(`/${l._id}/cancel`, 'POST', {}); done('↩️ आवेदन वापस ले लिया'); } catch (e) { window.alert(e.message); }
 }
-function Mine({ items, mgr, fine, done, pg, goNew }) {
+function Mine({ items, mgr, fine, done, pg, now, goNew }) {
   if (!items.length) return <Empty>अभी कोई आवेदन नहीं।<br /><button onClick={goNew} style={{ ...btn(C.green), marginTop: 10 }}>✍️ आवेदन करें</button></Empty>;
   return items.map(l => (
-    <Item key={l._id} l={l} mgr={mgr} fine={fine}>
+    <Item key={l._id} l={l} mgr={mgr} fine={fine} now={now} start={waitSince(l) > 0}>
+      {waitSince(l) > 0 && <Nudge l={l} done={done} to={l.status === 'pending' ? mgr || 'मैनेजर' : 'मालिक'} />}
       {!['rejected', 'cancelled'].includes(l.status) && l.to >= pg.today && <button onClick={() => cancelLeave(l, done)} style={btn('#fff', '#b91c1c', '#fecaca')}>↩️ वापस लें</button>}
     </Item>
   ));
@@ -448,6 +554,8 @@ function Rules({ pg, done }) {
         <li>आपातकाल: बाद में भी आवेदन हो सकता है। आप मंज़ूर करें तो जुर्माना नहीं।</li>
         <li>मंज़ूर दिन पर कर्मचारी आ जाए तो कुछ नहीं कटता। रविवार नहीं गिनते।</li>
         <li>मैनेजर की अपनी छुट्टी सीधे आपके पास आती है।</li>
+        <li>फ़ैसला न हो तो याद अपने-आप जाती है: आपातकाल में हर 30 मिनट, छुट्टी आज या कल की हो तो हर घंटे, बाक़ी में हर 3 घंटे (सुबह 9 से रात 8:30)।</li>
+        <li>मैनेजर दो याद के बाद भी जवाब न दें तो आपको बता दिया जाता है।</li>
       </ul>
       {err && <div role="alert" style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13, marginBottom: 6 }}>⚠️ {err}</div>}
       <button onClick={save} disabled={busy} style={{ ...btn(C.green), width: '100%', fontSize: 15 }}>{busy ? '⏳' : '💾 सेव करें'}</button>
