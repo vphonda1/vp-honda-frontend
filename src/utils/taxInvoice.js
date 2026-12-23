@@ -76,7 +76,7 @@ const dealer = city => inner([
 
 /** पन्ने का अंदर वाला हिस्सा (Print और PDF दोनों यही) */
 export function taxInvoiceBody(inv) {
-  if (invType(inv) === 'vehicle') return `<div style="width:210mm;box-sizing:border-box;padding:6mm 4mm;background:#fff">${vehicleBillHtml(inv)}</div>`;
+  if (invType(inv) === 'vehicle') return vehicleBillHtml(inv);
   const p = inv.party || {}, v = inv.vehicleDetails || {}, s = inv.serviceDetails || {}, rows = billRows(inv), T = billSums(inv, rows);
   const no = esc(inv.invoiceNumber || inv.invoiceNo), name = esc(pick(inv.customerName, p.customerName, p.name)), phone = esc(pick(p.phone, p.mobileNo, inv.customerPhone, p.phone1));
   const addr = esc(pick(p.address, inv.address, inv.customerAddress)), reg = esc(pick(inv.regNo, v.regNo, p.registrationNo)), nth = Number(inv.serviceNumber) || 0;

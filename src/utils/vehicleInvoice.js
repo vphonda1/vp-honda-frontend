@@ -5,7 +5,7 @@
 // bill सिर्फ़ उसी फ़ोन में रहता था. अब दोनों यहीं से:
 //   • नंबर server से — इस गाड़ी का bill हो तो वही; नहीं तो Excel वाला S No; नहीं तो अगला
 //   • bill server पर सेव — Invoice पेज, Dashboard, Reports, सहायक सब में दिखेगा
-//   • PDF का रूप पहले जैसा ही
+//   • 🆕 रूप = आपकी Excel वाली गाड़ी Tax Invoice (MAHESH.pdf); छापना / PDF / WhatsApp: components/BillActions.jsx
 // ════════════════════════════════════════════════════════════════════════════
 import { api } from './apiConfig';
 
@@ -57,132 +57,132 @@ export function invoiceSums(price) {
   return { taxablePrice, sgst, cgst, invoiceSubTotal, invoiceTotal, roundOff };
 }
 
-function invoiceHtml(raw, no) {
-  const d = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v == null ? '' : typeof v === 'string' ? esc(v) : v]));
-  const invoiceNo = esc(no), invoiceDate = d.invoiceDate;
-  const { taxablePrice, sgst, cgst, invoiceSubTotal, invoiceTotal, roundOff } = invoiceSums(raw.price);
-  const fmt = (v) => (v||0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
-  return `
-      <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 950px; margin: 0 auto; background: white; color: #000; font-size: 12px; line-height: 1.5;">
-        <div style="margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
-          <div style="font-weight: bold; font-size: 14px;">V P HONDA</div>
-          <div>NARSINGHGARH ROAD, NEAR BRIDGE, PARWALIYA SADAK</div>
-          <div>BHOPAL , MADHYA PRADESH , 462030</div>
-          <div>9713394738</div>
-          <div>Email :- vphonda1@gmail.com</div>
-          <div>GSTIN No : 23BCYPD9538B1ZG</div>
-          <div style="margin-top: 4px;">PAN No: - BCYPD9538B</div>
-        </div>
-        <div style="text-align: center; margin-bottom: 10px;">
-          <span style="font-weight: bold; font-size: 15px; text-decoration: underline;">TAX INVOICE</span>
-        </div>
-        <hr style="border: 1px solid #000; margin-bottom: 8px;">
-        <table style="width: 100%; margin-bottom: 10px; font-size: 12px; border: none;" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="width: 58%; vertical-align: top; padding: 0; border: none;">
-              <div style="font-weight: bold; text-decoration: underline; margin-bottom: 4px;">CUSTOMER NAME &amp; ADDRESS</div>
-              <table style="width: 100%; border: none; font-size: 12px;" cellpadding="2" cellspacing="0">
-                <tr><td style="border:none; width:120px; font-weight:bold;">Sold To</td><td style="border:none; width:10px;">:</td><td style="border:none;">${d.customerName} &nbsp;&nbsp; <strong>${d.relation || 'S/O'}</strong> ${d.fatherName}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Mobile</td><td style="border:none;">:</td><td style="border:none;">${d.mobileNo}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Address</td><td style="border:none;">:</td><td style="border:none;">${d.address}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Dist</td><td style="border:none;">:</td><td style="border:none;">${d.dist} &nbsp;&nbsp;&nbsp; ${d.pinCode || ''}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">State</td><td style="border:none;">:</td><td style="border:none;">MADHYA PRADESH (State Code: 23)</td></tr>
-                <tr><td style="border:none; font-weight:bold;">DOB</td><td style="border:none;">:</td><td style="border:none;">${d.dob ? d.dob.split('-').reverse().join('-') : ''}</td></tr>
-                <tr><td style="border:none; font-weight:bold;">Financer Name</td><td style="border:none;">:</td><td style="border:none;">${d.financerName || ''}</td></tr>
-              </table>
-            </td>
-            <td style="width: 42%; vertical-align: top; padding: 0 0 0 15px; border: none;">
-              <div><strong>Invoice No</strong> &nbsp;: &nbsp;${invoiceNo}</div>
-              <div><strong>Invoice Date</strong> &nbsp;: &nbsp;${invoiceDate}</div>
-              <div><strong>IRN</strong> &nbsp;:</div>
-              <div style="margin-top: 15px;"><strong>Bill book No</strong></div>
-            </td>
-          </tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 11px; border-collapse: collapse;">
-          <tr style="font-weight: bold;"><td style="padding: 5px; border: 1px solid #000; width: 5%; text-align: center;">S No</td><td style="padding: 5px; border: 1px solid #000; width: 16%;">Model</td><td style="padding: 5px; border: 1px solid #000; width: 10%;">Variant</td><td style="padding: 5px; border: 1px solid #000; width: 10%;">Color</td><td style="padding: 5px; border: 1px solid #000; width: 12%;">HSN Number</td><td style="padding: 5px; border: 1px solid #000; width: 17%;">Chassis No</td><td style="padding: 5px; border: 1px solid #000; width: 14%;">Engine No</td><td style="padding: 5px; border: 1px solid #000; width: 16%; text-align: right;">Amount</td></tr>
-          <tr><td style="padding: 5px; border: 1px solid #000; text-align: center;">1</td><td style="padding: 5px; border: 1px solid #000;">${d.vehicleModel}</td><td style="padding: 5px; border: 1px solid #000;">${d.variant}</td><td style="padding: 5px; border: 1px solid #000;">${d.color}</td><td style="padding: 5px; border: 1px solid #000;">${d.hsnNumber || '87112029'}</td><td style="padding: 5px; border: 1px solid #000;">${d.chassisNo}</td><td style="padding: 5px; border: 1px solid #000;">${d.engineNo}</td><td style="padding: 5px; border: 1px solid #000; text-align: right;">₹ ${fmt(taxablePrice)}</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 12px; border-collapse: collapse;">
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold; width: 70%;">Taxable Price</td><td style="padding: 4px; border: 1px solid #000; text-align: right; width: 30%;">₹ ${fmt(taxablePrice)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">SGST @ 9%</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(sgst)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">CGST @ 9%</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(cgst)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Ex-Showroom Price</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(invoiceSubTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">Invoice Sub Total</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(invoiceSubTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">(Round Off)</td><td style="padding: 4px; border: 1px solid #000; text-align: right;">₹ ${fmt(roundOff)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Invoice Total</td><td style="padding: 4px; border: 1px solid #000; text-align: right; font-weight: bold;">₹ ${fmt(invoiceTotal)}</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 5px; font-size: 12px; border-collapse: collapse;">
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold; width: 22%;">Amount in Words</td><td style="padding: 4px; border: 1px solid #000;">: ${amountToWords(invoiceTotal)}</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000; font-weight: bold;">Remarks</td><td style="padding: 4px; border: 1px solid #000;">:</td></tr>
-        </table>
-        <table style="width: 100%; margin-bottom: 8px; font-size: 12px; border-collapse: collapse;">
-          <tr style="font-weight: bold;"><td style="padding: 4px; border: 1px solid #000; width: 20%;">Battery No. #</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Book No.#</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Key No.#</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">CC #</td><td style="padding: 4px; border: 1px solid #000; width: 20%;">Year #</td></tr>
-          <tr><td style="padding: 4px; border: 1px solid #000;">${d.batteryNo || 'NA'}</td><td style="padding: 4px; border: 1px solid #000;">NA</td><td style="padding: 4px; border: 1px solid #000;">${d.keyNo || ''}</td><td style="padding: 4px; border: 1px solid #000;">${d.cc || d.variant || ''}</td><td style="padding: 4px; border: 1px solid #000;">${d.year || new Date(invoiceDate).getFullYear()}</td></tr>
-        </table>
-        <div style="font-size: 8px; margin-bottom: 4px; line-height: 1.2;">
-          <div style="font-weight: bold;">Terms &amp; conditions-</div>
-          <div>1. E &amp; O.E. 2. Goods once sold will not be returned or exchanged under any circumstances.</div>
-          <div>3. The vehicle/documents has been thoroughly inspected,tested and is free of any kind of defect and is upto my satisfaction.</div>
-          <div>4. I have also read the warranty terms and conditions as explained in the owner's manual &amp; understand that my warranty claims if any, will beconsidered by the manufacturer only in accordance with the scope and limit of warranty as laid down in the warranty certificate.</div>
-          <div>5. All disputes are subjected to the jurisdiction of courts of law at CITY.</div>
-          <div>6. I have checked my particulars and are correct to best of my knowledge.</div>
-          <div>7. I have received the vehicle in good condition along with tool and first aid kit and other compulsary accesories</div>
-          <div>8. Registration and insurance will be done at the owner's risk and liability.</div>
-          <div>9. I have understood all the conditions about Colour, Model and Manufacturing Date.</div>
-        </div>
-        <table style="width: 100%; margin-top: 15px; font-size: 12px; border: none;" cellpadding="0" cellspacing="0">
-          <tr><td style="width: 50%; vertical-align: bottom; padding-top: 20px; border: none;"><strong>Customer Signature</strong></td><td style="width: 50%; text-align: right; vertical-align: bottom; border: none;"><div>For V P HONDA</div><div style="margin-top: 15px;"><strong>Authorized Signature</strong></div></td></tr>
-        </table>
-        <div style="text-align: center; margin-top: 15px; font-weight: bold; font-size: 13px;">THANKS. VISIT AGAIN</div>
-      </div>
-    `;
+/** Excel जैसा ही: सेव किया हुआ Taxable पूरे दाम से मिलता हो तो वही (74,894.08), नहीं तो दाम से निकला */
+function sumsFor(total, saved) {
+  const s = invoiceSums(total), t = Number(saved) || 0;
+  if (!(t > 0) || t === s.taxablePrice || Math.abs(t * 1.18 - (Number(total) || 0)) > 1) return s;
+  const half = Math.round(t * 9) / 100, sub = Math.round((t + half * 2) * 100) / 100;
+  return { taxablePrice: t, sgst: half, cgst: half, invoiceSubTotal: sub, invoiceTotal: Math.round(sub), roundOff: Math.round((Math.round(sub) - sub) * 100) / 100 };
 }
 
-/** 🆕 सेव हो चुके गाड़ी bill का वही रूप (Invoice पेज से छापने के लिए) — ग्राहक का ब्योरा server `party` में भेजता है */
+// 🆕 रूप = आपकी Excel की गाड़ी वाली Tax Invoice (18-12-2026_MAHESH.pdf) — एक A4 पन्ना
+const CSS = `
+.vpvi{width:210mm;box-sizing:border-box;padding:16mm 13mm 8mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:8.7pt;line-height:1.28;text-align:left;font-weight:400}
+.vpvi *{box-sizing:border-box;color:#000}
+.vpvi table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;border:0;font-size:inherit;line-height:inherit}
+.vpvi td{border:0;padding:.35mm .6mm;vertical-align:middle;overflow-wrap:break-word;font-size:inherit;background:transparent}
+.vpvi b{font-weight:700}
+.vpvi .c{text-align:center}.vpvi .r{text-align:right;padding-right:5mm}
+.vpvi .who td{vertical-align:top}
+.vpvi .it{margin-top:2mm;border-top:1px solid #000;border-bottom:1px solid #000}
+.vpvi .it td{border-left:1px solid #000;text-align:center;padding:.6mm 1mm}.vpvi .it td.f{border-left:0}
+.vpvi .it .h td{font-weight:700;height:9mm}.vpvi .it .v td{height:10.5mm}
+.vpvi .ln{border-top:1px solid #000}.vpvi .ln2{border-top:2px solid #000}
+.vpvi .tc{font-size:8.35pt;line-height:1.34}
+`;
+const cols = l => `<colgroup>${l.map(w => `<col style="width:${w}%">`).join('')}</colgroup>`;
+const nil = v => { const t = String(v ?? '').trim(); return /^(n\/?a|undefined|null|none|not provided|-+|0)$/i.test(t) ? '' : t; };
+const TERMS = ['E & O.E.', 'Goods once sold will not be returned or exchanged under any circumstances.', 'The vehicle/documents has been thoroughly inspected,tested and is free of any kind of defect and is upto my satisfaction.',
+  "I have also read the warranty terms and conditions as explained in the owner's manual & understand that my warranty claims if any, will beconsidered by the manufacturer only in accordance with the scope and limit of warranty as laid down in the warranty certificate.",
+  'All disputes are subjected to the jurisdiction of courts of law at CITY .', 'I have checked my particulars and are correct to best of my knowledge.', 'I have received the vehicle in good condition along with tool and first aid kit and other compulsary accesories',
+  "Registration and insurance will be done at the owner's risk and liability.", 'I have understood all the conditions about Colour, Model and Manufacturing Date.'];
+
+function invoiceHtml(raw, no) {
+  const d = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'number' ? v : esc(nil(v))]));
+  const S = sumsFor(raw.price, raw.subtotal), n2 = v => Math.abs(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), rs = v => `${v < 0 ? '-&nbsp;' : ''}₹ ${n2(v)}`;
+  const isCC = v => /^[\d.]+\s*cc\.?$/i.test(String(v || '').trim()), cc = d.cc || (isCC(d.variant) ? d.variant : ''), variant = isCC(d.variant) ? '' : d.variant;      // "109.51 CC" CC वाले खाने की चीज़ है, Variant की नहीं
+  const words = amountToWords(S.invoiceTotal).replace(/ Hundred (?=\S+( \S+)? Only$)/, ' Hundred and ');
+  const who = (l, v, x = '') => `<tr><td><b>${l}</b></td><td><b>:</b></td><td colspan="3">${v}</td>${x || '<td></td><td></td><td></td>'}</tr>`;
+  const side = (l, v) => `<td><b>${l}</b></td><td><b>:</b></td><td>${v}</td>`;
+  const line = (cls, l, v, bold = true) => `<tr><td class="${cls}">${bold ? `<b>${l}</b>` : l}</td><td class="r ${cls}">${v}</td></tr>`;
+  return `<style>${CSS}</style><div class="vpvi">
+<div><b>V P HONDA</b></div><div>NARSINGHGARH ROAD, NEAR BRIDGE, PARWALIYA SADAK</div><div>BHOPAL MADHYA PRADESH , 462030</div><div>9713394738</div><div>Email :- vphonda1@gmail.com</div><div>GSTIN No : 23BCYPD9538B1ZG</div>
+<div style="margin-top:7mm">PAN No: - BCYPD9538B</div>
+<div class="c" style="margin-top:3mm;font-size:12.5pt;line-height:1.15;border-bottom:1px solid #000"><b>TAX INVOICE</b></div>
+<table class="who">${cols([12, 6, 21, 9, 23, 11.5, 3.5, 14])}
+<tr><td colspan="5"><b>CUSTOMER NAME &amp; ADDRESS</b></td>${side('Invoice No', esc(no))}</tr>
+<tr><td><b>Sold To</b></td><td><b>:</b></td><td>${d.customerName}</td><td>${d.fatherName ? d.relation || 'S/O' : ''}</td><td>${d.fatherName}</td>${side('Invoice Date', d.invoiceDate)}</tr>
+${who('Mobile', d.mobileNo, side('IRN', ''))}
+${who('Address', d.address)}
+<tr><td><b>Dist</b></td><td><b>:</b></td><td>${d.dist}</td><td colspan="2">${d.pinCode}</td><td></td><td></td><td></td></tr>
+${who('State', 'MADHYA PRADESH (State Code: 23)', '<td colspan="3"><b>Bill book No</b></td>')}
+<tr><td style="padding-top:2mm"><b>DOB</b></td><td style="padding-top:2mm"><b>:</b></td><td colspan="6" style="padding-top:2mm">${d.dob}</td></tr>
+<tr><td colspan="2" style="padding-top:2mm"><b>Financer Name:</b></td><td colspan="6" style="padding-top:2mm"><b>${d.financerName}</b></td></tr></table>
+<table class="it">${cols([4.2, 13.7, 8, 13.1, 9.2, 22.4, 15.7, 13.7])}
+<tr class="h"><td class="f">S No</td><td>Model</td><td>Variant</td><td>Color</td><td>HSN Number</td><td>Chassis No</td><td>Engine No</td><td>Amount</td></tr>
+<tr class="v"><td class="f">1</td><td>${d.vehicleModel}</td><td>${variant}</td><td>${d.color}</td><td>${d.hsnNumber || '87112029'}</td><td>${d.chassisNo}</td><td>${d.engineNo}</td><td>${S.taxablePrice.toFixed(2)}</td></tr></table>
+<table style="margin-top:1.8mm">${cols([72, 28])}
+${line('ln', 'Taxable Price', rs(S.taxablePrice))}${line('ln', 'SGST @ 9%', rs(S.sgst), false)}${line('', 'CGST @ 9%', rs(S.cgst), false)}${line('ln2', 'Ex-Showroom Price', rs(S.invoiceSubTotal))}
+<tr><td colspan="2" style="height:3.4mm;padding:0"></td></tr>
+${line('ln2', 'Invoice Sub Total', rs(S.invoiceSubTotal))}${line('', '(Round Off)', rs(S.roundOff))}${line('', 'Invoice Total', `<b>${rs(S.invoiceTotal)}</b>`)}</table>
+<table style="border-bottom:2px solid #000">${cols([18, 8, 74])}<tr><td><b>Amount in Words</b></td><td><b>:</b></td><td>${words}</td></tr><tr><td><b>Remarks</b></td><td><b>:</b></td><td>${d.remarks || ''}</td></tr></table>
+<table style="margin-top:6mm;border-bottom:2px solid #000">${cols([21, 15, 15, 24, 25])}
+<tr><td><b>Battery No. #</b></td><td class="c"><b>Book No.#</b></td><td class="c"><b>Key No.#</b></td><td class="c"><b>CC #</b></td><td class="c"><b>Year #</b></td></tr>
+<tr><td class="ln">${d.batteryNo}</td><td class="ln c">NA</td><td class="ln c">${d.keyNo}</td><td class="ln c">${cc}</td><td class="ln c">${d.year}</td></tr></table>
+<div class="tc" style="padding:.7mm .6mm 0"><div><b>Terms &amp; conditions-</b></div>${TERMS.map((t, i) => `<div>${i + 1}. ${esc(t)}</div>`).join('')}</div>
+<div style="position:relative;height:32mm;margin-top:3mm">
+${raw.stamp ? `<img src="${esc(raw.stamp)}" alt="" style="position:absolute;left:119.5mm;top:3.6mm;width:27mm;height:24mm;object-fit:contain">` : ''}
+<div style="position:absolute;left:119mm;top:0">For &nbsp;<b>V P HONDA</b></div>
+<div style="position:absolute;left:.6mm;top:23.5mm"><b>Customer Signature</b></div>
+<div style="position:absolute;left:116mm;top:23.5mm"><b>Authorized Signature</b></div></div>
+<div class="c" style="border-bottom:1px solid #000;padding-bottom:7mm;padding-right:14mm">THANKS. VISIT AGAIN</div>
+</div>`;
+}
+
+/** 🆕 गाड़ी bill का पन्ना (छापना, PDF, WhatsApp — तीनों यही). bill में जो लिखा है वही; जो ख़ाली हो वह ग्राहक के record (`party`) से */
 export function vehicleBillHtml(inv) {
   const p = inv.party || {}, day = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(v || '')); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(v || ''); };
+  const w = (...a) => a.map(nil).find(Boolean) || '', ten = String(inv.customerPhone || '').replace(/\D/g, '').slice(-10), both = w(p.phone, p.mobileNo);
   return invoiceHtml({
-    customerName: inv.customerName || p.customerName, fatherName: inv.fatherName || p.fatherName, mobileNo: p.phone || p.mobileNo || inv.customerPhone, address: p.address || inv.address, dist: p.district, pinCode: p.pinCode, dob: /^\d{4}-/.test(p.dob || '') ? p.dob.slice(0, 10) : p.dob,
-    financerName: inv.financerName || p.financeCompany || p.financerName, vehicleModel: inv.vehicle || p.vehicleModel, variant: inv.variant || p.variant, color: inv.color || p.vehicleColor || p.color, chassisNo: inv.frameNo || p.chassisNo, engineNo: inv.engineNo || p.engineNo,
-    keyNo: inv.keyNo || p.keyNo, batteryNo: inv.batteryNo || p.batteryNo, cc: inv.cc || p.variant, year: inv.year || String(p.mfgDate || inv.invoiceDate || '').slice(0, 4), invoiceDate: day(inv.invoiceDate), price: Number(inv.totals?.totalAmount) || Number(p.price) || 0,
+    customerName: w(inv.customerName, p.customerName), fatherName: w(inv.fatherName, p.fatherName), relation: w(inv.relation), mobileNo: both && (!ten || both.replace(/\D/g, '').includes(ten)) ? both : w(inv.customerPhone, both),
+    address: w(inv.address, p.address), dist: w(inv.dist, p.district), pinCode: w(inv.pinCode, p.pinCode), dob: day(w(inv.dob, p.dob)),
+    financerName: w(inv.financerName, p.financeCompany, p.financerName) || 'CASH', vehicleModel: w(inv.vehicle, p.vehicleModel), variant: w(inv.variant, p.variant), color: w(inv.color, p.vehicleColor, p.color), hsnNumber: w(inv.hsnNumber),
+    chassisNo: w(inv.frameNo, p.chassisNo), engineNo: w(inv.engineNo, p.engineNo), keyNo: w(inv.keyNo, p.keyNo), batteryNo: w(inv.batteryNo, p.batteryNo), cc: w(inv.cc), remarks: w(inv.remarks),
+    year: w(inv.year, String(p.mfgDate || '').match(/\d{4}/)?.[0], String(inv.invoiceDate || '').slice(0, 4)), invoiceDate: day(inv.invoiceDate), price: Number(inv.totals?.totalAmount) || Number(p.price) || 0, subtotal: Number(inv.totals?.subtotal) || 0, stamp: inv.stamp || '',
   }, inv.invoiceNumber);
 }
 
 /** server पर सेव. नंबर किसी और का हो तो error (code 409) */
-async function save(d, no, customerId) {
-  const s = invoiceSums(d.price), c = (x) => String(x || '').trim();
-  const r = await fetch(api('/api/invoices'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      invoiceNumber: no, invoiceType: 'vehicle', invoiceDate: d.invoiceDate, source: 'app',
-      customerName: c(d.customerName), customerPhone: c(d.mobileNo), customerId: customerId || '', fatherName: c(d.fatherName),
-      vehicle: c(d.vehicleModel), color: c(d.color), variant: c(d.variant), regNo: c(d.regNo), frameNo: c(d.chassisNo).toUpperCase(), engineNo: c(d.engineNo).toUpperCase(),
-      keyNo: c(d.keyNo), batteryNo: c(d.batteryNo), financerName: c(d.financerName), paymentMode: /^(|cash|0|na|n\/a)$/i.test(c(d.financerName)) ? 'CASH' : 'FINANCE', items: [],
-      totals: { subtotal: s.taxablePrice, gstRate: 18, gstAmount: Math.round((s.sgst + s.cgst) * 100) / 100, totalAmount: s.invoiceTotal },
-    }),
-  });
+async function save(body) {
+  const r = await fetch(api('/api/invoices'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(out.error || `server ने मना किया (${r.status})`); e.code = r.status; throw e; }
   return out;
 }
+function billOf(d, no, customerId) {
+  const s = invoiceSums(d.price), c = (x) => String(x || '').trim();
+  return {
+    invoiceNumber: no, invoiceType: 'vehicle', invoiceDate: d.invoiceDate, source: 'app',
+    customerName: c(d.customerName), customerPhone: c(d.mobileNo), customerId: customerId || '', fatherName: c(d.fatherName),
+    vehicle: c(d.vehicleModel), color: c(d.color), variant: c(d.variant), regNo: c(d.regNo), frameNo: c(d.chassisNo).toUpperCase(), engineNo: c(d.engineNo).toUpperCase(),
+    address: c(d.address), dist: c(d.dist), pinCode: c(d.pinCode), dob: c(d.dob).slice(0, 10), relation: c(d.relation), cc: c(d.cc), hsnNumber: c(d.hsnNumber), year: c(d.year),
+    keyNo: c(d.keyNo), batteryNo: c(d.batteryNo), financerName: c(d.financerName), paymentMode: /^(|cash|0|na|n\/a)$/i.test(c(d.financerName)) ? 'CASH' : 'FINANCE', items: [],
+    totals: { subtotal: s.taxablePrice, gstRate: 18, gstAmount: Math.round((s.sgst + s.cgst) * 100) / 100, totalAmount: s.invoiceTotal },
+  };
+}
 
 /**
- * bill सेव करो, फिर PDF. लौटाता है { saved, total, doc, msg }
- * नंबर का टकराव (409) हो तो PDF नहीं बनती — error ऊपर जाता है.
- * net न हो तो PDF बन जाती है और saved:false.
+ * bill सेव करो. लौटाता है { saved, total, doc, msg, bill }
+ * bill = छापने / PDF / WhatsApp के लिए (components/BillActions). नंबर का टकराव (409) हो तो error ऊपर जाता है.
+ * net न हो तो भी bill मिलता है (छप जाएगा) और saved:false.
  */
 export async function makeVehicleInvoice(d, no, customerId) {
-  let doc = null, msg = '';
-  try { doc = await save(d, no, customerId); }
-  catch (e) { if (e.code) throw e; msg = 'net नहीं था — bill server पर सेव नहीं हुआ. net आने पर एक बार फिर से PDF बनाएँ, तब सेव हो जाएगा.'; }
-  const html2pdf = (await import('html2pdf.js')).default;
-  await html2pdf().set({
-    margin: [8, 8, 8, 8],
-    filename: `Invoice_${String(d.customerName || '').replace(/[\\/:*?"<>|]/g, ' ')}_${d.invoiceDate}.pdf`,
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true, logging: false },
-    jsPDF: { orientation: 'portrait', unit: 'mm', format: 'a4' },
-  }).from(invoiceHtml(d, no)).save();
-  return { saved: !!doc, doc, msg, total: invoiceSums(d.price).invoiceTotal };
+  const body = billOf(d, no, customerId); let doc = null, msg = '';
+  try { doc = await save(body); }
+  catch (e) { if (e.code) throw e; msg = 'net नहीं था — bill server पर सेव नहीं हुआ. net आने पर एक बार फिर से बनाएँ, तब सेव हो जाएगा.'; }
+  return { saved: !!doc, doc, msg, total: body.totals.totalAmount, bill: doc?._id ? doc : { ...body, party: null } };
+}
+
+/** 🆕 बिक्री record (/api/entry/sale/:id) → bill के खाने */
+export const saleToBill = c => ({
+  customerName: c.customerName || c.name, fatherName: c.fatherName, mobileNo: c.phone, address: c.address, dist: c.district, pinCode: c.pinCode, dob: c.dob, vehicleModel: c.vehicleModel, variant: c.variant, color: c.vehicleColor,
+  engineNo: c.engineNo, chassisNo: c.chassisNo, keyNo: c.keyNo, batteryNo: c.batteryNo, financerName: c.financeCompany, price: Number(c.price) || 0, regNo: c.registrationNo, year: String(c.mfgDate || c.invoiceDate || '').slice(0, 4),
+  invoiceDate: /^\d{4}-\d\d-\d\d/.test(c.invoiceDate || '') ? c.invoiceDate.slice(0, 10) : new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10),
+});
+
+/** 🔏 मुहर + हस्ताक्षर की फ़ोटो — server पर रहती है, code में नहीं. बिना मुहर के '' */
+export async function getStamp() { const r = await fetch(api('/api/invoices/stamp')); return r.ok ? (await r.json()).stamp || '' : ''; }
+export async function setStamp(stamp) {
+  const r = await fetch(api('/api/invoices/stamp'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stamp }) }), o = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(o.error || `सेव नहीं हुई (${r.status})`);
 }

@@ -321,6 +321,17 @@ export async function scheduleReminderNotifications(records) {
     // notification चली जाती थी. अब वही engine जो Reminders page चलाता है.
     const API = import.meta.env.VITE_API_URL || 'https://vp-honda-backend.onrender.com';
 
+    // 🆕 पहले Reminders पेज वाली ही तैयार सूची (KM, असली सर्विस, बीमा — सब जोड़कर); न मिले तभी नीचे वाला पुराना रास्ता
+    try {
+      const r = await fetch(`${API}/api/reminder-push/list`), d = r.ok ? await r.json() : null;
+      if (Array.isArray(d?.reminders)) {
+        const reminders = d.reminders.filter(x => !x.lapsed).map(x => ({ ...x, closed: !!x.closed, snoozed: !!x.snoozed, description: x.description || '', dueDate: x.dueDate ? new Date(`${x.dueDate}T00:00:00+05:30`) : null }));
+        const schedule = buildNotificationSchedule(reminders);
+        reg.active?.postMessage({ type: 'SCHEDULE_REMINDERS', items: schedule });
+        return { reminders, scheduled: schedule };
+      }
+    } catch { /* नीचे */ }
+
     let sdMap = {};
     try {
       const res = await fetch(`${API}/api/service-data`);

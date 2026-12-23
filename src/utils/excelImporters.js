@@ -17,6 +17,7 @@ import { readSummary, saveSummary, serverPnlKeys, fmtINR } from './summaryExcel'
 import { autoDetectCategory } from './partCategory';
 import { readPurchases } from './purchaseExcel';
 import { readBills } from './billExcel';
+import { readServiceRecords } from './serviceExcel';
 
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -465,6 +466,22 @@ export const IMPORTERS = [
         onProgress?.(`${Math.min(i + size, p.bills.length)}/${p.bills.length}`);
       }
       return [`${t.added} नए`, t.updated && `${t.updated} पुराने पूरे हुए`, t.same && `${t.same} पहले से सही`, t.failed && `⚠️ ${t.failed} नहीं हुए`].filter(Boolean).join(' · ') + (t.notes.length ? `. ${t.notes.slice(0, 3).join(' · ')}` : '');
+    },
+  },
+  {
+    // 🆕 गाड़ी नंबर, KM और कौन-सी सर्विस — अगली सर्विस की याद इसी से बनती है
+    key: 'records', title: '📗 सर्विस का रिकॉर्ड: KM, 1st/2nd/3rd (Record)', page: '/reminders',
+    detect: (XLSX, wb) => {
+      const p = readServiceRecords(XLSX, wb); if (!p.ok) return p;
+      const d = v => v.split('-').reverse().join('-'), warn = [];
+      if (p.bad.length) warn.push(`तारीख़ ख़ाली/ग़लत, छोड़ी: ${p.bad.slice(0, 4).join(', ')}${p.bad.length > 4 ? ` और ${p.bad.length - 4}` : ''}`);
+      if (p.noKm || p.noReg) warn.push(`KM नहीं लिखा: ${p.noKm} · गाड़ी नंबर नहीं / अधूरा: ${p.noReg} — ये मोबाइल और bill से जोड़ी जाएँगी`);
+      return { ...p, warn, line: `${p.rows.length} सर्विस · ${d(p.from)} से ${d(p.to)} · KM वाली ${p.rows.length - p.noKm}` };
+    },
+    save: async (p) => {
+      const go = force => postJSON('/api/service-data/records/import', { rows: p.rows, force }); let o;
+      try { o = await go(false); } catch (e) { if (e.status === 409 && window.confirm(`⚠️ ${e.message}\n\nफिर भी यही सूची रखें?`)) o = await go(true); else throw e; }
+      return `${o.total} सर्विस — ${o.added} नई, ${o.changed} बदलीं${o.removed ? `, ${o.removed} हटीं (Excel में नहीं)` : ''} · रिमाइंडर अपने-आप ताज़ा`;
     },
   },
   {

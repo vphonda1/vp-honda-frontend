@@ -16,7 +16,7 @@
 // अब तीनों यही एक file इस्तेमाल करते हैं. नियम बदलना हो तो सिर्फ़ यहाँ बदलें.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { consolidateServiceData, dedupeReminders, normKey } from './vehicleIdentity.js';   // .js ज़रूरी — Vercel function भी यही file पढ़ता है
+import { consolidateServiceData, dedupeReminders, normKey, isRealRegNo } from './vehicleIdentity.js';   // .js ज़रूरी — Vercel function भी यही file पढ़ता है
 
 const DAY = 86400000;
 
@@ -98,6 +98,7 @@ export const SERVICE_KEY_MAP = {
   '4th':'fourthService', '5th':'fifthService', '6th':'sixthService', '7th':'seventhService',
 };
 
+const nthName = n => (n >= 1 && n <= 20 ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}` : '');
 const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata' }) : '—';
 
 /**
@@ -105,14 +106,17 @@ const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day:'2-digit'
  *
  * @param sdMap    customerServiceData जैसा object { REGNO: {...} }
  * @param custs    /api/customers की list (नाम/phone भरने के लिए)
- * @param followUps  { reminderId: [entries] }
+ * @param followUps  reminder की id → उसकी call की सूची
  * @param manual     /api/reminders (हाथ से जोड़े)
  * @param leads      /api/visitors (showroom में आए लोग — "अगली call")
- * @returns { reminders, mergeInfo }
+ * लौटाता है: reminders, mergeInfo
+ * 🆕 opts: book = true → sdMap utils/serviceBook.js की किताब है (गाड़ियाँ पहले से जुड़ी हुई); trackers = Payments पेज के खाते; bookings = Calendar
  */
-export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], leads = [], today = istToday()) {
+export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], leads = [], today = istToday(), opts = {}) {
   // 1️⃣ पहले डुप्लिकेट records जोड़ो — imported-…, ObjectId, case वाले
-  const { clean, merges } = consolidateServiceData(sdMap || {});
+  const { clean, merges } = opts.book ? { clean: sdMap || {}, merges: [] } : consolidateServiceData(sdMap || {});
+  const trackers = (opts.trackers || []).filter(t => t.type !== 'emi' && (t.status || 'active') === 'active').map(t => ({ ...t, left: Math.max(0, (Number(t.pendingAmount) || 0) - (t.entries || []).reduce((s, e) => s + (Number(e.amount) || 0), 0)) })).filter(t => t.left > 0), usedT = new Set();
+  const ten = p => String(p || '').replace(/\D/g, '').slice(-10);
 
   const out = [];
   const left = ds => num(ds) - num(today);           // कितने दिन बाक़ी (− = निकल चुके)
@@ -122,21 +126,21 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
   for (const [regNo, data] of Object.entries(clean)) {
     if (!regNo || regNo === 'NO_REG_') continue;
 
-    const cust   = findCust(regNo);
+    const cust   = opts.book ? null : findCust(regNo);
     const nm     = data.customerName || cust?.customerName || cust?.name || 'Unknown';
     const ph     = data.phone || cust?.phone || '';
     const vh     = data.vehicle || cust?.vehicleModel || '';
-    const custId = cust?._id || regNo;
+    const custId = data.customerId || cust?._id || (opts.book ? '' : regNo);
     const state  = data.reminderState || {};
 
     // "पूरा हुआ" / "बाद में" / "गलत है" — तीनों यहीं से respect होते हैं
     // 🆕 `key` = इस बार की पहचान (due तारीख़ + रक़म). payment / insurance / follow-up बार-बार
     //    आते हैं — पिछली बार का "पूरा हुआ" नई रक़म या अगले साल के insurance को न दबाए.
-    const stateOf = (rid, key, due) => {
+    const stateOf = (rid, key, due, alt) => {
       const st = state[rid];
       if (!st) return { closed:false, snoozed:false, st:null };
       if (st.closedAt) {
-        const old = key && (st.forKey ? st.forKey !== key
+        const old = key && (st.forKey ? st.forKey !== key && st.forKey !== alt
           : rid.startsWith('insr-') && due && num(istDay(st.closedAt)) < num(due) - 90);
         if (!old) return { closed:true, snoozed:false, st };
         return { closed:false, snoozed:false, st:null };
@@ -149,9 +153,9 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
     const add = (r) => {
       const ds = r.dueDate ? istDay(r.dueDate) : '';
       const key = ['payment', 'insurance-renewal', 'followup'].includes(r.type) ? `${ds}|${Math.round(r.amount || 0)}` : '';
-      const s = stateOf(r.id, key, ds);
+      const s = stateOf(r.id, key, ds, r.altKey);
       out.push({
-        ...r,
+        ...r, altKey: undefined,
         source:'auto', stateKey:key,
         priority: r.priority || autoPriority(r.type, r.daysRemaining, r.amount || 0),
         customerId:custId, customerName:nm, customerPhone:ph, vehicle:vh, regNo,
@@ -163,7 +167,10 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
 
     // ── 1. PAYMENT ──────────────────────────────────────────────────────
     const pend = parseFloat(data.pendingAmount || 0);
+    // 🆕 Payments पेज पर इसी का खाता हो तो जोड़ दो — "पैसा मिला" दबाने पर वहाँ भी चढ़े, और दो बार याद न आए
+    const mineT = trackers.filter(t => !usedT.has(t) && ((t.sdKey && [regNo, ...(data.olds || [])].includes(normKey(t.sdKey))) || (pend > 0 && ten(ph) && ten(t.customerPhone) === ten(ph) && Math.abs(t.left - pend) < 1)));
     if (pend > 0 && !data.paymentReceivedDate) {
+      mineT.forEach(t => usedT.add(t));
       const dueDs = istDay(data.paymentDueDate);
       const hasDue = !!dueDs;
       let dr = null, dd = null;
@@ -174,51 +181,49 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
         description:`बकाया: ₹${pend.toLocaleString('en-IN')}${hasDue ? ` | Due: ${fmtDate(dd)}` : ' | तारीख़ तय नहीं'}`,
         daysRemaining: hasDue ? dr : null,
         status: hasDue ? (dr <= 3 ? 'critical' : 'warning') : 'info',
-        dueDate: dd, amount: pend,
+        dueDate: dd, amount: pend, trackerId: mineT.length === 1 ? String(mineT[0]._id) : '',
         notifiable: hasDue, needsDate: !hasDue,
       });
     }
 
     // ── 2. RTO ──────────────────────────────────────────────────────────
-    if (istDay(data.insuranceDate) && !data.rtoDoneDate) {
-      const rtoDs = plus(istDay(data.insuranceDate), 7);
-      const rto = asDate(rtoDs);
-      const dr  = left(rtoDs);
-      if (dr >= -30 && dr <= 7) add({
-        id:`ins-${regNo}`, type:'insurance', serviceType:null,
+    // 🆕 गाड़ी नंबर आ गया = RTO हो गया (पहले नंबर आने के बाद भी याद आती रहती थी). RTO sheet में हो तो उसी से — नियम routes/rto.js वाला:
+    //    बीमा (न हो तो बिक्री) की तारीख़ + 7 दिन = आख़िरी दिन, + 3 दिन से याद, उसके बाद पेनल्टी जब तक न हो
+    const R = data.rto, rtoOk = d => d && d >= '2024-06-01' && num(d) <= num(today) + 1;
+    const rtoBase = R ? (rtoOk(istDay(R.insDate)) ? istDay(R.insDate) : rtoOk(istDay(R.saleDate)) ? istDay(R.saleDate) : '') : istDay(data.insuranceDate) || (opts.book && data.ours && istDay(data.purchaseDate) && left(istDay(data.purchaseDate)) >= -45 ? istDay(data.purchaseDate) : '');     // RTO sheet में अभी चढ़ी नहीं, पर बिकी है
+    if (rtoBase && !data.rtoDoneDate && !isRealRegNo(regNo) && !(R && (R.rtoDate || R.doneInApp || isRealRegNo(R.regNo)))) {
+      const rtoDs = plus(rtoBase, 7), rto = asDate(rtoDs), dr = left(rtoDs);
+      if (dr <= (R ? 4 : 7) && (R || dr >= -30)) add({
+        id: R ? `rto-${R._id}` : `ins-${regNo}`, type:'insurance', serviceType:null, rtoId: R ? String(R._id) : '', ...(R ? { url:'/rto' } : {}),
         title:'🚗 RTO बाक़ी',
-        description:`Insurance: ${fmtDate(data.insuranceDate)} | Deadline: ${fmtDate(rto)}`,
+        description:`${(R ? rtoOk(istDay(R.insDate)) : istDay(data.insuranceDate)) ? 'बीमा' : 'बिक्री'}: ${fmtDate(rtoBase)} | आख़िरी दिन: ${fmtDate(rto)}${dr < 0 ? ' — पेनल्टी लग रही' : ''}`,
         daysRemaining:dr, status: dr <= 1 ? 'critical' : 'warning', dueDate:rto, notifiable:true,
       });
     }
 
-    // ── 3. FIRST PARTY INSURANCE RENEWAL ────────────────────────────────
+    // ── 3. बीमा RENEWAL ─────────────────────────────────────────────────
+    // 🆕 due = जिस दिन बीमा ख़त्म होता है (पहले 30 दिन पहले की तारीख़ थी, और ख़त्म होते ही रिमाइंडर ग़ायब हो जाता था).
+    //    45 दिन पहले से 45 दिन बाद तक. हर साल फिर आता है.
     let lsInsDate = null, lsRenewed = null;
     try {
       lsInsDate = localStorage.getItem(`vp_ins_${regNo}`);
       lsRenewed = localStorage.getItem(`vp_ins_renewed_${regNo}`);
     } catch {}
     const realStart  = lsInsDate || data.insuranceStartDate || data.insuranceDate;
-    // ⚠️ असली insurance date न हो तो purchaseDate + 3 दिन का अंदाज़ा —
-    //    ये सिर्फ़ page पर दिखते हैं, notification में कभी नहीं जाते.
-    const guessStart = !realStart && istDay(data.purchaseDate) ? plus(istDay(data.purchaseDate), 3) : null;
-    const insStartRaw = istDay(realStart) || guessStart;
-
+    const insStartRaw = istDay(realStart) || (data.ours === false ? '' : istDay(data.purchaseDate));      // बीमा की तारीख़ न हो → बिक्री की (आपकी RTO sheet में दोनों में ~3 दिन का ही फ़र्क़ है)
     if (insStartRaw && !data.insuranceRenewed && !lsRenewed) {
-      const insStart   = asDate(insStartRaw);
-      const renewalDs  = plus(insStartRaw, 335), expiryDs = plus(insStartRaw, 365);
-      const renewalDue = asDate(renewalDs), insExpiry = asDate(expiryDs);
-      const dr = left(renewalDs);
-      if (dr >= -30 && dr <= 60) {
+      const yearOn = k => `${Number(insStartRaw.slice(0, 4)) + k}${insStartRaw.slice(4) === '-02-29' ? '-02-28' : insStartRaw.slice(4)}`;
+      let k = 1; while (k < 15 && left(plus(yearOn(k), -1)) < -45) k++;
+      const expiryDs = plus(yearOn(k), -1), dr = left(expiryDs);
+      if (dr <= 45) {
         const isEstimated = !realStart;
         add({
-          id:`insr-${regNo}`, type:'insurance-renewal', serviceType:null,
-          title: left(expiryDs) < 0 ? '🛡️ Insurance Expired!' : '🛡️ Insurance Renewal',
-          description:`Start: ${fmtDate(insStart)} | Expiry: ${fmtDate(insExpiry)} | Renewal: ${fmtDate(renewalDue)}${isEstimated ? ' — अनुमानित' : ''}`,
-          daysRemaining:dr, status: dr <= 15 ? 'critical' : 'warning', dueDate:renewalDue,
-          insuranceStartDate:insStartRaw,
-          insuranceExpiryDate:expiryDs,
-          isEstimated, notifiable: !isEstimated, needsDate: isEstimated,
+          id:`insr-${regNo}`, type:'insurance-renewal', serviceType:null, altKey:`${plus(insStartRaw, 335)}|0`,
+          title: dr < 0 ? '🛡️ बीमा ख़त्म हो गया' : '🛡️ बीमा ख़त्म होने वाला है',
+          description:`ख़त्म: ${fmtDate(asDate(expiryDs))}${k > 1 ? ` (${k}वाँ साल)` : ''} | शुरू: ${fmtDate(asDate(insStartRaw))}${isEstimated ? ' — बिक्री की तारीख़ से माना' : ''}`,
+          daysRemaining:dr, status: dr <= 7 ? 'critical' : 'warning', dueDate:asDate(expiryDs),
+          insuranceStartDate:insStartRaw, insuranceExpiryDate:expiryDs, insYear:k,
+          isEstimated, notifiable:true, needsDate:false,
         });
       }
     }
@@ -249,7 +254,21 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
     //    ⚠️ पहले notificationScheduler अलग से "Free Service" वाले reminder भी
     //    बनाता था, इसलिए एक ही ग्राहक को "2nd Service" और "2nd Free Service"
     //    दोनों की notification चली जाती थी. अब सिर्फ़ यही एक नियम है.
-    if (istDay(data.purchaseDate) && !data.firstServiceDate) {
+    // 🆕 किताब (utils/serviceBook.js) हो तो अगली सर्विस वहीं से: कौन-सी, किस तारीख़ तक, कितने KM पर, कौन-से parts
+    if (opts.book) {
+      const x = data.next;
+      if (x) {
+        const n = x.n, nth = nthName(n), dr = left(x.date), lapsed = dr < -60, km = v => Number(v).toLocaleString('en-IN');
+        add({
+          id:`svc-${nth || 'next'}-${regNo}`, type:'service', serviceType:nth || null, serviceNo:n, kind:x.kind,
+          title: nth ? `🔧 ${nth} Service` : '🔧 अगली सर्विस',
+          description: x.last ? `पिछली${x.last.n ? ` (${nthName(x.last.n)})` : ''}: ${fmtDate(asDate(x.last.date))}${x.last.km ? ` · ${km(x.last.km)} KM` : ''} | अगली: ${fmtDate(asDate(x.date))}${x.km ? ` या ${km(x.km)} KM` : ''}`
+            : `बिक्री: ${fmtDate(asDate(istDay(data.purchaseDate)))} | पहली सर्विस: ${fmtDate(asDate(x.date))} या ${km(x.km)} KM`,
+          daysRemaining:dr, status: dr <= 0 ? 'critical' : 'warning', dueDate:asDate(x.date), notifiable:!lapsed, lapsed, ...(lapsed ? { priority:'low' } : {}),
+          lastDate:x.last?.date || '', lastKm:x.last?.km || 0, lastNo:x.last?.n || 0, dueKm:x.km, kmNow:x.kmNow, by:x.by, kit:x.kit || [], saleDate:istDay(data.purchaseDate),
+        });
+      }
+    } else if (istDay(data.purchaseDate) && !data.firstServiceDate) {
       const dueDs = plus(istDay(data.purchaseDate), 30);
       const due = asDate(dueDs);
       const dr  = left(dueDs);
@@ -340,9 +359,30 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
     });
   });
 
+  // ── 7. 🆕 Payments पेज का बाक़ी, जो ऊपर किसी गाड़ी में नहीं गिना गया ─────────────
+  trackers.filter(t => !usedT.has(t)).forEach(t => {
+    const ds = istDay(t.dueDate), dr = ds ? left(ds) : null;
+    out.push({
+      id:`payt-${t._id}`, trackerId:String(t._id), source:'tracker', type:'payment', serviceType:null, stateKey:'', title:'💳 Payment बाक़ी',
+      description:`बकाया: ₹${t.left.toLocaleString('en-IN')}${ds ? ` | Due: ${fmtDate(asDate(ds))}` : ' | तारीख़ तय नहीं'}${t.notes ? ` | ${String(t.notes).slice(0, 60)}` : ''}`,
+      daysRemaining:dr, status: dr !== null && dr <= 3 ? 'critical' : 'warning', dueDate: ds ? asDate(ds) : null, amount:t.left, priority:autoPriority('payment', dr, t.left), notifiable:!!ds, needsDate:!ds,
+      customerId: /^[0-9a-f]{24}$/i.test(t.customerId || '') && t.source !== 'service-form' ? t.customerId : '', customerName:t.customerName || '—', customerPhone:t.customerPhone || '', vehicle:t.vehicleModel || '', regNo:t.regNo || '',
+      closed:false, snoozed:false, stateInfo:null, lastCallStatus:null, callCount:0,
+    });
+  });
+  // ── 8. 🆕 Calendar की बुकिंग — कल/आज कौन आ रहा है ───────────────────────────────
+  (opts.bookings || []).forEach(b => {
+    const ds = istDay(b.date); if (!ds || (b.status || 'scheduled') !== 'scheduled') return; const dr = left(ds); if (dr > 7 || dr < -3) return;
+    out.push({
+      id:`apt-${b._id}`, bookingId:String(b.localId || b._id), source:'booking', type:'booking', serviceType:null, stateKey:'', title:`📅 ${({ Service:'सर्विस की', Delivery:'डिलीवरी की', Meeting:'मुलाक़ात की' })[b.type] || ''} बुकिंग${b.time ? ` — ${b.time}` : ''}`,
+      description:[b.title, b.notes].filter(Boolean).join(' · ').slice(0, 120) || `${fmtDate(asDate(ds))} को आना है`, daysRemaining:dr, status: dr <= 0 ? 'critical' : 'warning', dueDate:asDate(ds), priority:autoPriority('followup', dr), notifiable:true, needsDate:false,
+      customerId:'', customerName:b.customerName || b.title || 'बुकिंग', customerPhone:b.customerPhone || '', vehicle:'', regNo:'', closed:false, snoozed:false, stateInfo:null, lastCallStatus:null, callCount:0,
+    });
+  });
+
   // 2️⃣ आख़िरी सुरक्षा — एक ही ग्राहक की एक ही चीज़ दो बार न रहे
   //    (हाथ से जोड़े और Lead वाले नहीं मिलाते — एक ग्राहक के दो अलग काम एक न हो जाएँ)
-  const reminders = [...dedupeReminders(out.filter(r => r.source === 'auto')), ...out.filter(r => r.source !== 'auto')];
+  const auto = out.filter(r => r.source === 'auto'), reminders = [...(opts.book ? auto : dedupeReminders(auto)), ...out.filter(r => r.source !== 'auto')];
 
   // क्रम: पहले priority (अति ज़रूरी सबसे ऊपर), फिर सबसे कम दिन बचे हुए,
   // तारीख़-रहित सबसे नीचे
@@ -393,7 +433,7 @@ export function notifiableReminders(reminders, limit = 5) {
 
 /** ऊपर के dashboard के आँकड़े — Total | Today | Upcoming | Overdue | Completed */
 export function reminderStats(reminders) {
-  const live = reminders.filter(r => !r.closed);
+  const live = reminders.filter(r => !r.closed && !r.snoozed && !r.lapsed);       // 🆕 टाले हुए और बहुत पुराने "कुल" में नहीं — पहले ऊपर की गिनती नीचे की सूची से ज़्यादा आती थी
   return {
     total:     live.length,
     today:     live.filter(r => r.daysRemaining === 0).length,
