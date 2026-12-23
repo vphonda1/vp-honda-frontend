@@ -39,7 +39,7 @@ export function CustSummary({ customers, owner, pick }) {
     <>
       <Grid min={140}>
         <Stat l="कुल ग्राहक" v={n0(customers.length)} sub={`इस महीने ${d.now} नए`} onClick={() => pick('customers')} />
-        {cu ? <Stat l="6 महीने में सर्विस पर आए" v={n0(cu.six)} sub={cu.cars ? `${n0(cu.cars)} गाड़ियों का ${Math.round(cu.six / cu.cars * 100)}%` : ''} tone={GOOD} to="/customer-hub" /> : <Stat l="6 महीने में सर्विस पर आए" v={H ? '—' : '…'} />}
+        {cu ? <Stat l="6 महीने में सर्विस पर आए" v={n0(cu.six)} sub={cu.cars ? `${n0(cu.cars)} गाड़ियों का ${Math.round(cu.six / cu.cars * 100)}%` : ''} tone={GOOD} to="/veh-dashboard" /> : <Stat l="6 महीने में सर्विस पर आए" v={H ? '—' : '…'} />}
         {cu && <Stat l="बहुत दिन से नहीं आए" v={n0(cu.lapsed)} sub="फ़ोन करें तो लौट सकते हैं" tone="#b45309" to="/reminders?type=old" />}
         {du && <Stat l="ग्राहकों से लेना" v={money(du.due.amt)} sub={`${du.due.n} ग्राहक`} tone={du.due.amt ? BAD : ''} to="/payments" />}
         {le?.ins && <Stat l="बीमा ख़त्म" v={n0(le.ins.overdue)} sub={`7 दिन में ${le.ins.week} और`} tone={le.ins.overdue ? BAD : ''} to="/reminders?type=insurance-renewal" />}
@@ -83,7 +83,7 @@ export function CustList({ list, svc, need, setNeed, on, canEdit, q, setQ }) {
               </div>
               <div style={{ fontSize: 13.5, marginTop: 5 }}><b>{car(c) || 'गाड़ी नहीं लिखी'}</b>{v.color && <span> · {v.color}</span>}{reg(c) && <span style={{ fontFamily: 'monospace', fontWeight: 700 }}> · {reg(c)}</span>}</div>
               <div style={{ ...small, marginTop: 3, lineHeight: 1.5 }}>{day(c) ? `बिकी ${fmt(day(c))}` : 'बिक्री की तारीख़ नहीं'}{c.district ? ` · ${c.district}` : ''}<br />{last ? <>🔧 आख़िरी सर्विस {fmt(last)}{s.lastVisit.km ? `, ${n0(s.lastVisit.km)} KM` : ''}</> : '🔧 अभी कोई सर्विस दर्ज नहीं'}{next && <> · अगली {fmt(next)}</>}</div>
-              {owe && <button type="button" onClick={() => nav('/payments')} style={{ background: '#fef2f2', color: '#991b1b', border: 'none', borderRadius: 8, padding: '6px 9px', marginTop: 6, fontWeight: 800, fontSize: 13, textAlign: 'left', cursor: 'pointer' }}>💳 {owe} बाक़ी</button>}
+              {owe && <button type="button" onClick={() => nav(`/payments?q=${ph[0] || encodeURIComponent(c.name || '')}`)} style={{ background: '#fef2f2', color: '#991b1b', border: 'none', borderRadius: 8, padding: '6px 9px', marginTop: 6, fontWeight: 800, fontSize: 13, textAlign: 'left', cursor: 'pointer' }}>💳 {owe} बाक़ी</button>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 9 }}>
                 {ph[0] ? <><a href={`tel:${ph[0]}`} style={{ ...act, textDecoration: 'none', color: GOOD }}>📞 {ph[0]}</a><a href={`https://wa.me/91${ph[0]}`} target="_blank" rel="noreferrer" aria-label={`${c.name} को WhatsApp`} style={{ ...act, textDecoration: 'none' }}>💬</a></> : <span style={{ ...act, color: C.sub }}>📵 नंबर नहीं</span>}
                 <button type="button" onClick={() => on.view(c)} style={act}>👁️ देखें</button>

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { Menu, X, LogOut, Bell, MessageCircle, Video } from 'lucide-react';
+import { Menu, X, LogOut, Bell, MessageCircle } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 
 // 🆕 🔑 मेरा login — username / password बदलना (नाम पर दबाने से; तभी download)
@@ -46,7 +46,6 @@ export default function Navbar({ user, onLogout }) {
   const smartItems = [
     { label:'Visitors',        path:'/visitors',             show: isStaff, icon:'👁️' },
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
-    { label:'Customer Hub',    path:'/customer-hub',         show: isStaff, icon:'❤️' },
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
     { label:'Calendar',        path:'/calendar',             show: isStaff, icon:'📅' },
     { label:'Payments',        path:'/payments',             show: isStaff, icon:'💰' },
@@ -61,10 +60,9 @@ export default function Navbar({ user, onLogout }) {
     { label:'छुट्टी',           path:'/leave',               show: isStaff, icon:'🌴' },   // 🆕 आवेदन, मंज़ूरी, रिकॉर्ड
     { label:'हाज़िरी डैशबोर्ड', path:'/attendance-dashboard', show: isAdmin, icon:'📊' },   // 🆕
     { label:'सैलरी, किराया, ख़र्च', path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
-    { label:'Invoice Mgmt',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
+    { label:'सारे bill (Invoice)',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
-    { label:'Data Mgmt',       path:'/data-management',     show: isAdmin, icon:'📊' },
     { label:'सारी सेटिंग्स',    path:'/reports?tab=set',     show: isAdmin, icon:'⚙️' },   // 🆕 हर सेटिंग एक जगह
     { label:'औज़ार, backup',    path:'/reports?tab=tools',   show: isAdmin, icon:'🧰' },
   ].filter(i => i.show);
@@ -255,16 +253,12 @@ function SyncStatus() {
             {manageItems.length > 0 && <Dropdown label="Manage" icon="⚙️" items={manageItems} id="manage" />}
           </div>
 
-          {/* Right side: Chat, Meeting, User, Logout */}
+          {/* Right side: Chat, User, Logout */}
           <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
             <SyncStatus />
             <Link to="/chat" title="Team Chat"
               className={`p-2 rounded-lg transition-all ${isActive('/chat') ? 'bg-white text-purple-600' : 'text-white hover:bg-white/20'}`}>
               <MessageCircle size={16} />
-            </Link>
-            <Link to="/meeting" title="Video Meeting"
-              className={`p-2 rounded-lg transition-all ${isActive('/meeting') ? 'bg-white text-purple-600' : 'text-white hover:bg-white/20'}`}>
-              <Video size={16} />
             </Link>
             <button type="button" onClick={() => setAccOpen(true)} title="मेरा login — username, password" className="bg-white/15 px-2.5 py-1 rounded-lg text-xs border border-white/20">
               <span className="font-bold text-white">🔑 {user?.name?.split(' ')[0] || 'User'}</span>
@@ -290,9 +284,6 @@ function SyncStatus() {
             <div className="flex gap-2 p-3 border-b border-white/10">
               <Link to="/chat" onClick={() => setOpen(false)} className="flex-1 flex items-center justify-center gap-2 bg-purple-700 hover:bg-purple-600 text-white py-2 rounded-lg text-xs font-bold">
                 <MessageCircle size={14}/> Chat
-              </Link>
-              <Link to="/meeting" onClick={() => setOpen(false)} className="flex-1 flex items-center justify-center gap-2 bg-indigo-700 hover:bg-indigo-600 text-white py-2 rounded-lg text-xs font-bold">
-                <Video size={14}/> Meeting
               </Link>
               <Link to="/reminders" onClick={() => setOpen(false)} className="flex-1 flex items-center justify-center gap-2 bg-red-700 hover:bg-red-600 text-white py-2 rounded-lg text-xs font-bold">
                 <Bell size={14}/> Alerts

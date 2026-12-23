@@ -17,13 +17,13 @@ import { Home, Users, Tag, Bell, Ticket } from 'lucide-react';
 
 const ITEMS = [
   { path: '/dashboard',  label: 'होम',       Icon: Home,   match: ['/dashboard'] },
-  { path: '/customers',  label: 'ग्राहक',     Icon: Users,  match: ['/customers', '/customer-', '/new-customers', '/service-customers'] },
+  { path: '/customers',  label: 'ग्राहक',     Icon: Users,  match: ['/customers', '/customer-'] },
   { path: '/price-list', label: 'Price List', Icon: Tag,    match: ['/price-list'] },
   { path: '/reminders',  label: 'रिमाइंडर',   Icon: Bell,   match: ['/reminders'] },
   { path: '/job-cards',  label: 'जॉब कार्ड',  Icon: Ticket, match: ['/job-cards'] },
 ];
 
-const HIDE_ON = ['/chat', '/meeting'];
+const HIDE_ON = ['/chat'];
 const BAR_H = 60;                       // पट्टी की ऊँचाई (px)
 const MOBILE_MAX = 1023;                // Navbar भी 1024 (lg) से नीचे mobile menu दिखाता है
 
