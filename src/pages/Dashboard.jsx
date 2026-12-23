@@ -80,7 +80,9 @@ function Service({ d, x }) {
       <Grid>
         <Stat l={`${x.label} सर्विस हुईं`} v={d.n} sub={<Delta now={d.n} prev={d.prev} was />} to="/customer-hub" />
         <Stat l="Free / Paid" v={`${d.free} / ${d.paid}`} sub={d.other ? `${d.other} में लिखा नहीं` : ''} />
-        <Stat l="सर्विस bill" v={d.bill.n} sub={d.bill.amt !== undefined ? <>{money(d.bill.amt)} <Delta now={d.bill.amt} prev={d.bill.prevAmt} cash /></> : ''} to="/job-cards" />
+        <Stat l="सर्विस bill" v={d.bill.n} sub={d.bill.amt !== undefined ? <>{money(d.bill.amt)} <Delta now={d.bill.amt} prev={d.bill.prevAmt} cash /></> : ''} to="/invoice-management" />
+        {d.shop && <Stat l="🎫 वर्कशॉप में खड़ी" v={d.shop.n} sub={[d.shop.ready && `${d.shop.ready} तैयार`, d.shop.late && `${d.shop.late} देर`].filter(Boolean).join(' · ') || 'जॉब कार्ड'} tone={d.shop.late ? BAD : ''} to="/job-cards" />}
+        {d.never > 0 && <Stat l="एक भी सर्विस नहीं" v={d.never} sub="बिके 30 दिन से ज़्यादा" tone="#b45309" to="/veh-dashboard?svc=0" />}
         {u && <><Stat l="आज सर्विस है" v={u.today} sub={`कल ${u.tomorrow}`} tone={u.today ? BAD : ''} to="/reminders?type=service" /><Stat l="7 दिन में" v={u.week} to="/reminders?type=service" /><Stat l="समय निकल चुका" v={u.overdue} sub={d.lapsed ? `बहुत पुराने ${d.lapsed} अलग` : ''} tone={u.overdue ? '#b45309' : ''} to="/reminders?type=service" /></>}
       </Grid>
       <Head right="सर्विस की असली तारीख़ से">📈 महीने-वार सर्विस</Head>
@@ -144,7 +146,7 @@ function Money({ d, x }) {
         <Stat l="किस्त / उधारी में जमा" v={money(d.in.tr)} sub="Payment Tracker" to="/payments" />
         {d.bills && <><Stat l="गाड़ी के bill" v={money(d.bills.veh.v)} sub={`${d.bills.veh.n} bill`} to="/invoice-management" /><Stat l="सर्विस / parts bill" v={money(d.bills.svc.v)} sub={`${d.bills.svc.n} bill`} to="/invoice-management" /></>}
       </Grid>
-      {d.in.modes.length > 0 && <><Head right="रसीद और किस्त एक ही पैसे की भी हो सकती है">कैसे आया</Head><Bars rows={d.in.modes.map(m => ({ l: m.k, v: m.v }))} val={money} /></>}
+      {d.in.modes.length > 0 && <><Head>कैसे आया</Head><Bars rows={d.in.modes.map(m => ({ l: m.k, v: m.v }))} val={money} /></>}
       {d.went && <Went d={d.went} x={x} />}
       <Head>⏳ सबसे ज़्यादा किससे लेना है</Head>
       {d.due.top.length ? d.due.top.map((r, i) => <Line key={i} name={r.name} sub={r.sub} right={money(r.amt)} tone="#b45309" phone={r.phone} to="/payments" />) : <None>किसी से कुछ बाक़ी नहीं ✅</None>}
@@ -235,11 +237,11 @@ function Legal({ d }) {
   return (
     <>
       <Grid>
-        {r && <><Stat l="RTO बाक़ी" v={r.has ? r.n : '—'} sub={r.has ? `${r.last} जल्दी कराने हैं` : 'Excel import करें'} to="/rto" /><Stat l="RTO पेनल्टी" v={r.penalty} tone={r.penalty ? BAD : ''} to="/rto" /></>}
+        {r && <><Stat l="RTO बाक़ी" v={r.has ? r.n : '—'} sub={r.has ? (r.noins ? `${r.noins} का बीमा नहीं हुआ` : `${r.last} जल्दी कराने हैं`) : 'Excel import करें'} to="/rto" /><Stat l="RTO पेनल्टी" v={r.penalty} tone={r.penalty ? BAD : ''} to="/rto" /></>}
         {i && <><Stat l="बीमा ख़त्म" v={i.overdue} sub={`30 दिन में ${i.month}`} tone={i.overdue ? BAD : ''} to="/reminders?type=insurance-renewal" /><Stat l="7 दिन में बीमा" v={i.week} to="/reminders?type=insurance-renewal" /></>}
         {f && <><Stat l="काग़ज़ अधूरे" v={f.bad} sub={`${f.folders} ग्राहकों के folder`} tone={f.bad ? '#b45309' : ''} to="/documents?show=bad" /><Stat l="कुल काग़ज़" v={n0(f.files)} to="/documents" /></>}
       </Grid>
-      {r?.top.length > 0 && <><Head>🚗 RTO: सबसे पहले ये</Head>{r.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} right={p.stage === 'penalty' ? 'पेनल्टी' : p.left === null ? 'तारीख़ नहीं' : p.left <= 0 ? 'आज ही' : `${p.left} दिन बचे`} tone={p.stage === 'penalty' ? BAD : ''} phone={p.phone} to="/rto" />)}</>}
+      {r?.top.length > 0 && <><Head>🚗 RTO: सबसे पहले ये</Head>{r.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} right={p.stage === 'penalty' ? 'पेनल्टी' : p.stage === 'noins' ? 'बीमा बाक़ी' : p.left === null ? 'तारीख़ नहीं' : p.left <= 0 ? 'आज ही' : `${p.left} दिन बचे`} tone={p.stage === 'penalty' ? BAD : ''} phone={p.phone} to="/rto" />)}</>}
       {i?.top.length > 0 && <><Head>🛡️ बीमा: इन्हें याद करें</Head>{i.top.map(p => <Line key={p.id} name={p.name} sub={p.vehicle} right={leftText(p.left)} tone={p.left < 0 ? BAD : ''} phone={p.phone} to="/reminders?type=insurance-renewal" />)}</>}
       {f?.top.length > 0 && <><Head>📂 काग़ज़ अधूरे</Head>{f.top.map((p, k) => <Line key={k} name={p.name} sub={p.sub} phone={p.phone} to={`/documents?q=${encodeURIComponent(p.phone || p.name)}`} />)}</>}
       <Acts>{r && <FullList type="rto" range="all" label="📋 RTO सूची" />}{i && <FullList type="insurance" range="month" label="🛡️ 30 दिन में बीमा" />}{f && <FullList type="docs" range="all" label="📂 अधूरे काग़ज़" />}{r && <Go to="/rto">RTO →</Go>}</Acts>

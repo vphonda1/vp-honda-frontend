@@ -30,7 +30,7 @@ export default function CustomerManagement({ user }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [need, setNeed] = useState('');                           // 🆕 "फ़ोन नहीं" जैसी अधूरी जानकारी वाली छँटाई
   const owner = user?.role === 'admin' || isAdmin;
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => { const t = new URLSearchParams(window.location.search).get('tab'); return ['customers', 'finance', 'cash', 'oldBikes'].includes(t) ? t : 'dashboard'; });      // 🆕 /customers?tab=oldBikes
   const [oldBikes, setOldBikes] = useState([]);
   const [showOldBikeForm, setShowOldBikeForm] = useState(false);
   const [editingOldBike, setEditingOldBike] = useState(null);

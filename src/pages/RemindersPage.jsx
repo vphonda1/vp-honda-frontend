@@ -72,12 +72,13 @@ function Facts({ r, names }) {
   } else if (r.type === 'insurance-renewal') {
     L.push([r.daysRemaining < 0 ? 'ख़त्म हुआ' : 'ख़त्म होगा', `${fmt(r.dueDate)}${r.insYear > 1 ? ` (${r.insYear}वाँ साल)` : ''}`], ['शुरू हुआ था', `${fmt(r.insuranceStartDate)}${r.isEstimated ? ' (बिक्री की तारीख़ से माना)' : ''}`]);
   } else if (r.type === 'payment') { L.push(['बाक़ी', rs(r.amount), C.red]); if (r.dueDate) L.push(['देना था', fmt(r.dueDate)]); if (r.source === 'tracker' && r.description?.split(' | ')[2]) L.push(['किसका', r.description.split(' | ')[2]]); }
+  else if (r.need === 'ins') L.push(['गाड़ी बिकी', fmt(r.soldOn)], ['बीमा', 'अभी नहीं हुआ', C.red], ['RTO', 'बीमा होने के बाद 7 दिन मिलेंगे']);
   else if (r.type === 'insurance' && r.dueDate) L.push(['आख़िरी दिन', `${fmt(r.dueDate)}${r.daysRemaining < 0 ? ' — पेनल्टी लग रही है' : ''}`, r.daysRemaining < 0 ? C.red : C.ink]);
   else if (r.description) L.push(['', r.description]);
   return <div style={{ fontSize: 13.5, margin: '6px 0 2px' }}>{L.map(([a, b, col], i) => <div key={i} style={{ display: 'flex', gap: 8, padding: '1.5px 0' }}>{a && <span style={{ color: C.sub, minWidth: 98, flexShrink: 0 }}>{a}</span>}<span style={{ fontWeight: 700, color: col || C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{b}</span></div>)}</div>;
 }
 
-const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? 'पैसा बाक़ी' : String(r.title || '').replace(/^(📅|📞|👤|📌)\s*/u, ''));
+const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.need === 'ins' ? 'बीमा कराना है' : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? 'पैसा बाक़ी' : String(r.title || '').replace(/^(📅|📞|👤|📌)\s*/u, ''));
 
 export default function RemindersPage({ user }) {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), rid = sp.get('rid'), focus = sp.get('focus');
@@ -152,7 +153,8 @@ export default function RemindersPage({ user }) {
       if (r.trackerId) await apiPost(`/api/payment-tracker/${r.trackerId}/payment`, { amount: got, date: f.date, mode: f.mode, note: note || 'रिमाइंडर पेज से', receivedBy: me });
       else { const rest = Math.max(0, (r.amount || 0) - got); await put(sd(r), { ...who(r), pendingAmount: rest, paymentReceivedDate: rest ? '' : f.date }); }
       note = `${rs(got)} मिला${note ? ` · ${note}` : ''}`;
-    } else if (r.type === 'insurance') { if (r.rtoId) await apiPost(`/api/rto/${r.rtoId}/done`, { date: f.date, regNo: f.reg, by: me, note }); else await put(sd(r), { ...who(r), rtoDoneDate: f.date }); note = `RTO हुआ${f.reg ? ` · ${f.reg}` : ''}`; }
+    } else if (r.need === 'ins') { if (r.rtoId) await apiPost(`/api/rto/${r.rtoId}/insured`, { date: f.date }); else await put(sd(r), { ...who(r), insuranceStartDate: f.date }); note = `बीमा हुआ · ${fmt(f.date)}`; }
+    else if (r.type === 'insurance') { if (r.rtoId) await apiPost(`/api/rto/${r.rtoId}/done`, { date: f.date, regNo: f.reg, by: me, note }); else await put(sd(r), { ...who(r), rtoDoneDate: f.date }); note = `RTO हुआ${f.reg ? ` · ${f.reg}` : ''}`; }
     else if (r.type === 'insurance-renewal') { await put(sd(r), { ...who(r), insuranceStartDate: f.date, insuranceRenewed: false }); note = `बीमा renew · ${fmt(f.date)} से`; }
     else await state(r, { closedAt: new Date().toISOString(), reason: 'पूरा हुआ' });
     if (r.source === 'auto' || r.source === 'tracker') await addLog(r, 'done', note);
@@ -323,12 +325,12 @@ function PdfSheet({ D, tab, close }) {
 }
 
 function DoneSheet({ r, close, save, busy }) {
-  const auto = r.source === 'auto' || r.source === 'tracker', svc = auto && r.type === 'service', pay = auto && r.type === 'payment', rto = auto && r.type === 'insurance', ins = auto && r.type === 'insurance-renewal';
+  const auto = r.source === 'auto' || r.source === 'tracker', svc = auto && r.type === 'service', pay = auto && r.type === 'payment', insDo = auto && r.need === 'ins', rto = auto && r.type === 'insurance' && !insDo, ins = auto && r.type === 'insurance-renewal';
   const [f, setF] = useState({ date: today(), km: '', n: r.serviceNo || 0, amount: pay ? String(r.amount || '') : '', mode: 'cash', reg: '', note: '' }), set = o => setF({ ...f, ...o });
   return (
-    <Sheet title={svc ? '✅ सर्विस हो गई' : pay ? '✅ पैसा मिला' : rto ? '✅ RTO हो गया' : ins ? '✅ बीमा renew हुआ' : '✅ काम पूरा हुआ'} close={close}>
+    <Sheet title={svc ? '✅ सर्विस हो गई' : pay ? '✅ पैसा मिला' : insDo ? '🛡️ बीमा हो गया' : rto ? '✅ RTO हो गया' : ins ? '✅ बीमा renew हुआ' : '✅ काम पूरा हुआ'} close={close}>
       <div style={{ fontSize: 14, color: C.sub, marginBottom: 10 }}>{r.customerName}{r.vehicle ? ` · ${r.vehicle}` : ''}</div>
-      {auto && <F l={ins ? 'नया बीमा किस तारीख़ से?' : 'तारीख़'} type="date" max={ins ? undefined : today()} v={f.date} set={v => set({ date: v })} />}
+      {auto && <F l={ins ? 'नया बीमा किस तारीख़ से?' : insDo ? 'बीमा किस तारीख़ को हुआ?' : 'तारीख़'} type="date" max={ins ? undefined : today()} v={f.date} set={v => set({ date: v })} />}
       {svc && <div style={grid2}><F l="गाड़ी कितने KM चली?" inputMode="numeric" placeholder={r.kmNow ? `अंदाज़न ${r.kmNow}` : ''} v={f.km} set={v => set({ km: v.replace(/\D/g, '') })} />
         <label style={{ fontSize: 13, fontWeight: 800 }}>कौन-सी सर्विस<select value={f.n} onChange={e => set({ n: Number(e.target.value) })} style={fld}><option value={0}>पता नहीं</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{nth(i + 1)} सर्विस</option>)}</select></label></div>}
       {pay && <div style={grid2}><F l="कितना मिला (₹)" inputMode="decimal" v={f.amount} set={v => set({ amount: v.replace(/[^\d.]/g, '') })} hint={Number(f.amount) < (r.amount || 0) && Number(f.amount) > 0 ? `${rs(r.amount - Number(f.amount))} बाक़ी रहेगा, उसकी याद आती रहेगी` : ''} />

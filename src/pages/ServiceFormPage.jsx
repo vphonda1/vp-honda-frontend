@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════
-// ServiceFormPage.jsx — 🔧 गाड़ी सर्विस का फ़ॉर्म 🆕   (route: /service-form · ?q=… = सीधे खोज)
+// ServiceFormPage.jsx — 🔧 गाड़ी सर्विस का फ़ॉर्म 🆕   (route: /service-form · ?q=… = सीधे खोज · ?job=… = जॉब कार्ड से, सब भरा हुआ)
 //
 // गाड़ी नंबर / मोबाइल / नाम से गाड़ी चुनें → कौन सी सर्विस है, अपने-आप. सेव होते ही: ग्राहक का
 // सर्विस record, अगली सर्विस की याद, पार्ट्स का stock, bill (APP-…) और बाक़ी पैसा.
@@ -9,12 +9,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import BillActions from '../components/BillActions';
+import { WORK, NTH } from '../utils/serviceWork';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId } from '../components/EntryKit';
 
 const D = draft('vpServiceDraft');
-const WORK = ['इंजन ऑयल बदला', 'धुलाई', 'जनरल चेकअप', 'चेन टाइट / ग्रीस', 'ब्रेक सेट', 'ब्रेक शू बदले', 'एयर फ़िल्टर', 'स्पार्क प्लग', 'बैटरी जाँच', 'टायर हवा', 'क्लच सेट', 'लाइट / वायरिंग'];
-const NTH = ['पहली', 'दूसरी', 'तीसरी', 'चौथी', 'पाँचवीं', 'छठी', 'सातवीं'];
-const empty = () => ({ formId: newId(), veh: null, name: '', phone: '', model: '', regNo: '', chassisNo: '', saleDate: '', date: today(), km: '', n: 1, type: 'FREE', work: [], note: '', mechanic: '', parts: [], labour: '', mode: 'CASH', due: '', dueDate: '' });
+const empty = () => ({ formId: newId(), veh: null, name: '', phone: '', model: '', regNo: '', chassisNo: '', saleDate: '', date: today(), km: '', n: 1, type: 'FREE', work: [], note: '', mechanic: '', parts: [], labour: '', mode: 'CASH', due: '', dueDate: '', job: null });
 const up = s => String(s || '').toUpperCase();
 // पार्ट का हिसाब — जॉब कार्ड वाला ही (दाम − 5% छूट + GST)
 const lineTotal = p => p.unitPrice * p.quantity * (1 - p.discount / 100) * (1 + p.gstRate / 100);
@@ -45,6 +44,21 @@ export default function ServiceFormPage({ user }) {
     return () => { on = false; clearTimeout(t); };
   }, [q]);
 
+  // 🆕 🎫 जॉब कार्ड से आए: गाड़ी, KM, काम, मैकेनिक पहले से भरे हुए; सेव होते ही कार्ड पूरा
+  const jobId = sp.get('job') || '';
+  useEffect(() => {
+    if (!jobId || f.job?.id === jobId) return;
+    (async () => {
+      try {
+        const j = await apiFetch(`/api/jobs/${jobId}`);
+        if (['done', 'cancel'].includes(j.status)) { setErr(`जॉब कार्ड JC-${j.no} पहले ही ${j.status === 'done' ? `पूरा हो चुका है${j.billNo ? ` (bill ${j.billNo})` : ''}` : 'रद्द है'}।`); return; }
+        const l = await apiFetch(`/api/entry/service/find?q=${encodeURIComponent(j.regNo || j.phone)}`).catch(() => []), hit = (Array.isArray(l) ? l : []).find(x => (j.regNo && x.regNo === j.regNo) || (j.customerId && x.customerId === j.customerId) || (!j.regNo && x.phone === j.phone && up(x.name) === up(j.name)));
+        setF({ ...empty(), veh: hit || { isNew: true, done: [], next: j.n || 1 }, name: j.name, phone: j.phone, model: hit?.model || j.model, regNo: hit?.regNo || j.regNo, chassisNo: hit?.chassisNo || j.chassisNo, saleDate: hit?.saleDate || j.saleDate, km: j.km ? String(j.km) : '', n: j.n, type: j.type, work: j.work, note: j.note, mechanic: j.mechanic, job: { id: j.id, no: j.no } });
+        setDone(null); setErr('');
+      } catch (e) { setErr(e.message); }
+    })();
+  }, [jobId]);      // eslint-disable-line react-hooks/exhaustive-deps
+
   const pick = v => { const n = v.next > 7 ? 0 : v.next; setErr(''); setBad(''); set({ veh: v, name: v.name, phone: v.phone, model: v.model, regNo: v.regNo, chassisNo: v.chassisNo, saleDate: v.saleDate, n, type: n >= 1 && n <= 3 ? 'FREE' : 'PAID' }); setQ(''); };
   const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setQ(''); setHits(null); loadRecent(); goTop(); };
 
@@ -63,8 +77,8 @@ export default function ServiceFormPage({ user }) {
     if (already && !window.confirm(`${NTH[f.n - 1]} सर्विस ${fmt(String(already.date).slice(0, 10))} को पहले से दर्ज है। इसे बदल दें?`)) return;
     setBusy(true);
     try {
-      const { veh, ...b } = f;
-      const r = await apiPost('/api/entry/service', { ...b, customerId: veh?.customerId || '', serviceCustomerId: veh?.serviceCustomerId || '' });
+      const { veh, job, ...b } = f;
+      const r = await apiPost('/api/entry/service', { ...b, customerId: veh?.customerId || '', serviceCustomerId: veh?.serviceCustomerId || '', jobId: job?.id || '' });
       D.clear(); setDone({ ...r, phone: f.phone, due: num(f.due) }); goTop();
     } catch (e) { setErr(e.message); if (e.data?.field) { setBad(e.data.field); goField(e.data.field); } }
     setBusy(false);
@@ -109,6 +123,7 @@ export default function ServiceFormPage({ user }) {
 
   return (
     <Page {...head}>
+      {f.job && <div style={{ ...card, background: '#fff7ed', borderColor: '#fed7aa', fontSize: 14 }}>🎫 <b>JC-{f.job.no}</b> का bill। सेव करते ही जॉब कार्ड अपने-आप पूरा हो जाएगा।</div>}
       <Section n="1" title="गाड़ी">
         {!v ? (
           <>
@@ -131,10 +146,10 @@ export default function ServiceFormPage({ user }) {
                 <div style={{ fontSize: 13.5 }}><b style={{ fontSize: 15 }}>{v.name}</b><div>{[v.model, v.color, v.regNo].filter(Boolean).join(' · ')}</div>
                   <div style={{ color: C.sub, fontSize: 12.5 }}>{v.saleDate ? `ख़रीदी ${fmt(String(v.saleDate).slice(0, 10))}` : ''}{v.last ? ` · पिछली सर्विस ${fmt(v.last.date)} (${daysAgo(v.last.date)} दिन पहले)${v.last.km ? ` · ${v.last.km} KM` : ''}` : ''}</div>
                   {v.due > 0 && <div style={{ color: '#b91c1c', fontWeight: 800 }}>⚠️ पुराना बाक़ी {rs(v.due)}</div>}</div>
-                <button onClick={() => set({ veh: null })} style={{ ...btn('#fff', C.ink, C.line), padding: '7px 10px' }}>बदलें</button>
+                <button onClick={() => set({ veh: null, job: null })} style={{ ...btn('#fff', C.ink, C.line), padding: '7px 10px' }}>बदलें</button>
               </div>
             )}
-            {v.isNew && <><button onClick={() => set({ veh: null })} style={{ ...linkBtn, marginBottom: 6 }}>← सूची में ढूँढें</button>
+            {v.isNew && <><button onClick={() => set({ veh: null, job: null })} style={{ ...linkBtn, marginBottom: 6 }}>← सूची में ढूँढें</button>
               <F name="name" l="ग्राहक का नाम" need v={f.name} set={S('name')} bad={bad === 'name'} />
               <F name="model" l="गाड़ी का मॉडल" need placeholder="जैसे SP 125" v={f.model} set={S('model')} bad={bad === 'model'} /></>}
             <div style={grid2}>

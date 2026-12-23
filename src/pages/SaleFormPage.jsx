@@ -247,7 +247,7 @@ function Done({ d, navigate, fresh, edit }) {
   const x = d.done || {};
   const rows = [['✅', 'Vehicle Sales, ग्राहक सूची और Dashboard', d.sNo ? `S No ${d.sNo}` : ''],
     x.stock ? ['✅', 'स्टॉक से हट गई', ''] : ['ℹ️', 'स्टॉक की सूची में यह गाड़ी नहीं मिली', 'स्टॉक की गिनती नहीं बदली'],
-    x.rto === 'pending' ? ['✅', 'RTO की सूची में', x.rtoBy ? `${fmt(x.rtoBy)} तक कराना है, याद आती रहेगी` : ''] : x.rto === 'done' ? ['✅', 'RTO हो चुका', ''] : null,
+    x.rto === 'pending' ? ['✅', 'RTO की सूची में', x.rtoBy ? `${fmt(x.rtoBy)} तक कराना है, याद आती रहेगी` : x.noIns ? 'पहले बीमा कराएँ। RTO पेज पर "🛡️ बीमा हो गया" दबाते ही 7 दिन गिने जाएँगे' : ''] : x.rto === 'done' ? ['✅', 'RTO हो चुका', ''] : null,
     x.acc ? [x.acc.short?.length ? '⚠️' : '✅', `${x.acc.qty} एक्सेसरीज stock से घटीं`, x.acc.short?.length ? `stock कम था: ${x.acc.short.join(', ')}` : ''] : null,
     x.service ? ['✅', 'पहली सर्विस की याद', `${fmt(x.service)} के आसपास`] : null,
     x.due > 0 ? ['✅', `बाक़ी ${rs(x.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean);

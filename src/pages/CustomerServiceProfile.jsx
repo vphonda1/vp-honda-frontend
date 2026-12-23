@@ -1,553 +1,146 @@
-import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ArrowLeft, Save, AlertCircle } from 'lucide-react';
-import { api } from '../utils/apiConfig';
+// ════════════════════════════════════════════════════════════════════════════
+// CustomerServiceProfile.jsx — 👤 एक ग्राहक का पूरा पन्ना (route: /customer-profile/:customerId)
+// ════════════════════════════════════════════════════════════════════════════
+// गाड़ी · बीमा · RTO · हर सर्विस (KM, काम, parts, bill) · बाक़ी पैसा · काग़ज़ · बातचीत — एक जगह, और यहीं से दर्ज.
+// 🆕 पहले यहाँ सर्विस की 7 तारीख़ें हाथ से भरनी पड़ती थीं और फ़ोन की पुरानी copy दिखती थी. अब सब सर्वर के उसी हिसाब से आता है
+//    जिससे Dashboard, रिमाइंडर और RTO पेज चलते हैं: GET /api/home/customer/:id (utils/pageData.js)
+// ════════════════════════════════════════════════════════════════════════════
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
+import { isOwner } from '../utils/owner';
+import { NTH, nthName } from '../utils/serviceWork';
+import { Page, topBtn, Err, F, today } from '../components/EntryKit';
+import { C, btn, card, fmt, small, n0, Grid, Stat, None, leftText, tel, GOOD, BAD } from '../components/DashKit';
+import BottomSheet from '../components/BottomSheet';
+import VehicleBill from '../components/VehicleBill';
+
+const AMBER = '#b45309';
+const nth = n => (n ? `${nthName(n)} सर्विस` : 'सर्विस'), rs = v => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
+const FOOT = '\n\n📍 V P HONDA, नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल\n📞 9713394738';
+const TALK = { called: 'बात हुई', promised: 'आने का वादा', no_answer: 'फ़ोन नहीं उठाया', busy: 'व्यस्त थे', later: 'बाद में कहा', not_int: 'रुचि नहीं', whatsapp: 'WhatsApp भेजा', done: 'काम पूरा हुआ' };
+const act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 };
+const first = n => { const w = String(n || '').trim().split(/\s+/)[0] || ''; return w.charAt(0) + w.slice(1).toLowerCase(); };
+const waOf = d => {
+  const car = [d.car.model, d.car.reg && `(${d.car.reg})`].filter(Boolean).join(' '), l = [];
+  if (d.ins.left !== null && d.ins.left <= 30) l.push(d.ins.left < 0 ? `🛡️ बीमा ${fmt(d.ins.end)} को ख़त्म हो चुका है।` : `🛡️ बीमा ${fmt(d.ins.end)} को ख़त्म हो रहा है।`);
+  if (d.svc.next) l.push(`🔧 ${nth(d.svc.next.n)}: ${fmt(d.svc.next.d)}${d.svc.next.km ? ` या ${n0(d.svc.next.km)} KM` : ''}, जो पहले हो।`);
+  return `नमस्ते ${first(d.name)} जी 🙏\n\nआपकी *${car || 'गाड़ी'}* के बारे में:\n${l.join('\n') || 'कोई मदद चाहिए तो बताएँ।'}${FOOT}`;
+};
+
+const Top = ({ children, right }) => <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}><h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 900 }}>{children}</h2>{right}</div>;
 
 export default function CustomerServiceProfile() {
-  const { customerId } = useParams();
-  const navigate = useNavigate();
-  const [customer, setCustomer] = useState(null);
-  const [serviceData, setServiceData] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
+  const { customerId } = useParams(), nav = useNavigate(), owner = isOwner();
+  const [d, setD] = useState(null), [err, setErr] = useState(''), [sheet, setSheet] = useState(''), [msg, setMsg] = useState(''), [open, setOpen] = useState(6);
+  const load = useCallback(() => apiFetch(`/api/home/customer/${customerId}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'यह ग्राहक नहीं मिला। हो सकता है record हटा दिया गया हो।' : e.message)), [customerId]);
+  useEffect(() => { setD(null); load(); }, [load]);
+  const saved = async t => { setSheet(''); setMsg(t); await load(); };
 
-  useEffect(() => {
-    loadCustomerData();
-  }, [customerId]);
+  if (!d) return <Page icon="👤" title="ग्राहक" color="#0369a1"><Err>{err}</Err>{!err && <section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ ग्राहक का हिसाब आ रहा है…</section>}{err && <button type="button" onClick={() => nav('/customers')} style={btn(C.ink)}>👥 सब ग्राहक</button>}</Page>;
 
-  // ✅ FIXED: Multiple source check
-  const loadCustomerData = async () => {
-    try {
-      let foundCustomer = null;
-
-      // ✅ TRY 1: Backend से fetch करो
-      try {
-        const custRes = await fetch(api(`/api/customers/${customerId}`));
-        if (custRes.ok) {
-          const custData = await custRes.json();
-          foundCustomer = custData;
-          console.log('✅ Customer found in backend');
-        }
-      } catch (err) {
-        console.warn('⚠️ Backend fetch failed, checking localStorage...');
-      }
-
-      // ✅ TRY 2: अगर backend में नहीं मिला तो localStorage में check करो
-      if (!foundCustomer) {
-        console.log('🔍 Checking localStorage for imported customers...');
-        
-        // Check in newCustomers (imported)
-        const newCustomers = JSON.parse(localStorage.getItem('newCustomers')) || [];
-        foundCustomer = newCustomers.find(c => c._id === customerId);
-        
-        if (foundCustomer) {
-          console.log('✅ Found in newCustomers (imported)');
-        }
-      }
-
-      // ✅ TRY 3: अगर अभी भी नहीं मिला तो सभी customers में search करो
-      if (!foundCustomer) {
-        const allCustomers = JSON.parse(localStorage.getItem('customers')) || [];
-        foundCustomer = allCustomers.find(c => c._id === customerId);
-      }
-
-      // ✅ TRY 4: sharedCustomerData में check करो
-      if (!foundCustomer) {
-        const shared = JSON.parse(localStorage.getItem('sharedCustomerData')) || [];
-        foundCustomer = shared.find(c => c._id === customerId);
-      }
-
-      // ✅ TRY 5: Imported invoices से customer build करो
-      if (!foundCustomer) {
-        const allInvoices = [...(JSON.parse(localStorage.getItem('invoices'))||[]), ...(JSON.parse(localStorage.getItem('generatedInvoices'))||[])];
-        // PDF से आए bill में customerId नहीं होती — गाड़ी नंबर / चेसिस / मोबाइल से मिलाओ
-        const key = String(customerId || '').toUpperCase().replace(/\s/g, '');
-        const inv = allInvoices.find(i => i.customerId && i.customerId === customerId)
-          || allInvoices.find(i => key.length >= 6 && [i.regNo, i.frameNo && `IMPORTED-${i.frameNo}`, i.customerPhone && `IMPORTED-${i.customerPhone}`].some(k => k && String(k).toUpperCase().replace(/\s/g, '') === key));
-        if (inv) {
-          foundCustomer = {
-            _id: customerId,
-            name: inv.customerName || 'Unknown',
-            phone: inv.customerPhone || '',
-            linkedVehicle: { name: inv.vehicle || '', regNo: inv.regNo || '', frameNo: inv.frameNo || '', engineNo: inv.engineNo || '' },
-            address: '', district: '',
-          };
-        }
-      }
-
-      // ✅ TRY 6: customerServiceData से build करो (by _id OR regNo)
-      if (!foundCustomer) {
-        const svcData = JSON.parse(localStorage.getItem('customerServiceData')) || {};
-        // Try exact key match first
-        const svc = svcData[customerId];
-        if (svc) {
-          foundCustomer = {
-            _id: customerId,
-            name: svc.customerName || 'Unknown',
-            phone: svc.phone || '',
-            linkedVehicle: { name: svc.vehicle || '', regNo: svc.regNo || customerId },
-          };
-        }
-      }
-
-      // ✅ TRY 7: customerId might be a regNo — search all customers by regNo
-      if (!foundCustomer) {
-        try {
-          const allRes = await fetch(api('/api/customers'));
-          if (allRes.ok) {
-            const allCusts = await allRes.json();
-            // Match by regNo / linkedVehicle.regNo
-            foundCustomer = allCusts.find(c =>
-              (c.linkedVehicle?.regNo || c.regNo || '').toUpperCase() === customerId.toUpperCase()
-            );
-            // Also try by phone
-            if (!foundCustomer) {
-              foundCustomer = allCusts.find(c => c.phone === customerId);
-            }
-          }
-        } catch {}
-      }
-
-      // ✅ TRY 8: localStorage customers search by regNo/phone
-      if (!foundCustomer) {
-        const lsCusts = [
-          ...(JSON.parse(localStorage.getItem('sharedCustomerData')) || []),
-          ...(JSON.parse(localStorage.getItem('customerData')) || []),
-        ];
-        foundCustomer = lsCusts.find(c =>
-          (c.linkedVehicle?.regNo || '').toUpperCase() === customerId.toUpperCase()
-          || c.phone === customerId
-        );
-        // If still not found, build a minimal record from serviceData by regNo
-        if (!foundCustomer) {
-          const svcData = JSON.parse(localStorage.getItem('customerServiceData')) || {};
-          const svc = Object.values(svcData).find(d => (d.regNo || '').toUpperCase() === customerId.toUpperCase());
-          if (svc) {
-            foundCustomer = {
-              _id: customerId,
-              name: svc.customerName || customerId,
-              phone: svc.phone || '',
-              linkedVehicle: { name: svc.vehicle || '', regNo: svc.regNo || customerId },
-            };
-          }
-        }
-      }
-
-      // ✅ अगर अभी भी नहीं मिला तो error दिखाओ
-      if (foundCustomer) {
-        setCustomer(foundCustomer);
-      } else {
-        console.error('❌ Customer not found anywhere:', customerId);
-        setCustomer(null);
-      }
-
-      // Load service data from localStorage
-      const allServiceData = JSON.parse(localStorage.getItem('customerServiceData')) || {};
-      const custServiceData = allServiceData[customerId] || {};
-      setServiceData(custServiceData);
-      // 🆕 असली सर्विस data server से: bill, Excel की Record sheet और सर्विस फ़ॉर्म — तीनों जुड़े हुए (पहले सिर्फ़ इसी फ़ोन में पड़ा data दिखता था)
-      try {
-        const v = foundCustomer?.linkedVehicle || {}, qs = new URLSearchParams({ customerId, regNo: v.regNo || foundCustomer?.registrationNo || '', chassis: v.chassisNo || v.frameNo || foundCustomer?.chassisNo || '', phone: foundCustomer?.phone || '' });
-        const r = await fetch(api(`/api/service-data/of?${qs}`)); const row = r.ok ? await r.json() : null;
-        if (row?.regNo) setServiceData(p => ({ ...p, ...row }));
-      } catch { /* net नहीं — फ़ोन वाला ही */ }
-      setLoading(false);
-    } catch (error) {
-      console.error('Error loading customer:', error);
-      setLoading(false);
-    }
-  };
-
-  const updateServiceData = (field, value) => {
-    setServiceData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
-
-  const saveData = async () => {
-    setSaving(true);
-    try {
-      // Save to localStorage by customerId
-      const allServiceData = JSON.parse(localStorage.getItem('customerServiceData')) || {};
-      allServiceData[customerId] = serviceData;
-
-      // ALSO save by regNo (for RemindersPage cross-device sync)
-      const regNo = (serviceData.regNo || customer?.linkedVehicle?.regNo || '').trim().toUpperCase();
-      if (regNo && regNo !== '—' && regNo !== '-') {
-        allServiceData[regNo] = {
-          ...serviceData,
-          regNo,
-          customerName: customer?.name || serviceData.customerName,
-          phone: customer?.phone || serviceData.phone,
-          vehicle: customer?.linkedVehicle?.name || serviceData.vehicle,
-        };
-      }
-
-      localStorage.setItem('customerServiceData', JSON.stringify(allServiceData));
-      window.dispatchEvent(new Event('storage'));
-
-      // ── MongoDB sync (cross-device) ──────────────────────────────────
-      const syncKey = regNo || customerId;
-      try {
-        await fetch(api(`/api/service-data/${syncKey}`), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...serviceData,
-            regNo: regNo || undefined,
-            customerId,
-            customerName: customer?.name || serviceData.customerName,
-            phone: customer?.phone || serviceData.phone,
-            vehicle: customer?.linkedVehicle?.name || serviceData.vehicle,
-          }),
-        });
-        setSaving(false);
-        alert('✅ Data saved & synced! सभी devices पर दिखेगा।');
-      } catch {
-        // ⚠️ FIX: यहाँ `/api/customers/:id/service-data` पर POST होता था —
-        // ऐसा endpoint backend में है ही नहीं, हमेशा 404 आता था. चूँकि यह
-        // `.catch(()=>{})` में लिपटा था, गलती चुपचाप दबी रहती थी और सिर्फ़
-        // बेकार में एक network call जाती थी. हटा दिया — localStorage में
-        // save हो ही चुका है, अगली बार page खुलने पर sync हो जाएगा.
-        setSaving(false);
-        alert('✅ Saved locally. Internet आने पर sync होगा।');
-      }
-
-      setMessage('✅ Data saved successfully!');
-      setTimeout(() => setMessage(''), 3000);
-    } catch (error) {
-      setMessage('❌ Error saving data!');
-      console.error('Error saving:', error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">Loading...</div>;
-  }
-
-  if (!customer) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
-        <div className="max-w-4xl mx-auto">
-          <Button 
-            onClick={() => navigate('/reminders')}
-            className="mb-6 bg-red-600 text-white font-bold"
-          >
-            <ArrowLeft size={20} className="mr-2" /> Back to Reminders
-          </Button>
-
-          <Card className="bg-red-900/20 border border-red-500">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <AlertCircle className="w-12 h-12 text-red-400" />
-                <div>
-                  <h3 className="text-lg font-bold text-red-300">Customer Not Found</h3>
-                  <p className="text-red-200">{customerId}</p>
-                  <p className="text-slate-400 text-sm mt-2">Please check if this customer exists.</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
-  }
+  const c = d.car, s = d.svc, p = tel(d.phones[0]), key = d.sdKey || c.reg || (c.chassis.replace(/\D/g, '').length >= 6 ? `TEMP-${c.chassis.replace(/\D/g, '').slice(-6)}` : '');
+  const owe = d.dues.reduce((t, x) => t + x.left, 0) + (d.sdDue?.left || 0), find = c.reg || p || d.name, noIns = !d.ins.done && !d.ins.start && (!d.rto || d.rto.stage === 'noins');
+  const insT = noIns ? ['अभी नहीं हुआ', BAD] : d.ins.left === null ? ['तारीख़ नहीं भरी', AMBER] : d.ins.left < 0 ? [`${-d.ins.left} दिन पहले ख़त्म`, BAD] : d.ins.left <= 30 ? [`${d.ins.left} दिन बाक़ी`, AMBER] : ['चालू', GOOD];
+  const rtoT = !d.rto ? null : d.rto.done ? ['हो गया', GOOD] : d.rto.stage === 'noins' ? ['बीमे के बाद होगा', AMBER] : d.rto.left !== null && d.rto.left < 0 ? [`${-d.rto.left} दिन से पेनल्टी`, BAD] : ['बाक़ी', AMBER];
+  const facts = [['पिता / पति', d.father], ['पता', d.address], ['जन्म', /^\d{4}-/.test(d.dob) ? fmt(d.dob) : d.dob], ['आधार', d.aadhar], ['PAN', d.pan], ['नॉमिनी', d.nominee], ['बिक्री नंबर', d.sNo], ['चेसिस', c.chassis], ['इंजन', c.engine], ['चाबी', c.key], ['बैटरी', c.battery], ['फ़ाइनेंस', c.fin], ['दाम', c.price ? rs(c.price) : '']].filter(x => String(x[1] || '').trim());
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
-
-        {/* HEADER */}
-        <div className="flex items-center justify-between mb-8">
-          <Button 
-            onClick={() => navigate('/reminders')}
-            className="bg-red-600 text-white font-bold flex items-center gap-2"
-          >
-            <ArrowLeft size={20} /> Back to Reminders
-          </Button>
-          <h1 className="text-3xl font-bold text-white">👤 {customer.name}</h1>
-          <button onClick={() => navigate(`/parts?tab=vehicles&q=${encodeURIComponent(customer.linkedVehicle?.frameNo || (/\d{4}$/.test(customer.linkedVehicle?.regNo || '') && customer.linkedVehicle.regNo) || customer.phone || customer.name || '')}`)}
-            className="text-sm text-blue-300 underline font-bold">🏍️ सारी सर्विस और लगे parts</button>
-        </div>
-
-        {/* SUCCESS MESSAGE */}
-        {message && (
-          <Card className="bg-green-900/20 border border-green-500">
-            <CardContent className="pt-4">
-              <p className="text-green-400 font-bold">{message}</p>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* CUSTOMER BASIC INFO */}
-        <Card className="bg-slate-800 border-slate-700 shadow-xl">
-          <CardHeader className="bg-gradient-to-r from-blue-600 to-blue-700 text-white">
-            <CardTitle>📱 Basic Information</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="text-slate-300 text-sm font-bold">Customer Name</label>
-                <p className="text-white text-lg mt-1">{customer.name}</p>
-              </div>
-              <div>
-                <label className="text-slate-300 text-sm font-bold">Phone</label>
-                <p className="text-white text-lg mt-1">{customer.phone || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-slate-300 text-sm font-bold">Address</label>
-                <p className="text-white text-lg mt-1">{customer.address || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-slate-300 text-sm font-bold">Vehicle Reg No</label>
-                <p className="text-white text-lg mt-1">{customer.linkedVehicle?.regNo || 'N/A'}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 🆕 👑 भरी हुई तारीख़ और रक़म सिर्फ़ मालिक बदलते हैं */}
-        {!isOwner() && <p style={{ background: '#fef3c7', color: '#92400e', borderRadius: 10, padding: '10px 12px', fontSize: 14, fontWeight: 700 }}>🔒 यहाँ बदलाव सिर्फ़ मालिक कर सकते हैं। सर्विस हुई हो तो "सर्विस फ़ॉर्म" भरें। पैसा मिला या RTO हुआ हो तो रिमाइंडर पेज पर "✅ हो गया" दबाएँ।</p>}
-        <fieldset disabled={!isOwner()} className="space-y-6" style={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
-        {/* INSURANCE & RTO SECTION */}
-        <Card className="bg-slate-800 border-slate-700 shadow-xl">
-          <CardHeader className="bg-gradient-to-r from-purple-600 to-purple-700 text-white">
-            <CardTitle>🚗 Insurance & RTO Details</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-6">
-            
-            {/* Insurance Date */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                Insurance Date (यह date select करें जब customer को insurance दे दिया हो)
-              </label>
-              <Input
-                type="date"
-                value={serviceData.insuranceDate || ''}
-                onChange={(e) => updateServiceData('insuranceDate', e.target.value)}
-                className="border-2 border-slate-600 bg-slate-700 text-white"
-              />
-              <p className="text-slate-400 text-xs mt-2">
-                ✓ इसके 7 दिन बाद RTO करना अनिवार्य है
-                <br/>
-                ✓ 4 दिन पहले से reminder आएगा
-              </p>
-            </div>
-
-            {/* RTO Status */}
-            {serviceData.insuranceDate && (
-              <div className="bg-yellow-900/20 border border-yellow-500 p-4 rounded">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="text-yellow-500 flex-shrink-0 mt-1" size={20} />
-                  <div>
-                    <p className="text-yellow-400 font-bold">RTO Deadline</p>
-                    <p className="text-yellow-300 text-sm mt-1">
-                      Insurance: {new Date(serviceData.insuranceDate).toLocaleDateString('en-IN')}
-                    </p>
-                    <p className="text-yellow-300 text-sm">
-                      RTO करना है तक: {new Date(new Date(serviceData.insuranceDate).getTime() + 7*24*60*60*1000).toLocaleDateString('en-IN')}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* RTO Done Date */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                RTO Completion Date (जब RTO complete हो गई हो)
-              </label>
-              <Input
-                type="date"
-                value={serviceData.rtoDoneDate || ''}
-                onChange={(e) => updateServiceData('rtoDoneDate', e.target.value)}
-                className="border-2 border-slate-600 bg-slate-700 text-white"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* PAYMENT SECTION */}
-        <Card className="bg-slate-800 border-slate-700 shadow-xl">
-          <CardHeader className="bg-gradient-to-r from-green-600 to-green-700 text-white">
-            <CardTitle>💳 Payment Details</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-6">
-            
-            {/* Pending Amount */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                Outstanding Amount (₹) - बकाया पैसा अगर कोई है
-              </label>
-              <Input
-                type="number"
-                placeholder="0"
-                value={serviceData.pendingAmount || ''}
-                onChange={(e) => updateServiceData('pendingAmount', parseFloat(e.target.value) || 0)}
-                className="border-2 border-slate-600 bg-slate-700 text-white"
-              />
-            </div>
-
-            {/* Payment Due Date */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                Payment Due Date (जब तक payment देना है)
-              </label>
-              <Input
-                type="date"
-                value={serviceData.paymentDueDate || ''}
-                onChange={(e) => updateServiceData('paymentDueDate', e.target.value)}
-                className="border-2 border-slate-600 bg-slate-700 text-white"
-              />
-              <p className="text-slate-400 text-xs mt-2">
-                ✓ Due date से 2 दिन पहले reminder आएगा
-              </p>
-            </div>
-
-            {/* Payment Notes */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                Notes (कोई notes या reason)
-              </label>
-              <textarea
-                placeholder="e.g., Customer will pay after salary..."
-                value={serviceData.paymentNotes || ''}
-                onChange={(e) => updateServiceData('paymentNotes', e.target.value)}
-                className="w-full border-2 border-slate-600 bg-slate-700 text-white p-3 rounded h-20"
-              />
-            </div>
-
-            {/* Payment Received Date */}
-            <div>
-              <label className="text-slate-300 text-sm font-bold block mb-2">
-                Payment Received Date (payment receive हो गई तो यह date fill करें)
-              </label>
-              <Input
-                type="date"
-                value={serviceData.paymentReceivedDate || ''}
-                onChange={(e) => updateServiceData('paymentReceivedDate', e.target.value)}
-                className="border-2 border-slate-600 bg-slate-700 text-white"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* SERVICE SCHEDULE SECTION */}
-        <Card className="bg-slate-800 border-slate-700 shadow-xl">
-          <CardHeader className="bg-gradient-to-r from-orange-600 to-orange-700 text-white">
-            <CardTitle>🔧 Service Schedule</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-6">
-            
-            {/* 1st Service */}
-            <div className="bg-slate-700 p-4 rounded border border-slate-600">
-              <h3 className="text-white font-bold mb-4">1st Service</h3>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-slate-300 text-sm font-bold block mb-2">
-                    1st Service Done Date (जब 1st service हो गई हो)
-                  </label>
-                  <Input
-                    type="date"
-                    value={serviceData.firstServiceDate || ''}
-                    onChange={(e) => updateServiceData('firstServiceDate', e.target.value)}
-                    className="border-2 border-slate-600 bg-slate-600 text-white"
-                  />
-                  <p className="text-slate-400 text-xs mt-2">
-                    ✓ Vehicle purchase के 30 दिन के अंदर करना अनिवार्य है
-                  </p>
-                </div>
-                {serviceData.firstServiceDate && (
-                  <div className="bg-yellow-900/20 border border-yellow-500 p-3 rounded">
-                    <p className="text-yellow-400 text-sm font-bold">Next Service Due:</p>
-                    <p className="text-yellow-300 text-sm">
-                      {new Date(new Date(serviceData.firstServiceDate).getTime() + 150*24*60*60*1000).toLocaleDateString('en-IN')} (5 months later)
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 2nd Service */}
-            <div className="bg-slate-700 p-4 rounded border border-slate-600">
-              <h3 className="text-white font-bold mb-4">2nd Service</h3>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-slate-300 text-sm font-bold block mb-2">
-                    2nd Service Done Date (जब 2nd service हो गई हो)
-                  </label>
-                  <Input
-                    type="date"
-                    value={serviceData.secondServiceDate || ''}
-                    onChange={(e) => updateServiceData('secondServiceDate', e.target.value)}
-                    className="border-2 border-slate-600 bg-slate-600 text-white"
-                  />
-                  <p className="text-slate-400 text-xs mt-2">
-                    ✓ 1st Service के 5 महीने बाद करना है
-                  </p>
-                </div>
-                {serviceData.secondServiceDate && (
-                  <div className="bg-yellow-900/20 border border-yellow-500 p-3 rounded">
-                    <p className="text-yellow-400 text-sm font-bold">Next Service Due:</p>
-                    <p className="text-yellow-300 text-sm">
-                      {new Date(new Date(serviceData.secondServiceDate).getTime() + 150*24*60*60*1000).toLocaleDateString('en-IN')} (5 months later)
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 3rd Service */}
-            <div className="bg-slate-700 p-4 rounded border border-slate-600">
-              <h3 className="text-white font-bold mb-4">3rd Service</h3>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-slate-300 text-sm font-bold block mb-2">
-                    3rd Service Done Date (जब 3rd service हो गई हो)
-                  </label>
-                  <Input
-                    type="date"
-                    value={serviceData.thirdServiceDate || ''}
-                    onChange={(e) => updateServiceData('thirdServiceDate', e.target.value)}
-                    className="border-2 border-slate-600 bg-slate-600 text-white"
-                  />
-                  <p className="text-slate-400 text-xs mt-2">
-                    ✓ 2nd Service के 5 महीने बाद करना है
-                  </p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        </fieldset>
-
-        {/* SAVE BUTTON */}
-        <div className="sticky bottom-6 flex gap-4">
-          {isOwner() && <Button 
-            onClick={saveData}
-            disabled={saving}
-            className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-4 text-lg flex items-center justify-center gap-2"
-          >
-            <Save size={24} /> {saving ? 'Saving...' : 'Save All Changes'}
-          </Button>}
-          <Button 
-            onClick={() => navigate('/reminders')}
-            className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 px-8"
-          >
-            Cancel
-          </Button>
-        </div>
-
+    <Page icon="👤" title={d.name} sub={[c.model, c.variant && !c.model.includes(c.variant) ? c.variant : '', c.color, c.reg || 'नंबर अभी नहीं'].filter(Boolean).join(' · ')} color="#0369a1"
+      right={<>{p && <><a href={`tel:${p}`} style={{ ...topBtn, textDecoration: 'none' }}>📞 {p}</a><a href={`https://wa.me/91${p}?text=${encodeURIComponent(waOf(d))}`} target="_blank" rel="noreferrer" style={{ ...topBtn, textDecoration: 'none' }}>💬 WhatsApp</a></>}{owner && d.kind === 'sale' && <button type="button" onClick={() => nav(`/sale-form?id=${d.id}`)} style={topBtn}>✏️ सुधारें</button>}</>}>
+      <Err>{err}</Err>
+      {msg && <div role="status" style={{ ...card, borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 800, color: '#166534' }}>{msg}</div>}
+      {d.phones.length > 1 && <div style={{ fontSize: 13.5, marginBottom: 8 }}>दूसरा नंबर: {d.phones.slice(1).map(x => <a key={x} href={`tel:${x}`} style={{ color: C.blue, fontWeight: 800, marginRight: 10 }}>📞 {x}</a>)}</div>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, marginRight: 56 }}>
+        <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
+        <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
       </div>
-    </div>
+
+      <Grid min={128}>
+        <Stat l="🛡️ बीमा" v={<span style={{ fontSize: 17 }}>{insT[0]}</span>} tone={insT[1]} sub={d.ins.end && !noIns ? `${fmt(d.ins.end)} तक` : c.sold ? `बिकी ${fmt(c.sold)}` : ''} />
+        {rtoT && <Stat l="🚗 RTO" v={<span style={{ fontSize: 17 }}>{rtoT[0]}</span>} tone={rtoT[1]} sub={d.rto.done ? (d.rto.date ? fmt(d.rto.date) : c.reg) : d.rto.deadline ? `आख़िरी दिन ${fmt(d.rto.deadline)}` : ''} />}
+        <Stat l="🔧 सर्विस" v={`${s.n} बार`} tone={!s.n && c.sold && s.next && s.next.d < d.today ? BAD : ''} sub={s.last ? `आख़िरी ${fmt(s.last.date)}` : 'अभी एक भी नहीं'} />
+        {d.seeDue && <Stat l="💳 बाक़ी पैसा" v={rs(owe)} tone={owe ? BAD : GOOD} sub={owe ? 'लेना है' : 'कुछ बाक़ी नहीं'} />}
+      </Grid>
+      {(noIns || (d.rto && !d.rto.done && d.rto.stage !== 'noins') || (d.ins.left !== null && d.ins.left <= 45)) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {noIns && (d.rto?.id || key) && <button type="button" onClick={() => setSheet('ins')} style={{ ...btn('#1d4ed8'), flex: '1 1 150px' }}>🛡️ बीमा हो गया</button>}
+        {!noIns && d.ins.left !== null && d.ins.left <= 45 && key && <button type="button" onClick={() => setSheet('renew')} style={{ ...btn('#1d4ed8'), flex: '1 1 150px' }}>🛡️ बीमा renew हुआ</button>}
+        {d.rto && !d.rto.done && d.rto.stage !== 'noins' && <button type="button" onClick={() => setSheet('rto')} style={{ ...btn('#7c3aed'), flex: '1 1 150px' }}>🚗 RTO हो गया</button>}
+      </div>}
+
+      {s.next && <section style={{ ...card, borderLeft: `5px solid ${s.next.d < d.today ? BAD : '#0f766e'}` }}>
+        <b style={{ fontSize: 15 }}>⏭️ अगली: {nth(s.next.n)}{s.next.kind === 'FREE' ? ' (मुफ़्त)' : ''}</b>
+        <div style={{ fontSize: 14, marginTop: 2 }}>{fmt(s.next.d)} <b style={{ color: s.next.d < d.today ? BAD : C.sub }}>({leftText(Math.round((Date.parse(s.next.d) - Date.parse(d.today)) / 864e5))})</b>{s.next.km ? ` या ${n0(s.next.km)} KM, जो पहले हो` : ''}</div>
+        {s.next.kmNow > 0 && <div style={small}>अब तक क़रीब {n0(s.next.kmNow)} KM चल चुकी होगी (पुरानी चाल से अंदाज़ा)</div>}
+        {s.next.kit.length > 0 && <details style={{ marginTop: 6 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13 }}>इसमें लगने वाले parts ({s.next.kit.length}){s.next.kit.some(x => x.s < x.q) ? ' ⚠️ stock कम' : ''}</summary>{s.next.kit.map(x => <div key={x.t} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, borderTop: `1px solid ${C.line}`, padding: '5px 0' }}><span>{x.t} × {x.q}</span><b style={{ color: x.s < x.q ? BAD : GOOD, whiteSpace: 'nowrap' }}>stock {n0(x.s)}</b></div>)}</details>}
+      </section>}
+
+      <section style={card}>
+        <Top right={key ? <button type="button" onClick={() => setSheet('old')} style={{ ...act, padding: '6px 10px' }}>➕ पुरानी सर्विस</button> : null}>🔧 अब तक की सर्विस</Top>
+        {s.spent > 0 && <div style={{ ...small, marginBottom: 4 }}>सर्विस पर अब तक {rs(s.spent)} के bill</div>}
+        {!s.list.length && <None>अभी कोई सर्विस दर्ज नहीं। कहीं और कराई हो तो "➕ पुरानी सर्विस" से जोड़ दें, अगली तारीख़ उसी से गिनेगी।</None>}
+        {s.list.slice(0, open).map((x, i) => (
+          <div key={x.d + i} style={{ borderLeft: `3px solid ${x.n ? '#0f766e' : C.line}`, padding: '2px 0 12px 12px', marginLeft: 4, position: 'relative' }}>
+            <i style={{ position: 'absolute', left: -7, top: 6, width: 10, height: 10, borderRadius: '50%', background: x.n ? '#0f766e' : '#94a3b8', border: '1px solid #fff' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ fontSize: 14.5 }}>{x.n ? nth(x.n) : x.bill ? 'दूसरा काम / bill' : 'सर्विस'}{x.t && x.n ? <span style={{ ...small, fontWeight: 700 }}> · {x.t === 'FREE' ? 'मुफ़्त' : x.t === 'PAID' ? 'पेड' : x.t}</span> : ''}</b>{x.amt > 0 && <b style={{ whiteSpace: 'nowrap' }}>{rs(x.amt)}</b>}</div>
+            <div style={small}>{fmt(x.d)}{x.km ? ` · ${n0(x.km)} KM` : ''}{x.by ? ` · ${x.by}` : ''}</div>
+            {(x.work.length > 0 || x.note) && <div style={{ fontSize: 13, marginTop: 2 }}>{[...x.work, x.note].filter(Boolean).join(', ')}</div>}
+            {x.items?.length > 0 && <details style={{ marginTop: 3 }}><summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: C.blue }}>🔩 {x.items.length} parts और काम</summary><div style={{ fontSize: 13, lineHeight: 1.6 }}>{x.items.map((t, j) => <div key={j}>{t.t}{t.q > 1 ? ` × ${n0(t.q)}` : ''}</div>)}</div></details>}
+            {x.bill && <button type="button" onClick={() => nav(`/invoice/${x.bill}`)} style={{ ...act, padding: '5px 9px', marginTop: 5 }}>🧾 bill {x.no}</button>}
+          </div>))}
+        {s.list.length > open && <button type="button" onClick={() => setOpen(99)} style={{ ...act, width: '100%' }}>और दिखाएँ ({s.list.length - open} बाक़ी)</button>}
+      </section>
+
+      {(d.seeDue || d.bill || (d.kind === 'sale' && owner)) && <section style={card}>
+        <Top>{d.seeDue ? '💰 पैसा और bill' : '🧾 bill'}</Top>
+        {d.dues.filter(x => x.left > 0).map(x => <div key={x.id} style={{ borderTop: `1px solid ${C.line}`, padding: '8px 0', fontSize: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ color: BAD }}>{rs(x.left)} बाक़ी</b><span>{x.due ? <>देना था <b style={{ color: x.due < d.today ? BAD : C.ink }}>{fmt(x.due)}</b></> : 'तारीख़ तय नहीं'}</span></div><div style={small}>{x.paid > 0 ? `${rs(x.paid)} दे चुके` : 'अभी कुछ नहीं दिया'}{x.note ? ` · ${x.note}` : ''}</div></div>)}
+        {d.sdDue && <div style={{ borderTop: `1px solid ${C.line}`, padding: '8px 0', fontSize: 14 }}><b style={{ color: BAD }}>{rs(d.sdDue.left)} बाक़ी</b>{d.sdDue.due ? ` · ${fmt(d.sdDue.due)} तक` : ''}</div>}
+        {owe > 0 ? <button type="button" onClick={() => nav(`/payments?q=${encodeURIComponent(p || d.name)}`)} style={{ ...btn('#15803d'), width: '100%', margin: '4px 0 8px' }}>💵 पैसा मिला, दर्ज करें</button> : d.seeDue && <None>कुछ बाक़ी नहीं।</None>}
+        {d.bill ? <button type="button" onClick={() => nav(`/invoice/${d.bill.id}`)} style={act}>🧾 गाड़ी का Tax Invoice {d.bill.no}{d.bill.amt ? ` · ${rs(d.bill.amt)}` : ''}</button>
+          : d.kind === 'sale' && owner && <button type="button" onClick={() => setSheet('bill')} style={act}>🧾 गाड़ी का Tax Invoice बनाएँ</button>}
+      </section>}
+
+      {d.docs && <section style={card}>
+        <Top right={<button type="button" onClick={() => nav(`/documents?q=${encodeURIComponent(p || d.name)}`)} style={{ ...act, padding: '6px 10px' }}>📂 खोलें</button>}>📁 काग़ज़</Top>
+        <div style={{ fontSize: 13.5 }}>{d.docs.n ? `${d.docs.n} काग़ज़ रखे हैं।` : 'अभी कोई काग़ज़ नहीं रखा।'}{d.docs.miss.length > 0 && <> बाक़ी: <b style={{ color: AMBER }}>{d.docs.miss.join(', ')}</b></>}</div>
+      </section>}
+
+      {d.talk.length > 0 && <section style={card}><Top>💬 पिछली बातचीत</Top>{d.talk.map((t, i) => <div key={i} style={{ borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><b>{fmt(t.d)}</b> · {TALK[t.st] || 'बात हुई'}{t.note ? ` · ${t.note}` : ''}{t.by ? <span style={small}> · {t.by}</span> : ''}</div>)}</section>}
+
+      <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}</div></details>
+
+      {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
+      {['ins', 'renew', 'rto', 'old'].includes(sheet) && <Mark kind={sheet} d={d} sdKey={key} close={() => setSheet('')} saved={saved} />}
+    </Page>
+  );
+}
+
+/** एक छोटा फ़ॉर्म: बीमा हुआ / renew · RTO हुआ · पुरानी सर्विस */
+function Mark({ kind, d, sdKey, close, saved }) {
+  const T = { ins: '🛡️ बीमा किस दिन हुआ?', renew: '🛡️ नया बीमा किस दिन से?', rto: '🚗 RTO किस दिन हुआ?', old: '➕ पुरानी सर्विस दर्ज करें' }[kind];
+  const [f, setF] = useState({ date: kind === 'old' ? '' : today(), n: Math.min(7, (d.svc.last?.n || 0) + 1), km: '', note: '', reg: d.car.reg }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const who = { customerName: d.name, phone: d.phones[0] || '', vehicle: d.car.model, customerId: d.id }, sd = `/api/service-data/${encodeURIComponent(sdKey)}`;
+  const go = async () => {
+    if (!f.date) return setErr('तारीख़ भरें।');
+    setBusy(true); setErr('');
+    try {
+      if (kind === 'ins') { if (d.rto?.id) await apiPost(`/api/rto/${d.rto.id}/insured`, { date: f.date }); else await apiPut(sd, { ...who, insuranceStartDate: f.date }); }
+      else if (kind === 'renew') await apiPut(sd, { ...who, insuranceStartDate: f.date, insuranceRenewed: false });
+      else if (kind === 'rto') await apiPost(`/api/rto/${d.rto.id}/done`, { date: f.date, regNo: f.reg });
+      else await apiPost(`${sd}/visit`, { date: f.date, km: f.km, n: f.n, note: f.note, who });
+      await saved({ ins: '✅ बीमा दर्ज हुआ, अब RTO के 7 दिन इसी तारीख़ से गिने जाएँगे।', renew: '✅ नया बीमा दर्ज हुआ।', rto: '✅ RTO दर्ज हुआ।', old: '✅ सर्विस जुड़ गई, अगली तारीख़ बदल गई।' }[kind]);
+    } catch (e) { setErr(e.message); setBusy(false); }
+    return undefined;
+  };
+  return (
+    <BottomSheet title={T} close={close}>
+      <F l="तारीख़" need type="date" max={kind === 'renew' ? undefined : today()} min={kind === 'old' ? undefined : d.car.sold || undefined} v={f.date} set={v => setF({ ...f, date: v })} />
+      {kind === 'rto' && <F l="गाड़ी नंबर (आ गया हो तो)" placeholder="MP04AB1234" v={f.reg} set={v => setF({ ...f, reg: v.toUpperCase() })} />}
+      {kind === 'old' && <>
+        <label style={{ fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 9 }}>कौन-सी सर्विस<select value={f.n} onChange={e => setF({ ...f, n: Number(e.target.value) })} style={{ width: '100%', padding: 10, fontSize: 16, border: `1px solid ${C.line}`, borderRadius: 9, marginTop: 3, background: '#fff', color: C.ink }}>{NTH.map((x, i) => <option key={x} value={i + 1}>{x}</option>)}<option value={0}>दूसरा काम</option></select></label>
+        <F l="कितने KM पर" inputMode="numeric" v={f.km} set={v => setF({ ...f, km: v.replace(/\D/g, '') })} /><F l="कुछ लिखना हो (जैसे दूसरी एजेंसी पर कराई)" v={f.note} set={v => setF({ ...f, note: v })} maxLength={200} /></>}
+      <Err>{err}</Err>
+      <button type="button" onClick={go} disabled={busy} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳ सेव हो रहा है…' : '✅ सेव करें'}</button>
+    </BottomSheet>
   );
 }
