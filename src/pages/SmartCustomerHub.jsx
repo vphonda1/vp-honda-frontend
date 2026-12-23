@@ -18,7 +18,7 @@ import {
 } from '../utils/smartUtils';
 import { waText } from '../utils/reminderText';
 import { api } from '../utils/apiConfig';
-import { visibleInterval } from '../utils/pollControl';
+import { changedInterval } from '../utils/pollControl';
 
 // ════════════════════════════════════════════════════════════════════════════
 // LOYALTY TIERS (configurable)
@@ -61,7 +61,7 @@ export default function SmartCustomerHub({ user }) {
     loadAll();
   // ⏱️ Render का कोटा: tab पीछे जाते ही polling रुक जाती है, सामने आते ही
   // एक बार तुरंत चलती है. यही सबसे बड़ी बचत है — service सो पाती है.
-    const stopPoll = visibleInterval(loadAll, 180000);   // 60s → 3 मिनट
+    const stopPoll = changedInterval(loadAll);   // कुछ बदला हो तभी
     return stopPoll;
   }, []);
 

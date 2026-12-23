@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Upload, Download, AlertCircle, CheckCircle } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { mergeInvoices, countDay, invType, invAmount, invItems } from '../utils/invoiceKey';
+import { mergeInvoices, countDay, invType, invAmount, itemCount } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
@@ -28,7 +28,7 @@ export default function DataManagement() {
       // server से ताज़ा डेटा. पहले server का जवाब सीधे .xlsx नाम से सेव होता था — वह Excel में खुलता
       // ही नहीं था (असल में JSON था), और bill सिर्फ़ इसी फ़ोन वाले जाते थे.
       const get = async (u) => { try { const r = await fetch(api(u)); if (r.ok) return await r.json(); } catch {} return null; };
-      const [cust, inv] = await Promise.all([get('/api/customers'), get('/api/invoices')]);
+      const [cust, inv] = await Promise.all([get('/api/customers'), get('/api/invoices?lite=1')]);
       const local = JSON.parse(localStorage.getItem('vehDashboardData') || '[]');
       const people = cust?.length ? cust : local;
       const bills = mergeInvoices(inv || [], JSON.parse(localStorage.getItem('invoices') || '[]'), !!inv);
@@ -52,7 +52,7 @@ export default function DataManagement() {
         const list = bills.filter(i => invType(i) === type);
         if (list.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(i => ({
           'Invoice No': i.invoiceNumber || i.invoiceNo || '', 'Date': day(countDay(i) || i.date), ...(type === 'service' ? { 'Bill पर छपी तारीख़': day(i.invoiceDate) } : {}), 'Customer': i.customerName || '', 'Mobile': i.customerPhone || '',
-          'Vehicle': i.vehicle || i.vehicleModel || '', 'Reg No': i.regNo || '', 'Chassis No': i.frameNo || '', ...(type === 'service' ? { 'Service': i.serviceType || '', 'Parts': invItems(i).length } : {}),
+          'Vehicle': i.vehicle || i.vehicleModel || '', 'Reg No': i.regNo || '', 'Chassis No': i.frameNo || '', ...(type === 'service' ? { 'Service': i.serviceType || '', 'Parts': itemCount(i) } : {}),
           'Amount': invAmount(i),
         }))), name);
       };

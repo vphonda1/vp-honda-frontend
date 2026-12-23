@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, apiFetch, apiPost } from '../utils/apiConfig';
-import { visibleInterval } from '../utils/pollControl';
+import { changedInterval } from '../utils/pollControl';
 import { isRealRegNo } from '../utils/vehicleIdentity';
 import { PRIORITY } from '../utils/reminderEngine';
 import { waText, partsText } from '../utils/reminderText';
@@ -92,9 +92,10 @@ export default function RemindersPage({ user }) {
     try {
       const d = await apiFetch('/api/reminder-push/list'); setD(d); setErr('');
       try { localStorage.setItem(CACHE, JSON.stringify({ ...d, log: {}, reminders: d.reminders.filter(r => !r.lapsed && !r.closed) })); } catch { /* फ़ोन में जगह नहीं */ }
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); return false; }
+    return true;
   }, []);
-  useEffect(() => { load(); return visibleInterval(load, 180000); }, [load]);
+  useEffect(() => { load(); return changedInterval(load); }, [load]);
   useEffect(() => { if ((more || sheet?.kind === 'add') && !staff.length) apiFetch('/api/staff').then(l => setStaff((Array.isArray(l) ? l : []).filter(s => s.active !== false))).catch(() => {}); }, [more, sheet, staff.length]);
   const tabRef = useRef(null); useEffect(() => { const e = tabRef.current; if (e?.parentElement) e.parentElement.scrollTo({ left: e.offsetLeft - 60 }); }, [tab, !!D]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = t => { setMsg(t); setTimeout(() => setMsg(''), 4500); };

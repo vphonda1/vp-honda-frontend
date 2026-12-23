@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Search, Save, ChevronDown, ChevronUp, ArrowLeft, RefreshCw, Clock, X } from 'lucide-react';
 import { mergeInvoices } from '../utils/invoiceKey';
 import { api } from '../utils/apiConfig';
-import { visibleInterval } from '../utils/pollControl';
+import { changedInterval } from '../utils/pollControl';
 
 const getLS = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
 const PAGE_SIZE = 5;
@@ -47,7 +47,7 @@ export default function CustomerServiceDataManager() {
     window.addEventListener('storage', onStorage);
   // ⏱️ Render का कोटा: tab पीछे जाते ही polling रुक जाती है, सामने आते ही
   // एक बार तुरंत चलती है. यही सबसे बड़ी बचत है — service सो पाती है.
-    intervalRef.current = visibleInterval(loadAllData, 180000); // 15s → 3 मिनट + hidden पर रुके
+    intervalRef.current = changedInterval(loadAllData);      // कुछ बदला हो तभी
     return () => { window.removeEventListener('storage', onStorage); intervalRef.current?.(); };
   }, []);
 

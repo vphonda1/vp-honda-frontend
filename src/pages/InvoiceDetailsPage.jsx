@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Edit2, Trash2, Plus, AlertCircle } from 'lucide-react';
 import { api } from '../utils/apiConfig';
-import { invItems, itemQty, noKey } from '../utils/invoiceKey';
+import { invItems, isLite, itemQty, noKey } from '../utils/invoiceKey';
 import { VehicleFacts, StampBox } from '../components/VehicleBill';   // 🆕 गाड़ी bill का ब्योरा + मुहर
 import BillActions from '../components/BillActions';   // 🆕 असली Tax Invoice: छापें / PDF / WhatsApp
 
@@ -67,6 +67,7 @@ export default function InvoiceDetailsPage({ user }) {
     const allInvoices = getLS('invoices', []);
     const inv = allInvoices.find(i => String(i._id) === String(invoiceNo)) || allInvoices.find(i => noKey(i.invoiceNumber) === noKey(invoiceNo));
     
+    if (inv && isLite(inv)) setMessage('⚠️ internet नहीं है — इस bill के parts नहीं दिख रहे, इसलिए अभी न बदलें, न छापें');      // 🆕 फ़ोन में सिर्फ़ मुख्य बातें रहती हैं
     if (inv) {
       setInvoice(inv);
       setEditedItems(invItems(inv).map(toRow));
@@ -127,6 +128,7 @@ export default function InvoiceDetailsPage({ user }) {
   };
 
   const handleSave = async () => {
+    if (isLite(invoice)) return;                                             // 🆕 parts आए ही नहीं — सेव करने से ख़ाली न हो जाएँ
     const totals = calculateTotals();
     const updated = {
       ...invoice,
@@ -216,6 +218,7 @@ export default function InvoiceDetailsPage({ user }) {
             {isVeh ? (invoice.party?.id && !invoice.importedFrom && (
               <Button onClick={() => navigate(`/veh-dashboard?bill=${invoice.party.id}`)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"><Edit2 size={16} /> सुधारें</Button>
             )) : <Button 
+              disabled={isLite(invoice)}
               onClick={() => setIsEditing(!isEditing)}
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-2"
             >

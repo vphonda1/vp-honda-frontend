@@ -2,6 +2,7 @@
 // ReportsPage.jsx — 🩺 Reports: क्या ख़राबी है, क्यों है, कैसे ठीक होगी · ⚙️ सारी सेटिंग्स · 🧰 औज़ार 🆕
 // ════════════════════════════════════════════════════════════════════════════
 // इसमें मिल गए: Diagnostic पेज और Admin औज़ार. /admin और /diagnostic भी यहीं आते हैं. सिर्फ़ मालिक.
+//   ?tab=tools&open=space   💾 database की जगह (components/SpaceSpeed.jsx)
 //   ?tab=      (ख़ाली) जाँच · set सेटिंग्स · tools औज़ार       ?open=att|leave|goal|service|popup|stamp|notif|login   सीधे वही सेटिंग
 // server: GET /api/home/health (utils/health.js) · POST /api/home/fix · GET/PUT /api/home/settings (routes/home.js)
 // ════════════════════════════════════════════════════════════════════════════
@@ -12,6 +13,7 @@ import { mergeInvoices } from '../utils/invoiceKey';
 import { getStableLocation } from '../utils/stableGps';
 import { StampBox } from '../components/VehicleBill';
 import { C, btn, card, chip, fld, BAD, GOOD, small, None } from '../components/DashKit';
+import { Space, Speed } from '../components/SpaceSpeed';
 
 const ReminderHealth = lazy(() => import('../components/ReminderHealth'));
 const LV = { 1: ['ज़रूरी', '#b91c1c', '#fef2f2'], 2: ['ध्यान दें', '#b45309', '#fffbeb'], 3: ['सुझाव', '#1d4ed8', '#eff6ff'] };
@@ -175,7 +177,7 @@ function Settings({ open, setOpen }) {
 // ── 🧰 औज़ार ─────────────────────────────────────────────────────────────────
 const KEEP = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'vpStaffSession', 'vpAssistToken', 'vpDev', 'deletedServiceKeys', 'vp_targets', 'vph_expense_overrides'];
 const BACK = [['customers', 'ग्राहक'], ['invoices', 'bill'], ['parts', 'Parts'], ['staff', 'स्टाफ़'], ['salaries', 'वेतन दिया'], ['salary-entities', 'वेतन / किराया खाते'], ['attendance', 'हाज़िरी']];
-function Tools({ user }) {
+function Tools({ user, open }) {
   const nav = useNavigate(), [m, setM] = useState(''), [busy, setBusy] = useState(''), [sv, setSv] = useState(null), black = getLS('deletedServiceKeys', []);
   const ping = async () => { setSv({ t: 'जाँच…' }); const t0 = Date.now(); try { await apiFetch('/api/pulse'); setSv({ ok: true, t: `✅ चालू, ${((Date.now() - t0) / 1000).toFixed(1)} सेकंड में जवाब` }); } catch (e) { setSv({ t: `❌ ${e.message}` }); } };
   useEffect(() => { ping(); }, []);
@@ -187,6 +189,7 @@ function Tools({ user }) {
   return <>
     {m && <div role="status" style={{ ...card, fontWeight: 800, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</div>}
     <section style={card}><b style={{ fontSize: 15.5 }}>🌐 सर्वर</b><div style={{ marginTop: 5 }}>{sv?.t}</div><div style={{ ...small, overflowWrap: 'anywhere' }}>{API_BASE || ''} · login: {user?.name || 'मालिक'}</div><G><B on={ping}>🔄 फिर जाँचें</B></G></section>
+    <Speed /><Space auto={open === 'space'} />
     <section style={card}><b style={{ fontSize: 15.5 }}>🔧 एक बटन से मरम्मत</b><G><B k="dates" on={() => fix('dates', 'तारीख़')}>📅 bill असली तारीख़ में लाएँ</B><B k="stock" on={() => fix('stock', 'stock')}>🔩 parts का stock मिलाएँ</B><B k="errors" on={() => fix('errors', 'सूची')}>🧽 पुरानी गड़बड़ियों की सूची साफ़</B><B on={() => nav('/data-import')}>🧹 दोहरे bill</B></G></section>
     <section style={card}><b style={{ fontSize: 15.5 }}>📥 backup उतारें</b><div style={small}>Excel वाला backup "Data Mgmt" पेज पर है।</div><G>{BACK.map(([k, l]) => <B key={k} k={k} on={() => back(k, l)}>⬇️ {l}</B>)}<B on={() => nav('/data-management')}>📊 Data Mgmt →</B></G></section>
     <section style={card}><b style={{ fontSize: 15.5 }}>📱 यह फ़ोन</b><div style={small}>ऐप की पुरानी copy {lsMB().toFixed(1)} MB। पेज अटके या पुराना दिखे तो साफ़ करें।</div><G><B on={wipe}>🧹 Cache साफ़ करें</B>{black.length > 0 && <B on={() => { if (window.confirm(`पहले मिटाई ${black.length} सर्विस entry फिर से आ सकती हैं। आगे बढ़ें?`)) { localStorage.removeItem('deletedServiceKeys'); setM('✅ मिटाई हुई entry की सूची भूल गए'); } }}>♻️ मिटाई सर्विस ({black.length}) भूलें</B>}<B on={out} bg="#b91c1c" fg="#fff">🔒 Logout</B></G></section>
@@ -203,7 +206,7 @@ export default function ReportsPage({ user }) {
           <h1 style={{ margin: 0, fontSize: 18.5, fontWeight: 900 }}>🩺 Reports और सेटिंग्स</h1><div style={{ fontSize: 13, opacity: .93, marginTop: 2 }}>ऐप में क्या ख़राबी है, कैसे ठीक होगी, और हर सेटिंग एक जगह</div>
         </header>
         <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} style={{ ...chip(tab === k), flex: 1, padding: '11px 6px', fontSize: 14 }}>{l}</button>)}</div>
-        {tab === '' && <Check />}{tab === 'set' && <Settings open={open} setOpen={o => go('set', o)} />}{tab === 'tools' && <Tools user={user} />}
+        {tab === '' && <Check />}{tab === 'set' && <Settings open={open} setOpen={o => go('set', o)} />}{tab === 'tools' && <Tools user={user} open={open} />}
       </div>
     </div>
   );

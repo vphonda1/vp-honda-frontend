@@ -10,7 +10,7 @@ import BillActions from '../components/BillActions';   // 🖨️ छापे�
 import { makeVehicleInvoice, suggestVehicleNo, NO_FROM } from '../utils/vehicleInvoice';
 import { showInAppToast } from '../utils/smartUtils';
 import { api } from '../utils/apiConfig';
-import { visibleInterval } from '../utils/pollControl';
+import { changedInterval } from '../utils/pollControl';
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 export default function CustomerManagement({ user }) {
@@ -406,11 +406,11 @@ export default function CustomerManagement({ user }) {
   // 🆕 हर ग्राहक की पिछली / अगली सर्विस. (सारे bill और सारे parts अब यहाँ नहीं मँगाए जाते, इसलिए पेज जल्दी खुलता है. बाक़ी आँकड़े Dashboard वाले)
   useEffect(() => {
     const load = async () => {
-      try { const r = await fetch(api('/api/service-data')); if (!r.ok) return; const m = {}; (await r.json()).forEach(x => { if (x.customerId) m[x.customerId] = x; if (x.regNo) m[String(x.regNo).toUpperCase().replace(/[^A-Z0-9]/g, '')] = x; }); setServiceData(m); } catch { /* सर्विस के बिना भी सूची चले */ }
+      try { const r = await fetch(api('/api/service-data')); if (!r.ok) return; const m = {}; (await r.json()).forEach(x => { if (x.customerId) m[x.customerId] = x; if (x.regNo) m[String(x.regNo).toUpperCase().replace(/[^A-Z0-9]/g, '')] = x; }); setServiceData(m); return true; } catch { /* सर्विस के बिना भी सूची चले */ }
     };
     load();
-    return visibleInterval(load, 180000);                    // tab पीछे हो तो रुका रहता है
-  }, [customers.length]);
+    return changedInterval(load);                            // कुछ बदला हो तभी
+  }, []);
 
   const finList = useMemo(() => customers.filter(isFin), [customers]), cashList = useMemo(() => customers.filter(c => !isFin(c)), [customers]);
   const go = (tab, f = '') => { setActiveTab(tab); setNeed(f); setSearchTerm(''); window.scrollTo(0, 0); };

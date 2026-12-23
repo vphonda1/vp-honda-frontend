@@ -137,7 +137,7 @@ export default function JobCardPage() {
       // ✅ ADD: Database connection for invoices
       const loadInvoicesFromDB = async () => {
         try {
-         const response = await fetch(api('/api/invoices'));
+         const response = await fetch(api('/api/invoices?lite=1'));      // 🆕 ⚡ हल्की सूची; छापते समय पूरा bill id से आता है
          if (response.ok) {
            const dbInvoices = mergeInvoices(await response.json(), savedInvoices);   // net न होने पर बने bill न खोएँ
            setInvoiceHistory(dbInvoices);
@@ -702,7 +702,7 @@ export default function JobCardPage() {
                             <td className="p-3 font-semibold">{inv.customerName}</td>
                             <td className="p-3">
                               <span className="bg-yellow-100 text-yellow-900 px-3 py-1 rounded-full text-xs font-bold">
-                                {inv.vehicleDetails?.regNo || 'N/A'}
+                                {inv.vehicleDetails?.regNo || inv.regNo || 'N/A'}
                               </span>
                             </td>
                             <td className="p-3 text-gray-600">{new Date(countDay(inv)).toLocaleDateString('en-IN')}</td>

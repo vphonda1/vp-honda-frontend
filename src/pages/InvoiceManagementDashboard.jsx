@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Trash2, Download, ArrowLeft, Eye, FileText, RefreshCw, Clock } from 'lucide-react';
 import { api } from '../utils/apiConfig';
-import { visibleInterval } from '../utils/pollControl';
-import { invType, invKey, countDay, invItems, itemQty, invAmount, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';   // 🆕 पहचान = type + नंबर
+import { changedInterval } from '../utils/pollControl';
+import { invType, invKey, countDay, invItems, itemCount as rowsOf, itemQty, invAmount, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';   // 🆕 पहचान = type + नंबर
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 const getLS = (k, fb=[]) => { try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;} };
@@ -35,7 +35,7 @@ const exportInvoicesAsPDF = (invoices) => {
   <td>${inv.vehicle||'—'}</td><td>${inv.regNo||'—'}</td>
   <td>${new Date(countDay(inv)||Date.now()).toLocaleDateString('en-IN')}</td>
   <td><b>₹${(inv.totals?.totalAmount||inv.amount||0).toLocaleString('en-IN')}</b></td>
-  <td>${invItems(inv).length}</td>
+  <td>${rowsOf(inv)}</td>
   <td>${inv.importedFrom?'PDF':'Manual'}</td></tr>`).join('')}
   <tr class="total"><td colspan="8">TOTAL</td><td>₹${total.toLocaleString('en-IN')}</td><td colspan="2"></td></tr>
   </table><div class="footer">VP Honda Dealership, Bhopal</div></body></html>`;
@@ -65,11 +65,11 @@ export default function InvoiceManagementDashboard() {
 
   useEffect(() => {
     loadInvoices();
-    const fn = () => loadInvoices();
+    const fn = () => loadInvoices();                     // server न मिले तो false → अगली बार फिर
     window.addEventListener('storage', fn);
   // ⏱️ Render का कोटा: tab पीछे जाते ही polling रुक जाती है, सामने आते ही
   // एक बार तुरंत चलती है. यही सबसे बड़ी बचत है — service सो पाती है.
-    intervalRef.current = visibleInterval(fn, 180000);   // 30s → 3 मिनट + hidden पर रुके
+    intervalRef.current = changedInterval(fn);           // कुछ बदला हो तभी
     return () => { window.removeEventListener('storage', fn); intervalRef.current?.(); };
   }, []);
 
@@ -77,7 +77,7 @@ export default function InvoiceManagementDashboard() {
     // MongoDB PRIMARY — fetch fresh data first
     let dbInv = [], dbOk = false;
     try {
-      const res = await fetch(api('/api/invoices'));
+      const res = await fetch(api('/api/invoices?lite=1'));      // 🆕 ⚡ हल्की सूची; parts bill खोलने पर आते हैं
       if (res.ok) { dbInv = await res.json(); dbOk = true; }
     } catch(e) { console.log('DB offline, using localStorage only'); }
 
@@ -90,6 +90,19 @@ export default function InvoiceManagementDashboard() {
     setInvoices(unique);
     setLastRefresh(new Date());
     setLoading(false);
+    return dbOk;
+  };
+
+  // 🆕 सूची में parts नहीं होते — bill खोलते ही वही एक bill पूरा आता है
+  const openBill = async (inv) => {
+    const same = (cur) => cur && invKey(cur) === invKey(inv);
+    if (inv._s === 'g' || !/^[0-9a-f]{24}$/i.test(String(inv._id || ''))) { setSelectedInvoice({ ...inv, _full: true }); return; }
+    setSelectedInvoice(inv);
+    try {
+      const r = await fetch(api(`/api/invoices/${inv._id}`)); if (!r.ok) throw new Error();
+      const { party: _p, stamp: _st, ...full } = await r.json();
+      setSelectedInvoice(cur => (same(cur) ? { ...full, _s: inv._s, _full: true } : cur));
+    } catch { setSelectedInvoice(cur => (same(cur) ? { ...cur, _err: true } : cur)); }
   };
 
   // हटाना हमेशा उसी एक bill का — पहले सिर्फ़ नंबर से हटता था, इसलिए गाड़ी #5 के साथ पार्ट्स #5 भी चला जाता था
@@ -345,7 +358,7 @@ export default function InvoiceManagementDashboard() {
                   </thead>
                   <tbody>
                     {paginatedInvs.map((inv,i) => {
-                      const itemCount = invItems(inv).length;
+                      const itemCount = rowsOf(inv);
                       const itype     = getInvoiceType(inv);
                       const rowIdx    = (currentPage-1)*INVOICES_PER_PAGE + i;
                       return (
@@ -375,7 +388,7 @@ export default function InvoiceManagementDashboard() {
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex gap-1.5">
-                            <Button onClick={()=>setSelectedInvoice(inv)}
+                            <Button onClick={()=>openBill(inv)}
                               className="bg-blue-600 hover:bg-blue-700 text-white h-7 px-2 text-xs flex items-center gap-1">
                               <Eye size={12}/> View
                             </Button>
@@ -462,6 +475,7 @@ export default function InvoiceManagementDashboard() {
             </div>
 
             {/* Parts Table */}
+            {!selectedInvoice._full && <p role="status" className={`text-sm mb-4 ${selectedInvoice._err ? 'text-red-300' : 'text-slate-300'}`}>{selectedInvoice._err ? '⚠️ parts नहीं आए — internet देखकर bill दोबारा खोलें' : '⏳ parts आ रहे हैं…'}</p>}
             {invItems(selectedInvoice).length > 0 && (
               <div className="mb-4">
                 <h3 className="text-sm font-bold text-slate-300 mb-2">🔧 Parts / Items</h3>
@@ -494,8 +508,8 @@ export default function InvoiceManagementDashboard() {
 
             {/* Totals */}
             <div className="bg-slate-700/50 rounded p-4 text-sm">
-              <div className="flex justify-between mb-1"><span className="text-slate-400">Subtotal:</span><span className="text-white">₹{(selectedInvoice.totals?.subtotal||0).toLocaleString('en-IN')}</span></div>
-              <div className="flex justify-between mb-1"><span className="text-slate-400">GST ({selectedInvoice.totals?.gstRate||0}%):</span><span className="text-white">₹{(selectedInvoice.totals?.gstAmount||0).toLocaleString('en-IN')}</span></div>
+              {selectedInvoice._full && <><div className="flex justify-between mb-1"><span className="text-slate-400">Subtotal:</span><span className="text-white">₹{(selectedInvoice.totals?.subtotal||0).toLocaleString('en-IN')}</span></div>
+              <div className="flex justify-between mb-1"><span className="text-slate-400">GST ({selectedInvoice.totals?.gstRate||0}%):</span><span className="text-white">₹{(selectedInvoice.totals?.gstAmount||0).toLocaleString('en-IN')}</span></div></>}
               <div className="flex justify-between border-t border-slate-600 pt-2 mt-2"><span className="text-white font-bold text-base">Total:</span><span className="text-green-400 font-black text-lg">₹{(selectedInvoice.totals?.totalAmount||selectedInvoice.totalAmount||0).toLocaleString('en-IN')}</span></div>
             </div>
 
