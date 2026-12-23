@@ -39,7 +39,7 @@ export default function InvoiceCleanup() {
   const run = async (label, fn) => { setBusy(label); setMsg(''); try { await fn(); } catch (e) { setMsg('❌ ' + e.message); } setBusy(''); };
   // हटाने/लौटाने के बाद इस फ़ोन की सूची भी server जैसी
   const refreshPhone = async () => {
-    try { const r = await fetch(api('/api/invoices')); if (r.ok) { cacheInvoices(mergeInvoices(await r.json(), JSON.parse(localStorage.getItem('invoices') || '[]'))); window.dispatchEvent(new Event('storage')); } } catch { /* अगली बार */ }
+    try { const r = await fetch(api('/api/invoices?lite=1')); if (r.ok) { cacheInvoices(mergeInvoices(await r.json(), JSON.parse(localStorage.getItem('invoices') || '[]'))); window.dispatchEvent(new Event('storage')); } } catch { /* अगली बार */ }
   };
   const check = () => run('check', async () => setD(await call('')));
   const clean = () => {
