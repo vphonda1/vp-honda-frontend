@@ -38,7 +38,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Customers',     path:'/customers',          show: isStaff, icon:'👥' },
     { label:'Reminders',     path:'/reminders',          show: isStaff, icon:'🔔' },
     { label:'Job Cards',     path:'/job-cards',          show: isStaff, icon:'🎫' },
-    { label:'Parts',         path:'/parts',              show: isStaff, icon:'📦' },
+    { label:'Parts इन्वेंटरी', path:'/parts',              show: isStaff, icon:'📦' },
     { label:'Reports',       path:'/reports',            show: isAdmin, icon:'📊' },
   ].filter(i => i.show);
 
