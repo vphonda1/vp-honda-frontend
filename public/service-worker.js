@@ -13,7 +13,7 @@
 //     schedule नहीं होती थी.
 // ════════════════════════════════════════════════════════════════════════════
 
-const VERSION      = 'v3.0.0';   // 🆕 v3.0.0: रिमाइंडर पक्के — हर push दिखे, पता बदले तो ख़ुद जुड़े
+const VERSION      = 'v3.1.0';   // 🆕 v3.1.0: 🔒 बिना login data नहीं — पुराना रखा data मिटे, offline काम login तक रुके
 const STATIC_CACHE = `vp-honda-static-${VERSION}`;
 const API_CACHE    = `vp-honda-api-${VERSION}`;
 const PRECACHE     = ['/index.html', '/manifest.json',
@@ -217,6 +217,7 @@ async function flushWriteQueue() {
   for (const it of items.sort((a, b) => a.createdAt - b.createdAt)) {
     try {
       const res = await fetch(it.url, { method: it.method, headers: it.headers, body: it.body });
+      if (res.status === 401) return;      // 🆕 login पुराना — मिटाओ मत, ऐप खुलने पर जाएगा
       if (res.ok || (res.status >= 400 && res.status < 500)) {
         await qTx(db, 'readwrite', s => s.delete(it.id));
       } else {
