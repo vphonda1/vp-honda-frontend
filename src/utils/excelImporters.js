@@ -16,6 +16,7 @@ import { findStockSheets, readSheet, importStockSheets } from './stockExcel';
 import { readSummary, saveSummary, serverPnlKeys, fmtINR } from './summaryExcel';
 import { autoDetectCategory } from './partCategory';
 import { readPurchases } from './purchaseExcel';
+import { readBills } from './billExcel';
 
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -319,6 +320,20 @@ async function saveNewParts(parts, onProgress) {
 
 // ══════════════ सारे importers — इसी क्रम में चलते हैं ══════════════════════════
 // क्रम ज़रूरी है: दाम → ग्राहक (बिक्री) → स्टॉक (बिकी गाड़ियाँ हटें) → बाक़ी → P&L
+const buyCard = (key, title, kind) => ({
+  key, title, page: kind === 'acc' ? '/parts?tab=acc' : '/parts?tab=buy',
+  detect: (XLSX, wb) => {
+    const p = readPurchases(XLSX, wb, parseExcelDate), l = p[kind] || [];
+    const by = l.reduce((m, x) => { m[x.sheet] = (m[x.sheet] || 0) + 1; return m; }, {}), last = l.reduce((m, x) => (x.date > m ? x.date : m), '');
+    return l.length ? { ok: true, rows: l, line: `${Object.entries(by).map(([k, v]) => `${k} ${v}`).join(' + ')} पंक्तियाँ · ${l.reduce((t, x) => t + x.qty, 0)} नग · ${fmtINR(l.reduce((t, x) => t + x.total, 0))} · ${last.split('-').reverse().join('-')} तक` } : { ok: false, error: `${kind === 'acc' ? 'AcS_SUR' : 'Parts'} sheet में ख़रीद नहीं मिली` };
+  },
+  save: async (p) => {
+    const o = await postJSON('/api/entry/stock/excel', { [kind]: p.rows }), r = o[kind] || {}, st = o.stock || {};
+    return [`${r.new || 0} नई पंक्तियाँ`, r.linked && `${r.linked} ऐप वाली से मिलीं (दोबारा नहीं जुड़ीं)`, r.changed && `${r.changed} सुधरीं`, r.removed && `${r.removed} हटीं`,
+      st.created && `list में ${st.created} नए part`, st.merged && `${st.merged} दोहरे part जुड़े`, st.filled && `${st.filled} part का stock हिसाब से भरा`, r.added && `stock में +${r.added}`].filter(Boolean).join(' · ');
+  },
+});
+
 export const IMPORTERS = [
   {
     key: 'price', title: '💰 Price List (Rate List)', page: '/price-list',
@@ -419,22 +434,34 @@ export const IMPORTERS = [
     },
   },
   {
-    key: 'parts', title: '🔩 Parts (Job_card)', page: '/parts',
+    key: 'parts', title: '🗂️ Parts की सूची और दाम (Job_card)', page: '/parts',
     detect: (XLSX, wb) => { const p = readJobCardParts(XLSX, wb); return p.ok ? { ...p, line: `${p.parts.length} parts — सिर्फ़ नए जुड़ेंगे, stock नहीं बदलेगा` } : p; },
     save: async (p, { onProgress }) => {
       const o = await saveNewParts(p.parts, onProgress);
       return `${o.added} नए parts जुड़े · ${o.existed} पहले से थे` + (o.errors ? ` · ⚠️ ${o.errors} नहीं जुड़े` : '');
     },
   },
+  // 🆕 🔩 Parts और 🎁 Accessories की ख़रीद — दो अलग हिस्से. फ़ॉर्म वाली entry से मिलाकर, वही ख़रीद दो बार नहीं जुड़ती
+  buyCard('buyparts', '🔩 Parts ख़रीद (Parts, RAJ, Akash)', 'parts'),
+  buyCard('buyacc', '🎁 Accessories ख़रीद (AcS_SUR, AcS SAHU)', 'acc'),
   {
-    // 🆕 Parts और AcS_SUR sheet की ख़रीद — फ़ॉर्म वाली entry से मिलाकर, stock में सिर्फ़ नई पंक्तियाँ
-    key: 'buys', title: '🧾 Parts + Accessories ख़रीद (Parts, AcS_SUR)', page: '/parts',
-    detect: (XLSX, wb) => { const p = readPurchases(XLSX, wb, parseExcelDate); return p.ok ? { ...p, line: `Parts ${p.parts.length} पंक्तियाँ · Accessories ${p.acc.length} पंक्तियाँ` } : p; },
-    save: async (p) => {
-      const o = await postJSON('/api/entry/stock/excel', { parts: p.parts, acc: p.acc });
-      const say = (n, r) => r && `${n}: ` + (r.first ? `${r.new} पुरानी ख़रीद रिकॉर्ड में आईं, stock नहीं बदला`
-        : [`${r.new} नई`, r.added && `stock में +${r.added}`, r.counted && `${r.counted} गिनती से पहले की`, r.changed && `${r.changed} सुधरीं`, r.linked && `${r.linked} ऐप वाली से मिलीं`, r.removed && `${r.removed} हटीं`].filter(Boolean).join(', '));
-      return [say('🔩 Parts', o.parts), say('🎁 Accessories', o.acc)].filter(Boolean).join(' · ');
+    // 🆕 हर पार्ट्स / सर्विस bill, PDF के बिना — कौन-सा part किस गाड़ी में लगा. stock यहीं से घटता है
+    key: 'bills', title: '🔧 पार्ट्स / सर्विस bill (Data_Backup)', page: '/invoice-management',
+    detect: (XLSX, wb) => {
+      const p = readBills(XLSX, wb); if (!p.ok) return p;
+      const d = v => v.split('-').reverse().join('-'), warn = [];
+      if (p.twice) warn.push(`${p.twice} bill Excel में दो बार सेव हैं — एक ही बार गिने जाएँगे`);
+      if (p.bad.length) warn.push(`Data_Backup की पंक्ति ${p.bad.slice(0, 5).join(', ')} में नंबर, नाम या तारीख़ नहीं — छोड़ी जाएगी`);
+      return { ...p, warn, line: `${p.bills.length} bill · ${d(p.from)} से ${d(p.to)} · parts की ${p.parts} पंक्तियाँ` };
+    },
+    save: async (p, { onProgress }) => {
+      const nos = p.bills.map(b => b.invoiceNumber), t = { added: 0, updated: 0, same: 0, failed: 0, cut: 0, notes: [] }, size = 60;
+      for (let i = 0; i < p.bills.length; i += size) {
+        const o = await postJSON('/api/invoices/import-excel', { bills: p.bills.slice(i, i + size), nos, first: !i, last: i + size >= p.bills.length });
+        t.added += o.added; t.updated += o.updated; t.same += o.same; t.failed += o.failed; t.cut += o.stock?.cut || 0; t.notes.push(...(o.notes || []));
+        onProgress?.(`${Math.min(i + size, p.bills.length)}/${p.bills.length}`);
+      }
+      return [`${t.added} नए`, t.updated && `${t.updated} पुराने पूरे हुए`, t.same && `${t.same} पहले से सही`, t.failed && `⚠️ ${t.failed} नहीं हुए`].filter(Boolean).join(' · ') + (t.notes.length ? `. ${t.notes.slice(0, 3).join(' · ')}` : '');
     },
   },
   {
