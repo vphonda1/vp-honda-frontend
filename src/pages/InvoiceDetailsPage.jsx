@@ -249,6 +249,7 @@ export default function InvoiceDetailsPage({ user }) {
               <div>
                 <p className="text-xs text-slate-400">Date</p>
                 <p className="text-lg font-bold text-white">{new Date(invoice.invoiceDate).toLocaleDateString('en-IN')}</p>
+                {invoice.svcDate && <p className="text-xs text-slate-400">सर्विस हुई: {new Date(invoice.svcDate).toLocaleDateString('en-IN')} (गिनती इसी दिन में)</p>}
               </div>
               <div>
                 <p className="text-xs text-slate-400">Type</p>

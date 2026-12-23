@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Search, Trash2, Download, ArrowLeft, Eye, FileText, RefreshCw, Clock } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { visibleInterval } from '../utils/pollControl';
-import { invType, invKey, invItems, itemQty, invAmount, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';   // 🆕 पहचान = type + नंबर
+import { invType, invKey, countDay, invItems, itemQty, invAmount, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';   // 🆕 पहचान = type + नंबर
 import { checkOwner } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
 
 const getLS = (k, fb=[]) => { try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;} };
@@ -33,7 +33,7 @@ const exportInvoicesAsPDF = (invoices) => {
   ${invoices.map((inv,i)=>`<tr><td>${i+1}</td><td><b>#${inv.invoiceNumber||inv.invoiceNo||inv.id}</b></td><td>${invType(inv)==='vehicle'?'गाड़ी':'पार्ट्स'}</td>
   <td>${inv.customerName||'—'}</td><td>${inv.customerPhone||'—'}</td>
   <td>${inv.vehicle||'—'}</td><td>${inv.regNo||'—'}</td>
-  <td>${new Date(inv.invoiceDate||Date.now()).toLocaleDateString('en-IN')}</td>
+  <td>${new Date(countDay(inv)||Date.now()).toLocaleDateString('en-IN')}</td>
   <td><b>₹${(inv.totals?.totalAmount||inv.amount||0).toLocaleString('en-IN')}</b></td>
   <td>${invItems(inv).length}</td>
   <td>${inv.importedFrom?'PDF':'Manual'}</td></tr>`).join('')}
@@ -85,7 +85,7 @@ export default function InvoiceManagementDashboard() {
     const merged = mergeInvoices(dbInv, getLS('invoices'), dbOk);
     if (dbOk) cacheInvoices(merged);
     const all = mergeInvoices(merged.map(i=>({...i, _s:'db'})), getLS('generatedInvoices').map(i=>({...i,_s:'g'})));
-    const when = (i) => new Date(i.invoiceDate||i.importedAt||i.createdAt||i.date||0).getTime() || 0;
+    const when = (i) => new Date(countDay(i)||i.importedAt||i.createdAt||i.date||0).getTime() || 0;
     const unique = all.map(i => [when(i), i]).sort((a,b)=>b[0]-a[0]).map(x => x[1]);
     setInvoices(unique);
     setLastRefresh(new Date());
@@ -216,7 +216,7 @@ export default function InvoiceManagementDashboard() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Button onClick={()=>navigate('/reminders')} className="bg-gradient-to-r from-orange-600 to-orange-700 text-white font-bold py-3">🔔 Reminders</Button>
           <Button onClick={()=>navigate('/customer-data-manager')} className="bg-gradient-to-r from-purple-600 to-purple-700 text-white font-bold py-3">📊 Data Manager</Button>
-          <Button onClick={()=>navigate('/diagnostic')} className="bg-gradient-to-r from-cyan-600 to-cyan-700 text-white font-bold py-3">🔍 Diagnostic</Button>
+          <Button onClick={()=>navigate('/reports')} className="bg-gradient-to-r from-cyan-600 to-cyan-700 text-white font-bold py-3">🔍 Diagnostic</Button>
           <Button onClick={()=>navigate('/job-cards')} className="bg-gradient-to-r from-green-600 to-green-700 text-white font-bold py-3">🎫 Job Cards</Button>
         </div>
 
@@ -362,7 +362,7 @@ export default function InvoiceManagementDashboard() {
                         <td className="px-3 py-2 text-slate-400 text-xs">{inv.customerPhone||'—'}</td>
                         <td className="px-3 py-2 text-blue-300 text-xs">{inv.vehicle||'—'}</td>
                         <td className="px-3 py-2 text-slate-400 text-xs font-mono">{inv.regNo||'—'}</td>
-                        <td className="px-3 py-2 text-slate-400 text-xs">{new Date(inv.invoiceDate||Date.now()).toLocaleDateString('en-IN')}</td>
+                        <td className="px-3 py-2 text-slate-400 text-xs">{new Date(countDay(inv)||Date.now()).toLocaleDateString('en-IN')}</td>
                         <td className="px-3 py-2 text-green-400 font-bold text-xs">₹{(inv.totals?.totalAmount||inv.totalAmount||inv.amount||0).toLocaleString('en-IN')}</td>
                         <td className="px-3 py-2 text-center">
                           <span className={`text-xs font-bold px-1.5 py-0.5 rounded ${itemCount>0?'bg-blue-900 text-blue-300':'bg-slate-700 text-slate-500'}`}>{itemCount}</span>
@@ -450,7 +450,7 @@ export default function InvoiceManagementDashboard() {
               </div>
               <div className="bg-slate-700/50 rounded p-3">
                 <p className="text-slate-400 text-xs">Date</p>
-                <p className="text-white">{selectedInvoice.invoiceDate||'—'}</p>
+                <p className="text-white">{countDay(selectedInvoice)||'—'}{selectedInvoice.svcDate && <span className="block text-slate-400 text-xs">bill पर छपी: {selectedInvoice.invoiceDate}</span>}</p>
               </div>
               <div className="bg-slate-700/50 rounded p-3">
                 <p className="text-slate-400 text-xs">Type</p>

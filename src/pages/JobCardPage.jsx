@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { EventBus, EVENTS } from '../utils/EventBus';
 import { Plus, Printer, Eye, Download, Trash2, Search, Filter, X } from 'lucide-react';
 import { api } from '../utils/apiConfig';
-import { invType, isPdfInvoice, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';
+import { invType, countDay, isPdfInvoice, mergeInvoices, cacheInvoices } from '../utils/invoiceKey';
 import { taxInvoiceDoc, printTaxInvoice } from '../utils/taxInvoice';
 
 // 🔢 अगला नंबर — सिर्फ़ पार्ट्स/सर्विस bills में से. गाड़ी के bill और पुराने import के
@@ -207,13 +207,13 @@ export default function JobCardPage() {
     // Date range filter
     if (fromDate) {
       const from = new Date(fromDate);
-      filtered = filtered.filter(inv => new Date(inv.invoiceDate) >= from);
+      filtered = filtered.filter(inv => new Date(countDay(inv)) >= from);
     }
 
     if (toDate) {
       const to = new Date(toDate);
       to.setHours(23, 59, 59, 999);
-      filtered = filtered.filter(inv => new Date(inv.invoiceDate) <= to);
+      filtered = filtered.filter(inv => new Date(countDay(inv)) <= to);
     }
 
     return filtered;
@@ -705,7 +705,7 @@ export default function JobCardPage() {
                                 {inv.vehicleDetails?.regNo || 'N/A'}
                               </span>
                             </td>
-                            <td className="p-3 text-gray-600">{new Date(inv.invoiceDate).toLocaleDateString('en-IN')}</td>
+                            <td className="p-3 text-gray-600">{new Date(countDay(inv)).toLocaleDateString('en-IN')}</td>
                             <td className="p-3 text-right font-bold text-green-600">₹{(inv.totals?.totalAmount || 0).toLocaleString('en-IN')}</td>
                             <td className="p-3 text-center">
                               <div className="flex gap-2 justify-center flex-wrap">
