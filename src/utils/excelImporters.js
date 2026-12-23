@@ -105,6 +105,7 @@ export function readCostDetl(XLSX, wb) {
   const isCustomerRow = (row) => row['Cost Name'] && (row['Date'] || row['Veh '] || row['Chassis No'] || row['Mob No']);
   const skipped = jsonData.filter(r => r['Cost Name'] && !isCustomerRow(r)).map(r => String(r['Cost Name']).trim());
 
+  const NUM = v => parseFloat(v) || 0;
   const rows = jsonData.filter(isCustomerRow).map((row, idx) => ({
     id: idx,
     customerName: row['Cost Name'] || '',
@@ -131,6 +132,9 @@ export function readCostDetl(XLSX, wb) {
     price: parseFloat(row['Price']) || 0,
     insurance: parseFloat(row['Insurance']) || 0,
     rto: parseFloat(row['RTO']) || 0,
+    // 🆕 बिक्री फ़ॉर्म में यही खाने हैं — Excel से भी आएँ, ताकि दोनों तरफ़ एक ही record रहे
+    mfgDate: parseExcelDate(row['Manufac Date']), downPay: NUM(row['Down Pay']), oldVehAmt: NUM(row['Old Veh']), disburse: NUM(row['Disburse']),
+    swAccsr: NUM(row['S W/ Accsr']), helmet: NUM(row['Helmat'] ?? row['Helmet']), fincrPay: NUM(row['Fincr Pay']), loseBaki: NUM(row['Lose /Baki']), ew: NUM(row['1 EW']), gift: String(row['Gift Record'] ?? '').trim(),
   }));
 
   // 📅 तारीख़ जाँच — ख़ाली / शोरूम खुलने (Sep 2024) से पहले / आगे की = Excel में टाइपिंग की ग़लती
@@ -149,13 +153,17 @@ export const costDetlToCustomer = v => ({
   engineNo: v.engineNo, chassisNo: v.chassisNo, registrationNo: v.regNo,
   keyNo: v.keyNo, batteryNo: v.batteryNo, invoiceDate: v.date,
   financeCompany: v.financerName, price: v.price || 0, insurance: v.insurance || 0, rto: v.rto || 0,
+  ...(/^[0-9a-f]{24}$/i.test(String(v.id || '')) ? { _id: v.id } : {}),                          // 🆕 server वाला record — वही बदले
+  ...(v.downPay === undefined ? {} : { mfgDate: v.mfgDate || '', downPay: v.downPay, oldVehAmt: v.oldVehAmt, disburse: v.disburse,
+    swAccsr: v.swAccsr, helmet: v.helmet, fincrPay: v.fincrPay, loseBaki: v.loseBaki, ew: v.ew, gift: v.gift || '' }),
 });
 
 /** इस phone में Vehicle Sales का डेटा + Rate_List दाम रखो (Vehicle Sales पेज यही पढ़ता है) */
 export function storeCostDetlLocally(rows, priceMap) {
   try {
     const models = [...new Set(rows.map(d => d.vehicleModel))].filter(Boolean);
-    localStorage.setItem('vehDashboardData', JSON.stringify(rows));
+    const light = rows.map(({ mfgDate, downPay, oldVehAmt, disburse, swAccsr, helmet, fincrPay, loseBaki, ew, gift, ...r }) => r);      // अंदरूनी हिसाब फ़ोन में नहीं
+    localStorage.setItem('vehDashboardData', JSON.stringify(light));
     localStorage.setItem('vehDashboardModels', JSON.stringify(models));
     if (priceMap && Object.keys(priceMap).length) {
       const old = JSON.parse(localStorage.getItem('sharedRatePrices') || '{}') || {};
@@ -384,16 +392,19 @@ export const IMPORTERS = [
       const list = c.rows.map(costDetlToCustomer);
       let out;
       try {
-        out = await postJSON('/api/customers/sync', { customers: list });
+        out = await postJSON('/api/customers/sync', { customers: list, source: 'excel' });
       } catch (e) {
         // सुरक्षा: नई सूची बहुत छोटी हो तो server मना करता है. आप जान-बूझकर कर रहे हों तो
         // (Customer Management वाले import की तरह) force से — server पहले backup रखता है.
         if (e.status === 409 && window.confirm(`⚠️ ${e.message}\n\nफिर भी Excel वाली सूची से बदलें? (server पहले backup रखता है)`)) {
-          out = await postJSON('/api/customers/sync', { customers: list, force: true });
+          out = await postJSON('/api/customers/sync', { customers: list, source: 'excel', force: true });
         } else throw e;
       }
       window.dispatchEvent(new Event('storage'));
-      return `${out.count ?? c.rows.length} ग्राहक server पर सेव` + (out.warning ? ` (⚠️ ${out.warning})` : '');
+      const kept = out.kept || [];
+      return `${out.count ?? c.rows.length} ग्राहक — ${out.added || 0} नए, ${out.updated || 0} बदले` + (out.removed ? `, ${out.removed} हटे (Excel में नहीं थे)` : '')
+        + (out.filled ? ` · Excel में ख़ाली ${out.filled} खाने ऐप वाले ही रखे` : '')
+        + (kept.length ? ` · 📱 ऐप से भरी ${kept.length} बिक्री Excel में नहीं मिली, रखी गई: ${kept.slice(0, 5).map(k => k.name).join(', ')}${kept.length > 5 ? '…' : ''}` : '');
     },
   },
   {
