@@ -1038,7 +1038,7 @@ export default function StaffManagementPage() {
                           )}
                         </div>
                         <p className="text-blue-200 text-xs mt-0.5">{staff.position} • {staff.phone}</p>
-                        {isAdmin && logins[staff.id] && <p className="text-blue-100 text-xs mt-0.5">🔐 {logins[staff.id].username} · {LOGIN_STATE[logins[staff.id].state]}</p>}
+                        {isAdmin && logins[staff.id] && <p className="text-blue-100 text-xs mt-0.5">🔐 {logins[staff.id].username} · {LOGIN_STATE[logins[staff.id].state]}{logins[staff.id].mail === false && <b className="text-yellow-300"> · ⚠️ ईमेल भरें (login का OTP इसी पर आता है)</b>}</p>}
                       </div>
                       <div className="flex items-center gap-3 flex-shrink-0">
                         <div className="hidden sm:flex gap-4 text-xs text-center">

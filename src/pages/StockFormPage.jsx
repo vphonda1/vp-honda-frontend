@@ -7,11 +7,11 @@
 //   ➖ निकला → stock से घटता है (बिना bill वाला). bill से अपने-आप घटता है — जॉब कार्ड, सर्विस, PDF import.
 // server: routes/stockEntry.js · नियम: utils/stockEntry.js
 // ════════════════════════════════════════════════════════════════════════════
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import { autoDetectCategory } from '../utils/partCategory';
 import ItemPick, { Qty } from '../components/ItemPick';
-import { C, btn, card, grid2, chip, rs, num, today, fmt, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, draft, newId, CopyBtn, useFormNav } from '../components/EntryKit';
+import { C, btn, card, grid2, chip, rs, num, today, fmt, Page, topBtn, Section, F, Money, Err, linkBtn, goField, goTop, draft, newId, CopyBtn, useFormNav, Dock } from '../components/EntryKit';
 
 const KIND = {
   parts: { icon: '🔩', title: 'Parts', color: '#1d4ed8', sheet: 'Parts', supplier: '', other: ['/accessory-form', '🎁 Accessories'] },
@@ -21,12 +21,14 @@ const REASONS = ['गाड़ी के साथ दिया', 'दुका�
 const REMARKS = ['HELMET', 'LEG GUARD', 'MATTY', 'TANK COVER', 'ACTIVA KIT', 'SEAT COVER', 'SIDE STAND'];
 const r2 = n => Math.round(n * 100) / 100;
 const s = v => (v ? String(r2(v)) : '');
+const dayBack = n => new Date(Date.now() + 330 * 60000 - n * 864e5).toISOString().slice(0, 10);
 const calc = l => { const g = num(l.unitPrice) * num(l.qty), d = g * num(l.discPct) / 100, t = g - d, x = t * num(l.gstRate) / 100; return { disc: d, taxable: t, gst: x, total: t + x }; };
 const empty = kind => ({ formId: newId(), dir: 'in', date: today(), supplier: KIND[kind].supplier, billNo: '', lines: [], out: [], cnt: [], reason: REASONS[0], customerName: '', regNo: '' });
 
 export default function StockFormPage({ user, kind = 'parts' }) {
-  const go = useFormNav(), K = KIND[kind], D = useMemo(() => draft(`vpStockDraft-${kind}`), [kind]), owner = user?.role === 'admin';
-  const [f, setF] = useState(() => D.get() || empty(kind));
+  const go = useFormNav(), inDock = useContext(Dock), K = KIND[kind], D = useMemo(() => draft(`vpStockDraft-${kind}`), [kind]), owner = user?.role === 'admin';
+  // अधूरा फ़ॉर्म वापस आए तो भी तारीख़ आज की — कल का अधूरा आज पुरानी तारीख़ में सेव न हो जाए
+  const [f, setF] = useState(() => { const o = D.get(); return o ? { ...o, date: o.day === today() ? o.date : today() } : empty(kind); });
   const [op, setOp] = useState(null);
   const [recent, setRecent] = useState([]);
   const [left, setLeft] = useState([]);
@@ -41,18 +43,18 @@ export default function StockFormPage({ user, kind = 'parts' }) {
     if (owner) apiFetch(`/api/entry/stock/left?kind=${kind}`).then(setLeft).catch(() => {});
   }, [kind, owner]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (!done && (f.lines.length || f.out.length || f.cnt?.length)) D.set(f); }, [f, done, D]);
+  useEffect(() => { if (!done && (f.lines.length || f.out.length || f.cnt?.length)) D.set({ ...f, day: today() }); }, [f, done, D]);
 
   const items = useMemo(() => (op ? (kind === 'acc' ? op.items.filter(x => x.acc) : op.items.filter(x => !x.acc)) : null), [op, kind]);
-  const top = useMemo(() => (items || []).filter(x => x.last).sort((a, b) => String(b.last.date).localeCompare(String(a.last.date))), [items]);
+  const top = useMemo(() => (items || []).filter(x => x.last).sort((a, b) => (b.n || 0) - (a.n || 0) || String(b.last.date).localeCompare(String(a.last.date))), [items]);
   const fresh = () => { D.clear(); setF({ ...empty(kind), dir: f.dir }); setDone(null); setErr(''); load(); goTop(); };
 
   /** चुनते ही पिछली ख़रीद का दाम, छूट, GST भर जाए */
   const add = x => {
-    const l = x.last || {}, gst = l.gst || x.gst || 18, mrp = x.mrp || l.mrp || 0, unit = l.unit && l.mrp ? l.unit * mrp / l.mrp : mrp / (1 + gst / 100);
-    set({ lines: [...f.lines, { id: newId(), partId: x.id, code: x.code, name: x.name, hsn: x.hsn || '', mrp: s(mrp), oldMrp: x.id ? x.mrp : 0, unitPrice: s(unit), auto: true, ratio: mrp ? unit / mrp : 1 / 1.18, qty: '1', uom: l.uom || 'Nos', discPct: s(l.disc ?? op?.disc), gstRate: String(gst), remark: l.remark || '', setMrp: true }] });
+    const l = x.last || {}, gst = x.last && l.gst !== undefined ? l.gst : x.gst || 18, mrp = x.mrp || l.mrp || 0, unit = l.unit ? (l.mrp && mrp ? l.unit * mrp / l.mrp : l.unit) : mrp / (1 + gst / 100);      // बाहर के माल (RAJ/Akash) में MRP नहीं, सीधा दाम
+    set({ lines: [...f.lines, { id: newId(), partId: x.id, code: x.code, name: x.name, hsn: x.hsn || '', mrp: s(mrp), oldMrp: x.id ? x.mrp : 0, unitPrice: s(unit), auto: true, ratio: mrp ? unit / mrp : 1 / 1.18, stock: x.stock || 0, qty: '', uom: l.uom || 'Nos', discPct: s(l.disc ?? op?.disc), gstRate: String(gst), remark: l.remark || '', setMrp: true }] });
   };
-  const addNew = q => { const code = /\d/.test(q) && !/\s/.test(q.trim()); set({ lines: [...f.lines, { id: newId(), partId: '', isNew: true, code: code ? q.trim().toUpperCase() : '', name: code ? '' : q.trim().toUpperCase(), hsn: '', mrp: '', oldMrp: 0, unitPrice: '', auto: true, ratio: 1 / 1.18, qty: '1', uom: 'Nos', discPct: s(op?.disc), gstRate: '18', remark: '', setMrp: true }] }); };
+  const addNew = q => { const code = /\d/.test(q) && !/\s/.test(q.trim()); set({ lines: [...f.lines, { id: newId(), partId: '', isNew: true, code: code ? q.trim().toUpperCase() : '', name: code ? '' : q.trim().toUpperCase(), hsn: '', mrp: '', oldMrp: 0, unitPrice: '', auto: true, ratio: 1 / 1.18, qty: '', uom: 'Nos', discPct: s(op?.disc), gstRate: '18', remark: '', setMrp: true }] }); };
   const edit = (i, o) => set({ lines: f.lines.map((l, j) => {
     if (j !== i) return l;
     const n = { ...l, ...o };
@@ -99,7 +101,7 @@ export default function StockFormPage({ user, kind = 'parts' }) {
   };
   const inExcel = async g => { try { await apiPost('/api/entry/stock/in-excel', { group: g.group }); load(); } catch (e) { window.alert(e.message); } };
 
-  const head = { icon: K.icon, title: `${K.title} — आया / निकला`, color: K.color, sub: 'stock, Parts list और P&L अपने-आप', right: <><button onClick={() => go('/parts')} style={topBtn}>📦 Parts list</button><button onClick={() => go(K.other[0])} style={topBtn}>{K.other[1]}</button></> };
+  const head = { icon: K.icon, title: `${K.title} का stock`, color: K.color, sub: 'part चुनें → मात्रा लिखें → सेव', right: <><button onClick={() => go(kind === 'acc' ? '/parts?tab=acc' : '/parts?tab=buy')} style={topBtn}>📄 पूरी sheet और सारांश</button><button onClick={() => go(K.other[0])} style={topBtn}>{K.other[1]}</button></> };
   const more = (
     <>
       {owner && left.length > 0 && (
@@ -137,19 +139,28 @@ export default function StockFormPage({ user, kind = 'parts' }) {
 
   return (
     <Page {...head}>
-      <Seg v={f.dir} set={v => set({ dir: v })} options={[['in', '➕ आया'], ['out', '➖ निकला'], ['count', '🔢 गिनती']]} />
+      <div role="radiogroup" aria-label="क्या करना है" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 10, marginRight: inDock || window.innerWidth > 900 ? 0 : 60 }}>
+        {[['in', '➕', 'माल आया', 'stock बढ़ेगा', C.green], ['out', '➖', 'माल निकला', 'stock घटेगा', '#b91c1c'], ['count', '🔢', 'गिनकर भरें', 'जितना रखा है', C.blue]].map(([v, ic, t, sub, col]) => (
+          <button key={v} type="button" role="radio" aria-checked={f.dir === v} onClick={() => set({ dir: v })} style={{ background: f.dir === v ? col : '#fff', color: f.dir === v ? '#fff' : C.ink, border: `2px solid ${f.dir === v ? col : C.line}`, borderRadius: 12, padding: '9px 4px', cursor: 'pointer', textAlign: 'center' }}>
+            <span style={{ fontSize: 17 }}>{ic}</span><span style={{ display: 'block', fontWeight: 900, fontSize: 13.5 }}>{t}</span><span style={{ display: 'block', fontSize: 11.5, opacity: .85 }}>{sub}</span></button>))}
+      </div>
       {f.dir === 'count' ? <Count kind={kind} items={items} list={f.cnt || []} set={cnt => set({ cnt })} /> : f.dir === 'in' ? (
         <>
-          <Section n="1" title="bill">
-            <div style={grid2}><F name="date" l="तारीख़" need type="date" max={today()} v={f.date} set={v => set({ date: v })} /><F l="bill नंबर" v={f.billNo} set={v => set({ billNo: v })} /></div>
-            <F l="किससे आया" v={f.supplier} set={v => set({ supplier: v.toUpperCase() })} list={`sup-${kind}`} />
-            <datalist id={`sup-${kind}`}>{[...new Set([...(kind === 'acc' ? ['SURANA', 'SAHU'] : []), ...(op?.suppliers || [])])].map(x => <option key={x} value={x} />)}</datalist>
-          </Section>
-          <Section n="2" title="सामान">
+          <Section n="1" title={f.lines.length ? 'क्या आया और कितना' : 'कौन-सी चीज़ आई?'}>
             {f.lines.map((l, i) => <Line key={l.id} l={l} i={i} kind={kind} remarks={op?.remarks} edit={o => edit(i, o)} drop={() => set({ lines: f.lines.filter((_, j) => j !== i) })} />)}
-            {f.lines.length > 0 && <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 0 6px' }}>इसी bill में और</div>}
+            {f.lines.length > 0 && <div style={{ fontSize: 13, fontWeight: 800, margin: '4px 0 6px' }}>और कुछ आया हो तो यहाँ जोड़ें</div>}
             <ItemPick items={items} top={f.lines.length ? [] : top} pick={add} onNew={addNew} placeholder={kind === 'acc' ? '🔍 जैसे Helmet, Front Pipe' : '🔍 नाम या part code'} />
           </Section>
+          {f.lines.length > 0 && <Section n="2" title="कब आया?">
+            <div data-f="date" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[[today(), 'आज'], [dayBack(1), 'कल']].map(([d, t]) => <button key={d} type="button" aria-pressed={f.date === d} onClick={() => set({ date: d })} style={chip(f.date === d)}>{t}, {fmt(d)}</button>)}
+              <input type="date" aria-label="दूसरी तारीख़" max={today()} value={f.date} onChange={e => set({ date: e.target.value || today() })} style={{ border: `1px solid ${C.line}`, borderRadius: 9, padding: '8px', fontSize: 15, background: '#fff', color: C.ink }} />
+            </div>
+            <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 13.5, color: C.blue }}>bill नंबर और किससे आया{f.supplier ? ` (${f.supplier})` : ''} — मर्ज़ी हो तो</summary>
+              <div style={{ ...grid2, marginTop: 8 }}><F l="bill नंबर" v={f.billNo} set={v => set({ billNo: v })} /><F l="किससे आया" v={f.supplier} set={v => set({ supplier: v.toUpperCase() })} list={`sup-${kind}`} /></div>
+              <datalist id={`sup-${kind}`}>{[...new Set([...(kind === 'acc' ? ['SURANA', 'SAHU'] : ['HONDA', 'RAJ', 'AKASH']), ...(op?.suppliers || [])])].map(x => <option key={x} value={x} />)}</datalist>
+            </details>
+          </Section>}
           {f.lines.length > 0 && <div style={{ ...card, background: C.soft, fontSize: 14 }}>{sum.qty} नग · Taxable {rs(sum.taxable)} · GST {rs(sum.gst)}<div>bill का कुल: <b style={{ fontSize: 20 }}>{rs(sum.total)}</b></div></div>}
         </>
       ) : (
@@ -169,7 +180,7 @@ export default function StockFormPage({ user, kind = 'parts' }) {
         </Section>
       )}
       <Err>{err}</Err>
-      <button onClick={save} disabled={busy} style={{ ...btn(f.dir === 'out' ? '#b91c1c' : C.green), width: '100%', fontSize: 17, padding: 14, marginBottom: 12 }}>{busy ? '⏳ सेव हो रहा है…' : f.dir === 'count' ? '✅ यही stock सेव करें' : f.dir === 'in' ? '✅ सेव करें, stock में जोड़ें' : '✅ सेव करें, stock से घटाएँ'}</button>
+      <button onClick={save} disabled={busy} style={{ ...btn(f.dir === 'out' ? '#b91c1c' : C.green), width: '100%', fontSize: 17, padding: 14, marginBottom: 12 }}>{busy ? '⏳ सेव हो रहा है…' : f.dir === 'count' ? '✅ यही stock सेव करें' : f.dir === 'in' ? (sum.qty ? `✅ ${sum.qty} नग stock में जोड़ें` : '✅ stock में जोड़ें') : '✅ सेव करें, stock से घटाएँ'}</button>
       {more}
     </Page>
   );
@@ -196,6 +207,7 @@ function Count({ kind, items, list, set }) {
 }
 
 function Line({ l, i, kind, remarks, edit, drop }) {
+  const [open, setOpen] = useState(!!l.isNew || !(num(l.unitPrice) > 0));
   const c = calc(l), up = num(l.mrp) > 0 && l.oldMrp > 0 && num(l.mrp) !== l.oldMrp;
   return (
     <div data-f={`line${i}`} style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 10px 6px', marginBottom: 10, background: C.soft }}>
@@ -204,13 +216,18 @@ function Line({ l, i, kind, remarks, edit, drop }) {
         <button type="button" onClick={drop} aria-label="हटाएँ" style={{ background: 'none', border: 'none', color: C.sub, cursor: 'pointer', fontSize: 16, padding: 4 }}>✕</button>
       </div>
       {l.isNew && <><F l="नाम" need v={l.name} set={v => edit({ name: v.toUpperCase() })} /><div style={grid2}><F l="Part Code" v={l.code} set={v => edit({ code: v.toUpperCase() })} /><F l="HSN Code" inputMode="numeric" v={l.hsn} set={v => edit({ hsn: v })} /></div></>}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-        <F l="मात्रा" need inputMode="numeric" v={l.qty} set={v => edit({ qty: v.replace(/\D/g, '') })} /><Money l="MRP" v={l.mrp} set={v => edit({ mrp: v })} /><Money l="छूट %" v={l.discPct} set={v => edit({ discPct: v })} />
-        <Money l="Unit Price" v={l.unitPrice} set={v => edit({ unitPrice: v, auto: false })} /><Money l="GST %" v={l.gstRate} set={v => edit({ gstRate: v })} /><F l="UoM" v={l.uom} set={v => edit({ uom: v })} />
+      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+        <div style={{ flex: '0 0 120px' }}><F l="कितने नग आए" need inputMode="numeric" v={l.qty} set={v => edit({ qty: v.replace(/\D/g, '') })} placeholder="10" autoFocus={!l.qty} style={{ fontSize: 20, fontWeight: 900, textAlign: 'center' }} /></div>
+        <div style={{ fontSize: 13, color: C.sub, paddingBottom: 12, minWidth: 0 }}>{!l.isNew && <b style={{ color: C.ink, fontSize: 14 }}>stock {l.stock || 0} → {(l.stock || 0) + num(l.qty)}</b>}<div>{num(l.unitPrice) > 0 ? `दाम ${rs(num(l.unitPrice))}${num(l.discPct) ? `, छूट ${l.discPct}%` : ''}` : 'दाम नीचे भरें'}</div></div>
       </div>
-      {kind === 'acc' && <><F l="Remark" v={l.remark} set={v => edit({ remark: v.toUpperCase() })} list="acc-rem" />{i === 0 && <datalist id="acc-rem">{[...new Set([...(remarks || []), ...REMARKS])].map(x => <option key={x} value={x} />)}</datalist>}</>}
+      {!open && <button type="button" onClick={() => setOpen(true)} style={{ ...linkBtn, fontSize: 13, padding: '0 0 6px' }}>दाम, MRP, छूट या GST बदलें</button>}
+      {open && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+        <Money l="MRP" v={l.mrp} set={v => edit({ mrp: v })} /><Money l="छूट %" v={l.discPct} set={v => edit({ discPct: v })} />
+        <Money l="Unit Price" v={l.unitPrice} set={v => edit({ unitPrice: v, auto: false })} /><Money l="GST %" v={l.gstRate} set={v => edit({ gstRate: v })} /><F l="UoM" v={l.uom} set={v => edit({ uom: v })} />
+      </div>}
+      {kind === 'acc' && open && <><F l="Remark" v={l.remark} set={v => edit({ remark: v.toUpperCase() })} list="acc-rem" />{i === 0 && <datalist id="acc-rem">{[...new Set([...(remarks || []), ...REMARKS])].map(x => <option key={x} value={x} />)}</datalist>}</>}
       {up && <label style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 13, fontWeight: 700, color: C.amber, marginBottom: 6 }}><input type="checkbox" checked={l.setMrp} onChange={e => edit({ setMrp: e.target.checked })} style={{ width: 18, height: 18 }} />MRP {rs(l.oldMrp)} → {rs(num(l.mrp))}: Parts list में भी बदलें</label>}
-      <div style={{ fontSize: 13, color: C.sub, paddingBottom: 4 }}>छूट {rs(c.disc)} · Taxable {rs(c.taxable)} · GST {rs(c.gst)} · <b style={{ color: C.ink, fontSize: 15 }}>कुल {rs(c.total)}</b></div>
+      <div style={{ fontSize: 13, color: C.sub, paddingBottom: 4 }}>{open && <>छूट {rs(c.disc)} · </>}Taxable {rs(c.taxable)} · GST {rs(c.gst)} · <b style={{ color: C.ink, fontSize: 15 }}>कुल {rs(c.total)}</b></div>
     </div>
   );
 }

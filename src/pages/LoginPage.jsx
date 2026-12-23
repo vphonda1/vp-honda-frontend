@@ -227,6 +227,7 @@ export default function LoginPage({ onLogin }) {
   const first = run(async () => {
     match2();
     const d = await authPost('/account/save', { old: f.password, password: f.new1, ...(f.user2.trim() ? { username: f.user2 } : {}), endpoint: await pushEndpoint() });
+    if (d.needOtp) { go('login'); throw new Error('OTP का समय निकल गया। उसी password से दोबारा login करें, नया OTP आएगा।'); }
     enter(d.session);
   });
 
@@ -276,7 +277,7 @@ export default function LoginPage({ onLogin }) {
           {step === 'otp' && (
             <form onSubmit={verify} className="space-y-4">
               <div className="text-sm text-gray-700">
-                {!otp.reset && <p className="mb-1">यह फ़ोन नया है, इसलिए OTP चाहिए।</p>}
+                {!otp.reset && <p className="mb-1">password सही है। अब OTP डालें, तभी login होगा।</p>}
                 OTP यहाँ गया है:
                 <ul className="mt-1 space-y-1">{(otp.sent || []).map(x => <li key={x} className="font-bold">✅ {x}</li>)}</ul>
               </div>

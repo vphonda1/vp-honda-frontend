@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
-// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|list|moves|vehicles   ?q=   ?part=
-//   📊 डैशबोर्ड · 📦 Parts सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx)
+// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|buy|acc|list|moves|vehicles   ?q=   ?part=
+//   📊 डैशबोर्ड · 🔩 Parts ख़रीद · 🎁 Accessories · 📦 stock सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx, BuyBook.jsx)
 // ऐप में stock की एक ही संख्या है — फ़ॉर्म, जॉब कार्ड, PDF, Excel, बिक्री सब यही बदलते हैं और यहीं दिखता है.
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useState } from 'react';
@@ -11,9 +11,10 @@ import { autoDetectCategory } from '../utils/partCategory';
 import { checkOwner } from '../utils/authClient';   // 🔐 password सर्वर पर जाँचा जाता है
 import { C, btn, card, chip, fld, topBtn, Err } from '../components/EntryKit';
 import { useInventory, InvBoard, InvMoves, VehicleBook, PartSheet, StateTag, stateOf } from '../components/Inventory';
+import BuyBook from '../components/BuyBook';
 
 const CATS = ['Engine', 'Electrical', 'Filters', 'Consumables', 'Brakes', 'Suspension', 'Bearings', 'Tyres', 'Body Parts', 'Hardware', 'Transmission', 'Accessory', 'Other'];
-const TABS = [['board', '📊 डैशबोर्ड'], ['list', '📦 Parts सूची'], ['moves', '🔄 आना-जाना'], ['vehicles', '🏍️ गाड़ी-वार सर्विस']];
+const TABS = [['board', '📊 डैशबोर्ड'], ['buy', '🔩 Parts ख़रीद'], ['acc', '🎁 Accessories'], ['list', '📦 stock सूची'], ['moves', '🔄 आना-जाना'], ['vehicles', '🏍️ गाड़ी-वार सर्विस']];
 const SHOW = [['all', 'सब'], ['out', '✖ ख़त्म'], ['low', '⚠ कम'], ['est', '≈ गिनना बाक़ी'], ['acc', '🎁 Accessories']];
 const PER = 25;
 const blank = { partNo: '', description: '', hsnCode: '', category: '', mrp: '', unitPrice: '', stock: '' };
@@ -73,6 +74,7 @@ export default function PartsManagement({ user }) {
 
         {data && tab === 'board' && (data.parts.length || data.recent.length ? <InvBoard data={data} open={setOpen} show={showFrom} />
           : <section style={card}><b>अभी कोई part नहीं है।</b><p style={small}>इंपोर्ट केंद्र में Veh_Details Excel चुनें — Parts, Accessories और bill एक साथ आ जाएँगे और list अपने-आप बनेगी।</p><button onClick={() => nav('/data-import')} style={btn(C.green)}>📥 इंपोर्ट केंद्र खोलें</button></section>)}
+        {(tab === 'buy' || tab === 'acc') && <BuyBook key={tab} kind={tab === 'acc' ? 'acc' : 'parts'} open={setOpen} />}
         {tab === 'moves' && <InvMoves key={dir} start={dir} />}
         {tab === 'vehicles' && <VehicleBook start={sp.get('q') || ''} />}
 
