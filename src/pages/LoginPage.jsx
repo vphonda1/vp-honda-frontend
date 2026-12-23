@@ -265,7 +265,7 @@ export default function LoginPage({ onLogin }) {
 
           {step === 'forgot' && (
             <form onSubmit={forgot} className="space-y-4">
-              <Field label="Username या मोबाइल नंबर" hint="OTP आपके जुड़े हुए फ़ोन पर notification से आएगा। स्टाफ़ का OTP मालिक के फ़ोन पर भी जाता है।">
+              <Field label="Username या मोबाइल नंबर" hint="स्टाफ़ का OTP ईमेल पर आता है। ईमेल न जा पाए तो मालिक की ऐप पर।">
                 <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus className={INPUT} />
               </Field>
               <Captcha cap={cap} reload={loadCap} value={f.cap} onChange={set('cap')} />
@@ -280,6 +280,7 @@ export default function LoginPage({ onLogin }) {
                 {!otp.reset && <p className="mb-1">password सही है। अब OTP डालें, तभी login होगा।</p>}
                 OTP यहाँ गया है:
                 <ul className="mt-1 space-y-1">{(otp.sent || []).map(x => <li key={x} className="font-bold">✅ {x}</li>)}</ul>
+                {(otp.sent || []).some(x => /^ईमेल/.test(x)) && <p className="mt-1 text-xs text-gray-600">ईमेल न दिखे तो Spam में भी देखें।</p>}
               </div>
               <Field label="6 अंक का OTP" hint="10 मिनट तक चलेगा">
                 <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={f.code} onChange={e => set('code')(e.target.value.replace(/\D/g, ''))}
