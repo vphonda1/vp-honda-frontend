@@ -1,0 +1,86 @@
+// ════════════════════════════════════════════════════════════════════════════
+// src/components/EntryKit.jsx — 🆕 ✍️ बिक्री और सर्विस फ़ॉर्म के साझा हिस्से
+// ════════════════════════════════════════════════════════════════════════════
+import { useState } from 'react';
+
+export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
+export const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' });
+export const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
+export const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '10px', fontSize: 16, background: '#fff', color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3, fontFamily: 'inherit' };      // 16px — iPhone पर zoom न हो
+export const grid2 = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 };
+export const chip = on => ({ ...btn(on ? C.ink : '#fff', on ? '#fff' : C.ink, on ? C.ink : C.line), padding: '8px 11px', fontSize: 13 });
+export const rs = n => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN')}`;
+export const num = v => Number(String(v ?? '').replace(/[₹,\s]/g, '')) || 0;
+export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const MON = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
+export const fmt = s => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : '—');
+export const daysAgo = s => (s ? Math.round((Date.parse(today()) - Date.parse(s)) / 864e5) : null);
+
+export function Page({ icon, title, sub, color, right, children }) {
+  return (
+    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
+      <div style={{ maxWidth: 760, margin: '0 auto' }}>
+        <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${color})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
+          <div style={{ paddingRight: 54 }}>
+            <div style={{ fontSize: 19, fontWeight: 900 }}>{icon} {title}</div>
+            {sub && <div style={{ fontSize: 12, opacity: .9 }}>{sub}</div>}
+          </div>
+          {right && <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>{right}</div>}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+export const topBtn = { ...btn('rgba(255,255,255,.15)', '#fff', 'rgba(255,255,255,.35)'), padding: '7px 11px', fontSize: 13 };
+
+export function Section({ n, title, children, id }) {
+  return <section id={id} style={card}><h2 style={{ fontWeight: 900, fontSize: 16, margin: '0 0 8px' }}>{n && <span style={{ color: C.red }}>{n}. </span>}{title}</h2>{children}</section>;
+}
+/** label + input. bad = इसी खाने में गड़बड़ी */
+export function F({ l, need, v, set, bad, hint, name, ...p }) {
+  return (
+    <label data-f={name} style={{ fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 9, minWidth: 0 }}>{l}{need && <span style={{ color: C.red }}> *</span>}
+      <input value={v ?? ''} onChange={e => set(e.target.value)} aria-invalid={!!bad} autoComplete="off" {...p} style={{ ...fld, ...(bad ? { border: `2px solid ${C.red}` } : {}), ...(p.style || {}) }} />
+      {hint && <span style={{ fontSize: 11.5, fontWeight: 600, color: C.sub, display: 'block', marginTop: 2 }}>{hint}</span>}
+    </label>
+  );
+}
+export const Money = p => <F type="text" inputMode="decimal" {...p} />;
+export function Pick({ l, need, v, set, options, bad, name, blank = '— चुनें —' }) {
+  return (
+    <label data-f={name} style={{ fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 9, minWidth: 0 }}>{l}{need && <span style={{ color: C.red }}> *</span>}
+      <select value={v ?? ''} onChange={e => set(e.target.value)} aria-invalid={!!bad} style={{ ...fld, ...(bad ? { border: `2px solid ${C.red}` } : {}) }}>
+        <option value="">{blank}</option>
+        {v && !options.includes(v) && <option value={v}>{v}</option>}
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+}
+export const Seg = ({ v, set, options }) => (
+  <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{options.map(([k, l]) => <button key={k} type="button" aria-pressed={v === k} onClick={() => set(k)} style={{ ...chip(v === k), flex: 1, padding: '10px 6px' }}>{l}</button>)}</div>
+);
+export const Err = ({ children }) => (children ? <div role="alert" style={{ color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '9px 11px', fontWeight: 800, fontSize: 14, marginBottom: 10 }}>⚠️ {children}</div> : null);
+export const linkBtn = { background: 'none', border: 'none', color: C.blue, fontWeight: 800, cursor: 'pointer', padding: '4px 0', textDecoration: 'underline', fontSize: 13.5, textAlign: 'left' };
+
+/** जिस खाने में गड़बड़ी है वहाँ ले जाओ */
+export const goField = name => setTimeout(() => { const el = document.querySelector(`[data-f="${name}"]`); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.querySelector('input,select,textarea')?.focus({ preventScroll: true }); }, 60);
+
+/** अधूरा फ़ॉर्म — app के इसी tab में (ग्राहक का आधार फ़ोन में हमेशा के लिए न पड़ा रहे) */
+export const draft = key => ({
+  get: () => { try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch { return null; } },
+  set: v => { try { sessionStorage.setItem(key, JSON.stringify(v)); } catch { /* */ } },
+  clear: () => { try { sessionStorage.removeItem(key); } catch { /* */ } },
+});
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export function CopyBtn({ text, children }) {
+  const [ok, setOk] = useState(false);
+  const go = async () => {
+    try { await navigator.clipboard.writeText(text); }
+    catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    setOk(true); setTimeout(() => setOk(false), 2500);
+  };
+  return <button type="button" onClick={go} style={{ ...btn(ok ? C.green : C.navy), flex: 1 }}>{ok ? '✅ कॉपी हो गया' : children}</button>;
+}

@@ -55,6 +55,9 @@ export default function Navbar({ user, onLogout }) {
     window.addEventListener('vp-account', f);
     return () => window.removeEventListener('vp-account', f);
   }, []);
+  // 🆕 laptop की चौड़ाई में जितने links आएँ उतने ही सीधे; बाक़ी "और" में (पहले पट्टी स्क्रीन से बाहर चली जाती थी)
+  const [winW, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const navRef = useRef(null);
   const location = useLocation();
   // ⚠️ अब कुछ links में ?tab= भी है (Dashboard के tabs), इसलिए pathname + search दोनों देखें
@@ -106,6 +109,25 @@ export default function Navbar({ user, onLogout }) {
     { label:'Admin',           path:'/admin',               show: isAdmin, icon:'⚙️' },
     { label:'Diagnostic',      path:'/diagnostic',          show: isAdmin, icon:'🔍' },
   ].filter(i => i.show);
+
+  // logo + मदद + दो icon + Smart/Manage/और + दाईं ओर के बटन ≈ 900px; बाक़ी जगह links के लिए
+  let room = winW - 900, fit = 0;
+  while (fit < mainItems.length && (room -= 40 + mainItems[fit].label.length * 6.6) >= 0) fit += 1;
+  const moreItems = mainItems.slice(fit);
+
+  // ── 🆕 ✍️ हर पेज के ऊपर दो icon — दबाते ही फ़ॉर्म (ढूँढना न पड़े) ─────────────────
+  const quick = [['/sale-form', '🏍️', 'बिक्री', 'नई बिक्री का फ़ॉर्म'], ['/service-form', '🔧', 'सर्विस', 'सर्विस का फ़ॉर्म']];
+  const QuickForms = () => (
+    <div className="flex items-center gap-1.5 flex-shrink-0">
+      {quick.map(([to, icon, label, title]) => (
+        <Link key={to} to={to} title={title} aria-label={title} onClick={() => setOpen(false)}
+          style={{ width: 46, height: 40, borderRadius: 11, background: isActive(to) ? '#fde68a' : '#fff', color: '#0f172a', textDecoration: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1, boxShadow: '0 2px 8px rgba(0,0,0,.25)', position: 'relative' }}>
+          <span style={{ fontSize: 17 }}>{icon}</span><span style={{ fontSize: 10, fontWeight: 900, marginTop: 2 }}>{label}</span>
+          <span aria-hidden="true" style={{ position: 'absolute', top: -4, right: -4, width: 15, height: 15, borderRadius: 8, background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>+</span>
+        </Link>
+      ))}
+    </div>
+  );
 
   // ── Dropdown component with absolute positioning (no gap) ─────────────────
   const Dropdown = ({ label, icon, items, id }) => {
@@ -279,11 +301,13 @@ function SyncStatus() {
               <span className="text-white font-black text-sm hidden sm:block">VP Honda</span>
             </Link>
             <HelpButton open={helpOpen} onClick={() => { setHelpOpen(o => !o); setOpen(false); }} />
+            {isStaff && <div className="hidden lg:block"><QuickForms /></div>}
           </div>
 
           {/* Desktop nav */}
           <div className="hidden lg:flex items-center gap-0.5 flex-1 mx-3" style={{ overflow: "visible" }}>
-            {mainItems.map(item => <NavLink key={item.path} item={item} />)}
+            {mainItems.slice(0, fit).map(item => <NavLink key={item.path} item={item} />)}
+            {moreItems.length > 0 && <Dropdown label="और" icon="☰" items={moreItems} id="more" />}
             {smartItems.length > 0 && <Dropdown label="Smart" icon="⚡" items={smartItems} id="smart" />}
             {manageItems.length > 0 && <Dropdown label="Manage" icon="⚙️" items={manageItems} id="manage" />}
           </div>
@@ -311,6 +335,7 @@ function SyncStatus() {
           {/* Mobile — offline/sync बिल्ला + hamburger */}
           <div className="lg:hidden flex items-center gap-1.5">
             <SyncStatus />
+            {isStaff && <QuickForms />}
           <button onClick={() => setOpen(!open)} className="p-2 rounded hover:bg-white/20 text-white">
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
