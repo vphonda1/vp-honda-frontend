@@ -69,8 +69,11 @@ export const cacheInvoices = (list) => {
   } catch { /* जगह भर गई हो तो server वाली सूची काफ़ी है */ }
 };
 
-const partKey = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** "15412-K0N-DO1" = "15412-K0N-D01" — O और 0 एक ही मानो (backend utils/partStock.js जैसा) */
+const partKey = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0');
 export { partKey };
+/** 🧽 धुलाई, मज़दूरी, consumable, free service — इनका stock नहीं होता (backend utils/partStock.js isWork की ही copy) */
+export const isWork = (no, name = '') => /^(CON?SU?|COSU|CONSE)|^SERVICE ?CH|^LABOU?R|^WS ?\(|^CHN$/i.test(String(no || '').trim()) || /^(CONSU|CONSE|LABOU?R|WASHING|FREE SERVICE|SERVICE CHARGE|CHN ?CLEAN|CHAIN CLEANING)/i.test(String(name || '').trim());
 
 /** पुराना PDF-parser कभी-कभी "Service KM" (जैसे 7648) को मात्रा समझ लेता था */
 export const itemQty = (it) => {
