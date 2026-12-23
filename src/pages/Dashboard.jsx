@@ -601,6 +601,8 @@ export default function Dashboard({ user }) {
 
   // ── Quick actions ────────────────────────────────────────────────────────
   const quickActions = [
+    { icon:Plus,          label:'नई बिक्री',   path:'/sale-form',          color:C.red },
+    { icon:Wrench,        label:'सर्विस दर्ज',  path:'/service-form',       color:C.green },
     { icon:Plus,          label:'नया ग्राहक',  path:'/new-customers',      color:C.red },
     { icon:FileText,      label:'नया Invoice', path:'/invoice-management', color:C.blue },
     { icon:Wrench,        label:'Job Card',    path:'/job-cards',          color:C.amber },

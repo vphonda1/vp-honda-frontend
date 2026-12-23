@@ -118,7 +118,7 @@ export default function DataImportCenter({ user }) {
   const runAll = async () => {
     if (!chosen.length) return;
     if (!window.confirm(`इन ${chosen.length} हिस्सों को Excel से अपडेट करें?\n\n` + chosen.map(im => '• ' + im.title).join('\n')
-      + '\n\nग्राहक, पुरानी गाड़ियाँ और P&L — Excel जैसे हो जाएँगे (server पहले backup रखता है).')) return;
+      + '\n\nपुरानी गाड़ियाँ और P&L — Excel जैसे हो जाएँगे.\nग्राहक — Excel में जो बदला वही बदलेगा; फ़ॉर्म से भरी बिक्री बनी रहेगी (server पहले backup रखता है).')) return;
     setRunning(true);
     const st = {};
     const done = [];
@@ -318,7 +318,8 @@ export default function DataImportCenter({ user }) {
           <p style={{ margin:'0 0 6px', fontWeight:800, fontSize:13 }}>ℹ️ ध्यान दें</p>
           <ul style={{ margin:0, paddingLeft:18, color:C.muted, fontSize:12, lineHeight:1.7 }}>
             <li>क्रम अपने आप सही रहता है: पहले दाम, फिर ग्राहक (बिक्री), फिर स्टॉक — ताकि बिकी गाड़ियाँ स्टॉक से हटें.</li>
-            <li>ग्राहक, पुरानी गाड़ियाँ और P&amp;L Excel जैसे हो जाते हैं. ग्राहक बदलने से पहले server अपने आप backup रखता है.</li>
+            <li>पुरानी गाड़ियाँ और P&amp;L Excel जैसे हो जाते हैं.</li>
+            <li>ग्राहक: वही गाड़ी हो तो उसी record पर Excel का data लिखा जाता है, दूसरा नहीं बनता. Excel का खाना ख़ाली हो तो फ़ॉर्म में भरा बना रहता है. फ़ॉर्म से भरी जो बिक्री Excel में नहीं है, वह भी बनी रहती है. बदलने से पहले server backup रखता है.</li>
             <li>Excel से Parts में सिर्फ़ नए part जुड़ते हैं — किसी part का stock नहीं बदलता. stock पार्ट्स bill से घटता है.</li>
             <li>"🔍 कॉलम ख़ुद मिलाएँ" — स्टॉक और P&amp;L के लिए वही पुरानी जाँच वाली स्क्रीन: कॉलम हाथ से चुनना, sheet जोड़ना/बदलना.</li>
           </ul>

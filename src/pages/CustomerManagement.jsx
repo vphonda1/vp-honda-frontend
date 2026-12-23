@@ -66,7 +66,7 @@ export default function CustomerManagement({ user }) {
     return [...list].sort((a, b) => {
       // ✅ FIX: safe date comparison — NaN से crash नहीं होगा
       const getTs = (c) => {
-        const d = c.createdAt || c.date || c.linkedVehicle?.purchaseDate || '';
+        const d = c.linkedVehicle?.purchaseDate || c.date || c.createdAt || '';      // 🆕 बिक्री की तारीख़ से (import की तारीख़ सबकी एक होती है)
         if (!d) return 0;
         const ts = new Date(d).getTime();
         return isNaN(ts) ? 0 : ts;
@@ -174,6 +174,7 @@ export default function CustomerManagement({ user }) {
   const syncCustomersToMongo = async (custList) => {
     try {
       const syncData = custList.map(c => ({
+        ...(/^[0-9a-f]{24}$/i.test(String(c._id || '')) ? { _id: c._id } : {}),
         customerName: c.name,
         fatherName: c.fatherName,
         phone: c.phone,
@@ -217,12 +218,12 @@ export default function CustomerManagement({ user }) {
       return;
     }
     try {
-      let updatedList;
+      let updatedList, changed = formData;
       if (editingId && editingId !== 'view') {
         await fetch(api(`/api/customers/${editingId}`), {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData)
         });
-        updatedList = customers.map(c => c._id === editingId ? { ...c, ...formData, linkedVehicle: { ...c.linkedVehicle, ...formData.linkedVehicle } } : c);
+        updatedList = customers.map(c => c._id === editingId ? (changed = { ...c, ...formData, linkedVehicle: { ...c.linkedVehicle, ...formData.linkedVehicle } }) : c);
       } else {
         await fetch(api('/api/customers'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(formData)
@@ -232,7 +233,7 @@ export default function CustomerManagement({ user }) {
       const sorted = sortByNewest(updatedList);
       setCustomers(sorted);
       localStorage.setItem('sharedCustomerData', JSON.stringify(sorted));
-      await syncCustomersToMongo(sorted);
+      await syncCustomersToMongo([changed]);        // 🆕 सिर्फ़ बदला हुआ — पूरी सूची नहीं (दूसरे फ़ोन की नई बिक्री सुरक्षित)
       setShowForm(false);
       setEditingId(null);
       resetForm();
@@ -304,7 +305,6 @@ export default function CustomerManagement({ user }) {
       const sorted = sortByNewest(updated);
       setCustomers(sorted);
       localStorage.setItem('sharedCustomerData', JSON.stringify(sorted));
-      await syncCustomersToMongo(sorted);
     }
   };
 
@@ -317,7 +317,6 @@ export default function CustomerManagement({ user }) {
     }
     setCustomers([]);
     localStorage.removeItem('sharedCustomerData');
-    await syncCustomersToMongo([]);
     setClearing(false);
   };
 
@@ -695,9 +694,10 @@ export default function CustomerManagement({ user }) {
         <>
           {/* Compact info bar */}
           <div className="mb-3 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex items-center gap-2 text-xs flex-wrap">
-            <span className="text-blue-700">📋 यह page सिर्फ देखने के लिए है</span>
+            <span className="text-blue-700">📋 ग्राहक सूची</span>
             <span className="text-blue-500">·</span>
-            <span className="text-blue-600">नया customer जोड़ने या Excel import के लिए Vehicle Dashboard पर जाएं</span>
+            <span className="text-blue-600">नई बिक्री फ़ॉर्म से भरें, या इंपोर्ट केंद्र से Excel डालें</span>
+            <Button onClick={() => navigate('/sale-form')} className="bg-green-600 hover:bg-green-700 text-white text-xs h-7 px-2">➕ नई बिक्री</Button>
             <Button onClick={() => navigate('/veh-dashboard')} className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-7 px-2 ml-auto">
               🏍️ Vehicle Dashboard →
             </Button>
@@ -766,7 +766,7 @@ export default function CustomerManagement({ user }) {
                     {isAdmin&&<button onClick={()=>handleTaxInvoice(cust)} title="Tax Invoice" className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded text-xs"><FileText size={14}/></button>}
                     <button onClick={() => handleServiceProfile(cust)} title="Service Profile" className="bg-purple-600 hover:bg-purple-700 text-white px-2 py-1 rounded text-xs">🔧</button>
                     <button onClick={()=>handleEditCustomer(cust)} title="View" className="bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded text-xs"><Search size={14}/></button>
-                    <button onClick={()=>{setFormData(cust);setEditingId(cust._id);setShowForm(true);}} title="Edit" className="bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 rounded text-xs">✏️</button>
+                    <button onClick={()=>{ if (/^[0-9a-f]{24}$/i.test(String(cust._id || ''))) { navigate(`/sale-form?id=${cust._id}`); return; } setFormData(cust);setEditingId(cust._id);setShowForm(true);}} title="Edit" className="bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 rounded text-xs">✏️</button>
                     {isAdmin?<button onClick={()=>handleDeleteCustomer(cust._id)} title="Delete" className="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs"><Trash2 size={14}/></button>:<button disabled title="Admin only" className="bg-gray-300 text-gray-400 px-2 py-1 rounded text-xs cursor-not-allowed">🔒</button>}
                   </div>
                 </td>

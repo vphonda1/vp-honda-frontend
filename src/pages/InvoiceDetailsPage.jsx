@@ -112,10 +112,12 @@ export default function InvoiceDetailsPage() {
     setEditedItems(editedItems.filter((_, i) => i !== idx));
   };
 
+  // 🆕 लेबर (जॉब कार्ड / सर्विस फ़ॉर्म) — पहले यहाँ जुड़ता नहीं था, इसलिए कुल कम दिखता था
+  const labour = r2(invoice?.totals?.labourCharges ?? invoice?.serviceDetails?.labourCharges);
   const calculateTotals = () => {
     const subtotal = editedItems.reduce((s, item) => s + (item.taxableAmount || 0), 0);
     const totalGST = editedItems.reduce((s, item) => s + (item.sgst || 0) + (item.cgst || 0), 0);
-    const grandTotal = subtotal + totalGST;
+    const grandTotal = subtotal + totalGST + labour;
 
     return {
       subtotal: Math.round(subtotal * 100) / 100,
@@ -468,7 +470,7 @@ export default function InvoiceDetailsPage() {
                     <tr className="font-bold">
                       <td colSpan="4" className="px-3 py-3 text-slate-300">Subtotal</td>
                       <td className="px-3 py-3 text-right text-slate-200">₹{totals.subtotal.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td>
-                      <td colSpan="3" className="px-3 py-3 text-right text-yellow-400">GST: ₹{totals.totalGST.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td>
+                      <td colSpan="3" className="px-3 py-3 text-right text-yellow-400">GST: ₹{totals.totalGST.toLocaleString('en-IN', {maximumFractionDigits: 2})}{labour > 0 ? ` · लेबर: ₹${labour.toLocaleString('en-IN')}` : ''}</td>
                       <td className="px-3 py-3 text-right text-white">Grand Total</td>
                       <td colSpan="2" className="px-3 py-3 text-right text-green-400 text-lg">₹{totals.grandTotal.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td>
                     </tr>
@@ -497,7 +499,7 @@ export default function InvoiceDetailsPage() {
 
           <Card className="bg-green-900/20 border-green-500">
             <CardContent className="pt-4 pb-4">
-              <p className="text-xs text-slate-400">Grand Total</p>
+              <p className="text-xs text-slate-400">Grand Total{labour > 0 ? ` (लेबर ₹${labour.toLocaleString('en-IN')} समेत)` : ''}</p>
               <h3 className="text-2xl font-black text-green-400 mt-1">₹{totals.grandTotal.toLocaleString('en-IN')}</h3>
             </CardContent>
           </Card>
@@ -555,6 +557,7 @@ export default function InvoiceDetailsPage() {
             <div style={{marginTop: '20px', textAlign: 'right'}}>
               <p><strong>Subtotal:</strong> ₹{totals.subtotal.toFixed(2)}</p>
               <p><strong>Total GST:</strong> ₹{totals.totalGST.toFixed(2)}</p>
+              {labour > 0 && <p><strong>Labour:</strong> ₹{labour.toFixed(2)}</p>}
               <p style={{fontSize: '16px'}}><strong>Grand Total: ₹{totals.grandTotal.toFixed(2)}</strong></p>
             </div>
           </div>

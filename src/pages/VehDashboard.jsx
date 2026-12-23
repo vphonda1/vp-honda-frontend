@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,8 +17,11 @@ const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
 /** app का login (मालिक/स्टाफ़) — स्टॉक टैब और Admin पहचान के लिए */
 const readSession = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}') || {}; } catch { return {}; } };
 
+const isServerId = v => /^[0-9a-f]{24}$/i.test(String(v || ''));
+
 export default function VehDashboard() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [vehicleData, setVehicleData] = useState([]);
   const [customers, setCustomers] = useState([]);   // ⭐ for Service Profile lookup
   const [filteredData, setFilteredData] = useState([]);
@@ -284,11 +287,16 @@ const syncToMongoDB = async (data) => {
     } catch (e) { alert('❌ नहीं हटा: ' + e.message); }
   };
 
-  const handleDeleteVehicle = (vehicleId) => {
+  const handleDeleteVehicle = async (vehicleId) => {
     if (!isAdmin) { alert('❌ Admin only!'); return; }
     if (!window.confirm('Delete this record?')) return;
+    // 🆕 सिर्फ़ यही record हटे (पहले पूरी सूची दोबारा लिखी जाती थी — इस बीच दूसरे फ़ोन से भरी बिक्री मिट सकती थी)
+    try {
+      const r = isServerId(vehicleId) ? await fetch(api(`/api/customers/${vehicleId}`), { method: 'DELETE' }) : null;
+      if (!r || !r.ok) throw new Error(r ? (await r.json().catch(() => ({}))).error || 'server ने मना किया' : 'पन्ना दोबारा खोलकर हटाएँ');
+    } catch (e) { alert('❌ नहीं हटा: ' + e.message); return; }
     const updated = vehicleData.filter(v => v.id !== vehicleId);
-    syncModeRef.current = 'auto';
+    syncModeRef.current = 'skip';
     setVehicleData(updated);
   };
 
@@ -398,10 +406,13 @@ const syncToMongoDB = async (data) => {
     setSelectedVehicle(vehicle);
     const modelKey = (vehicle.vehicleModel || '').trim().toUpperCase();
 
-    // ⭐ FIX: Always use Ex-Showroom from Honda rate list (not the saved on-road price)
+    // 🆕 दाम = इस बिक्री में लिखा Ex-Showroom (Excel का Price / बिक्री फ़ॉर्म)। वह न हो तभी rate list से —
+    //    code वाली सूची पुरानी पड़ जाती है (जैसे SHINE 125 DRUM: सूची ₹80,582, असली ₹82,502)
     let autoPrice = vehicle.price;
     const matchedModel = findModel(vehicle.vehicleModel || '');
-    if (matchedModel) {
+    if (Number(vehicle.price) > 0) {
+      autoPrice = Number(vehicle.price);
+    } else if (matchedModel) {
       autoPrice = matchedModel.exShowroom;
     } else {
       for (const [key, val] of Object.entries(ratePrices)) {
@@ -446,14 +457,25 @@ const syncToMongoDB = async (data) => {
     });
   };
 
+  // 🆕 बिक्री फ़ॉर्म से "🧾 Tax Invoice" → उसी गाड़ी का bill खुले
+  const billFor = params.get('bill');
+  const billOpened = useRef('');
+  useEffect(() => {
+    if (!billFor || billOpened.current === billFor) return;
+    const v = vehicleData.find(x => String(x.id) === billFor);
+    if (v) { billOpened.current = billFor; handleGenerateInvoice(v); }
+  }, [billFor, vehicleData]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleEditVehicle = (vehicle) => {
+    if (isServerId(vehicle.id)) { navigate(`/sale-form?id=${vehicle.id}`); return; }      // 🆕 पूरा फ़ॉर्म (सारे खाने)
     setEditVehicle({...vehicle});
     setShowEditModal(true);
   };
   const saveEditVehicle = () => {
     const updated = vehicleData.map(v => v.id === editVehicle.id ? editVehicle : v);
-    syncModeRef.current = 'auto';
+    syncModeRef.current = 'skip';
     setVehicleData(updated);
+    syncToMongoDB([editVehicle]);                    // 🆕 सिर्फ़ बदला हुआ
     setShowEditModal(false);
     alert('✅ Updated!');
   };
@@ -547,7 +569,7 @@ const syncToMongoDB = async (data) => {
             </p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Button onClick={() => setShowAddCustomer(true)} className="bg-green-600 hover:bg-green-700 text-white text-xs h-8 px-3"><Plus size={12} className="mr-1" /> Add Customer</Button>
+            <Button onClick={() => navigate('/sale-form')} className="bg-green-600 hover:bg-green-700 text-white text-xs h-8 px-3"><Plus size={12} className="mr-1" /> नई बिक्री</Button>
             {!isAdmin ? (
               <Button onClick={handleAdminLogin} className="bg-red-600 hover:bg-red-700 text-white text-xs h-8 px-3">🔒 Admin Login</Button>
             ) : (
