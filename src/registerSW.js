@@ -100,7 +100,8 @@ export const registerServiceWorker = () => {
       // किसी दूसरी tab में Update दबाया गया. यहाँ कोई form भरा जा रहा हो तो
       // reload मत करो — अगली बार खुलने पर नया version अपने आप लगेगा.
       const busy = document.querySelector('input:focus, textarea:focus, select:focus')
-                || document.querySelector('[data-vp-modal-open]');
+                || document.querySelector('[data-vp-modal-open]')
+                || window.__vpImportBusy;                       // 🆕 PDF import चल रहा है — बीच में reload नहीं
       if (busy) {
         console.log('[SW] नया version तैयार है — काम ख़त्म होने पर अपने आप लगेगा');
         return;

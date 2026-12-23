@@ -105,6 +105,7 @@ const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
 const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
+const PdfImportPill              = lazy(() => import('./components/PdfImportPill'));   // 🆕 🧾 PDF import की पट्टी (सिर्फ़ import चलने पर load)
 const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
 const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
@@ -284,6 +285,10 @@ export default function App() {
     return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); };
   }, [user, handleLogout]);
 
+  // 🆕 🧾 PDF import शुरू हुआ → हर पेज पर छोटी पट्टी (पहले से load नहीं — app हल्का रहे)
+  const [pdfJob, setPdfJob] = useState(false);
+  useEffect(() => { const f = () => setPdfJob(true); window.addEventListener('vp-pdf-job', f); return () => window.removeEventListener('vp-pdf-job', f); }, []);
+
   // ── login होते ही reminder scheduling (registerSW खुद 4 घंटे की रोक रखता है) ─
   useEffect(() => {
     if (!user) return;
@@ -393,6 +398,7 @@ export default function App() {
         </PageBoundary>
 
         <SmartFAB user={user} />
+        {pdfJob && <Suspense fallback={null}><PdfImportPill /></Suspense>}
         {/* 📋 रोज़ का पॉप-अप (हाज़िरी / आज का काम / फ़ीडबैक — मालिक के लिए आज का हाल) */}
         <BriefGate user={user} />
         {/* 📱 mobile पर नीचे की पट्टी — होम, ग्राहक, Price List, रिमाइंडर, जॉब कार्ड */}
