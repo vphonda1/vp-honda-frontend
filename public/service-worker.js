@@ -260,6 +260,12 @@ self.addEventListener('push', e => {
       try { d = { title: 'VP Honda', body: e.data.text() }; } catch {}
     }
     if (!d || !d.title) d = { title: '🔔 VP Honda', body: 'नया reminder — खोलने के लिए tap करें', url: '/reminders' };
+    // 🆕 ऐप खुला हो तो उसे भी बताओ (चैट उसी पल ताज़ा). वही बातचीत सामने खुली हो तो अलग से घंटी नहीं (iPhone पर हर push दिखाना ज़रूरी है)
+    if (d.chat) try {
+      const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      cs.forEach(c => c.postMessage({ type: 'PUSH', chat: d.chat }));
+      if (!/iPhone|iPad/.test(self.navigator?.userAgent || '') && cs.some(c => c.visibilityState === 'visible' && new URL(c.url).searchParams.get('room') === d.chat)) return;
+    } catch {}
     // 🆕 server से आई = नई बात. पुरानी वाली tray में पड़ी हो तो भी दिखे (पहले चुपचाप दब जाती थी)
     try { await showNotif(d.title, d.body || '', { ...d, tag: d.tag || `vp-${Date.now()}`, fresh: true }); }
     catch (err) {
