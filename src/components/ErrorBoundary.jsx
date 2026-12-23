@@ -9,6 +9,7 @@
 // आख़िरी 10 crash browser में सुरक्षित भी रहते हैं.
 // ════════════════════════════════════════════════════════════════════════════
 import { Component } from 'react';
+import { api } from '../utils/apiConfig';
 
 const LOG_KEY = 'vp_crash_log';
 
@@ -37,6 +38,8 @@ export default class ErrorBoundary extends Component {
       });
       localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(0, 10)));
     } catch {}
+    // 🆕 मालिक के Reports पेज पर दिखे: कौन-सा पेज टूटा और कैसे ठीक होगा (सिर्फ़ पेज का पता और संदेश)
+    fetch(api('/api/home/crash'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: window.location.pathname, msg: String(error?.message || error).slice(0, 300) }) }).catch(() => {});
   }
 
   report() {

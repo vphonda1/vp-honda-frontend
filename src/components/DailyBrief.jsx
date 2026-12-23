@@ -2,7 +2,8 @@
 // src/components/DailyBrief.jsx — 🆕 📋 ऐप खुलते ही पॉप-अप (मालिक और स्टाफ़ के लिए अलग)
 // ════════════════════════════════════════════════════════════════════════════
 // स्टाफ़ — चार कदम:
-//   1️⃣ 🕘 हाज़िरी   — GPS से check-in (Staff पन्ने वाला ही नियम: शोरूम के दायरे में)
+//   1️⃣ 🕘 आज      — GPS से check-in, और 🆕 उसके नीचे "आज आपके लिए": पद के हिसाब से ज़रूरी चीज़ें
+//                      (backend utils/popup.js; मालिक Reports → ⚙️ सेटिंग्स → स्टाफ़ का popup से बदलते हैं)
 //   2️⃣ 📘 SOP      — 🆕 अपने पद की ओपनिंग चेकलिस्ट (टिक → आज की SOP रिपोर्ट में) + मुख्य नियम
 //   3️⃣ 📋 आज का काम — मालिक ने जो काम दिया (रिमाइंडर में "किसे करना है"), हर काम पर
 //                      ✅ हो गया / ⏳ चल रहा / ⚠️ दिक़्क़त + छोटा नोट → मालिक तक
@@ -19,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { getStableLocation } from '../utils/stableGps';   // 🆕
 import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
+import { DayStrip } from './DashKit';
 import { ROLES, ROLE_SOP, CHECKS, isMonday, lastSaturday } from '../utils/sopData';   // 🆕 SOP
 
 export const BRIEF_KEY = 'vpBrief';
@@ -109,20 +111,21 @@ export default function DailyBrief({ user, onClose }) {
 function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
-  const steps = [[1, '🕘 हाज़िरी'], [2, '📘 SOP'], [3, '📋 काम'], [4, '📝 रिपोर्ट']];
+  const nT = brief?.tasks?.length || 0, steps = [[1, '🕘 आज'], [2, '📘 SOP'], [3, `📋 काम${nT ? ` (${nT})` : ''}`], [4, '📝 रिपोर्ट']], go = to => { close(); navigate(to); };
   return (
     <>
-      <LeaveBox leave={brief?.leave} go={(to) => { close(); navigate(to); }} />
+      {brief?.notice && <div role="note" style={{ background: '#fef9c3', border: '1px solid #fde047', borderRadius: 12, padding: '10px 12px', marginBottom: 10, fontSize: 15, fontWeight: 700, lineHeight: 1.5 }}>📢 {brief.notice}</div>}
+      <LeaveBox leave={brief?.leave} go={go} />
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {steps.map(([n, l]) => (
           <button key={n} onClick={() => setStep(n)} style={{
             flex: 1, border: 'none', borderRadius: 10, padding: '7px 4px', fontSize: 12, fontWeight: 800, cursor: 'pointer',
             background: step === n ? C.red : (n === 1 && attDone) || (n < step) ? '#dcfce7' : C.soft,
             color: step === n ? '#fff' : C.ink,
-          }}>{(n === 1 && attDone && step !== 1) ? '✅ हाज़िरी' : `${n}. ${l}`}</button>
+          }}>{(n === 1 && attDone && step !== 1) ? '✅ आज' : `${n}. ${l}`}</button>
         ))}
       </div>
-      {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); setTimeout(() => setStep(2), 900); }} next={() => setStep(2)} />}
+      {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); reload(); }} next={() => setStep(2)}>{needPin ? <PinCard user={user} onDone={reload} /> : <ForYou cards={brief?.cards} go={go} />}</AttendanceStep>}
       {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <SopStep brief={brief} close={close} next={() => setStep(3)} />)}
       {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} close={close} />)}
       {step === 4 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
@@ -154,7 +157,33 @@ function LeaveBox({ leave, owner, go }) {
 }
 
 // ── 1️⃣ हाज़िरी ─────────────────────────────────────────────────────────────────
-function AttendanceStep({ user, brief, done, onDone, next }) {
+// ── 🆕 👋 आज आपके लिए — server पद देखकर कार्ड भेजता है: { ic, t, n, line, bad, bar, m, rows, to } ─────────
+function ForYou({ cards, go }) {
+  if (!cards) return <Loading />;
+  if (!cards.length) return null;
+  return (
+    <div style={{ textAlign: 'left', marginTop: 14 }}>
+      <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 7 }}>👋 आज आपके लिए</div>
+      {cards.map(c => (
+        <div key={c.k} style={{ border: `1px solid ${c.bad ? '#fecaca' : C.line}`, borderLeft: `4px solid ${c.bad ? '#b91c1c' : C.navy}`, borderRadius: 11, padding: '9px 11px', marginBottom: 8 }}>
+          <button type="button" onClick={() => go(c.to)} style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%', background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: C.ink, font: 'inherit' }}>
+            <span style={{ fontSize: 19 }}>{c.ic}</span><span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 14.5 }}>{c.t}</b><span style={{ display: 'block', fontSize: 13, color: c.bad ? '#b91c1c' : C.sub, fontWeight: 600 }}>{c.line}</span></span>
+            {c.n !== undefined && <span style={{ fontSize: 21, fontWeight: 900, color: c.bad ? '#b91c1c' : C.ink }}>{c.n}</span>}<span aria-hidden="true" style={{ color: C.sub }}>›</span>
+          </button>
+          {c.bar !== null && c.bar !== undefined && <div style={{ height: 8, background: '#f1f5f9', borderRadius: 4, marginTop: 7 }}><div style={{ width: `${c.bar}%`, height: 8, borderRadius: 4, background: C.green }} /></div>}
+          {c.m && <DayStrip m={c.m} />}
+          {(c.rows || []).map((r, i) => <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', borderTop: `1px dashed ${C.line}`, marginTop: i ? 0 : 7, padding: '6px 0', fontSize: 13.5 }}>
+            <span style={{ flex: 1, minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{r.name}</b>{r.sub && <span style={{ display: 'block', fontSize: 12.5, color: C.sub, overflowWrap: 'anywhere' }}>{r.sub}</span>}</span>
+            {r.right && <span style={{ fontWeight: 800, fontSize: 13, color: r.bad ? '#b91c1c' : C.ink, whiteSpace: 'nowrap' }}>{r.right}</span>}
+            {r.phone && <a href={`tel:${r.phone}`} aria-label={`${r.name} को फ़ोन करें`} style={{ ...btn('#fff', C.green, '#bbf7d0'), padding: '5px 9px', textDecoration: 'none' }}>📞</a>}
+          </div>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AttendanceStep({ user, brief, done, onDone, next, children }) {
   const [att, setAtt] = useState(brief?.attendance || null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -212,9 +241,10 @@ function AttendanceStep({ user, brief, done, onDone, next }) {
         </>
       )}
       {msg && <div style={{ fontSize: 13, fontWeight: 700, marginTop: 10, color: bad ? '#b91c1c' : C.green }}>{msg}</div>}
+      {children}
       <div style={{ marginTop: 16 }}>
         <button onClick={next} style={isDone ? { ...btn(C.blue), width: '100%' } : { ...btn('#fff', C.sub, C.line), fontSize: 12 }}>
-          {isDone ? 'आगे — आज का काम →' : 'बाद में — पहले काम देखें'}
+          {isDone ? 'आगे: SOP और काम →' : 'बाद में, पहले काम देखें'}
         </button>
       </div>
     </div>
@@ -271,14 +301,11 @@ function RtoDue({ list, go }) {
   );
 }
 
-function TasksStep({ brief, reload, next, close }) {
-  const navigate = useNavigate();
+function TasksStep({ brief, reload, next }) {
   if (!brief) return <Loading />;
   const tasks = brief.tasks || [];
   return (
     <>
-      <RemindBox d={brief.remind} go={(p) => { close?.(); navigate(p); }} />
-      <RtoDue list={brief.rto} go={() => { close?.(); navigate('/rto'); }} />
       <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 2 }}>📋 आज का काम ({tasks.length})</div>
       <div style={{ fontSize: 12, color: C.sub, marginBottom: 10 }}>हर काम पर बताएँ कि क्या हुआ — मालिक को उसी समय दिख जाता है।</div>
       {tasks.length === 0 && <Empty>🎉 आज आपके लिए कोई काम दर्ज नहीं है।</Empty>}

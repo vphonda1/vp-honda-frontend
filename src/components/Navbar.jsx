@@ -21,7 +21,7 @@ export default function Navbar({ user, onLogout }) {
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const navRef = useRef(null);
   const location = useLocation();
-  // ⚠️ अब कुछ links में ?tab= भी है (Dashboard के tabs), इसलिए pathname + search दोनों देखें
+  // ⚠️ अब कुछ links में ?open= भी है (Dashboard का कोई हिस्सा), इसलिए pathname + search दोनों देखें
   const isActive = (p) => (location.pathname + location.search) === p || location.pathname === p;
   const isAdmin = user?.role === 'admin';
   const isStaff = user?.role === 'admin' || user?.role === 'staff';
@@ -31,7 +31,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Dashboard',     path:'/dashboard',          show: isStaff, icon:'🏠' },
     { label:'आज का काम',     path:'/dashboard?brief=1',  show: isStaff, icon:'📋' },
     { label:'SOP व दैनिक रिपोर्ट', path:'/sop',           show: isStaff, icon:'📘' },   // 🆕
-    { label:'Profit/Loss',   path:'/dashboard?tab=profit',show: isAdmin, icon:'💹' },
+    { label:'Profit/Loss',   path:'/dashboard?open=profit',show: isAdmin, icon:'💹' },
     { label:'Veh Sales',     path:'/veh-dashboard',      show: isAdmin, icon:'🏍️' },
     { label:'गाड़ी स्टॉक',    path:'/vehicle-stock',      show: isStaff, icon:'🚚' },
     { label:'RTO बाक़ी',      path:'/rto',                show: isStaff, icon:'🚗' },   // 🆕
@@ -39,13 +39,11 @@ export default function Navbar({ user, onLogout }) {
     { label:'Reminders',     path:'/reminders',          show: isStaff, icon:'🔔' },
     { label:'Job Cards',     path:'/job-cards',          show: isStaff, icon:'🎫' },
     { label:'Parts इन्वेंटरी', path:'/parts',              show: isStaff, icon:'📦' },
-    { label:'Reports',       path:'/reports',            show: isAdmin, icon:'📊' },
+    { label:'Reports',       path:'/reports',            show: isAdmin, icon:'🩺' },   // 🆕 क्या ख़राबी है, कैसे ठीक होगी
   ].filter(i => i.show);
 
   // ── Smart Features group ──────────────────────────────────────────────────
   const smartItems = [
-    { label:'Payroll & Staff', path:'/dashboard?tab=payroll', show: isAdmin, icon:'👔' },
-    { label:'Insights',        path:'/dashboard?tab=insights',show: isAdmin, icon:'🧠' },
     { label:'Visitors',        path:'/visitors',             show: isStaff, icon:'👁️' },
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
     { label:'Customer Hub',    path:'/customer-hub',         show: isStaff, icon:'❤️' },
@@ -67,8 +65,8 @@ export default function Navbar({ user, onLogout }) {
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
     { label:'Data Mgmt',       path:'/data-management',     show: isAdmin, icon:'📊' },
-    { label:'Admin',           path:'/admin',               show: isAdmin, icon:'⚙️' },
-    { label:'Diagnostic',      path:'/diagnostic',          show: isAdmin, icon:'🔍' },
+    { label:'सारी सेटिंग्स',    path:'/reports?tab=set',     show: isAdmin, icon:'⚙️' },   // 🆕 हर सेटिंग एक जगह
+    { label:'औज़ार, backup',    path:'/reports?tab=tools',   show: isAdmin, icon:'🧰' },
   ].filter(i => i.show);
 
   // logo + Smart/Manage/और + दाईं ओर के बटन ≈ 700px; बाक़ी जगह links के लिए  (📝 फ़ॉर्म और ✨ मदद अब दाईं तरफ़ — SideDock.jsx)
