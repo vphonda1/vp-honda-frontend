@@ -28,7 +28,7 @@ export async function vehicleBills() {
 }
 export const sameFrame = (a, b) => { const t = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-6); return t(a).length === 6 && t(a) === t(b); };
 
-const amountToWords = (num) => {
+export const amountToWords = (num) => {
   const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
   if (num === 0) return 'Zero';
@@ -137,6 +137,16 @@ function invoiceHtml(raw, no) {
         <div style="text-align: center; margin-top: 15px; font-weight: bold; font-size: 13px;">THANKS. VISIT AGAIN</div>
       </div>
     `;
+}
+
+/** 🆕 सेव हो चुके गाड़ी bill का वही रूप (Invoice पेज से छापने के लिए) — ग्राहक का ब्योरा server `party` में भेजता है */
+export function vehicleBillHtml(inv) {
+  const p = inv.party || {}, day = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(v || '')); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(v || ''); };
+  return invoiceHtml({
+    customerName: inv.customerName || p.customerName, fatherName: inv.fatherName || p.fatherName, mobileNo: p.phone || p.mobileNo || inv.customerPhone, address: p.address || inv.address, dist: p.district, pinCode: p.pinCode, dob: /^\d{4}-/.test(p.dob || '') ? p.dob.slice(0, 10) : p.dob,
+    financerName: inv.financerName || p.financeCompany || p.financerName, vehicleModel: inv.vehicle || p.vehicleModel, variant: inv.variant || p.variant, color: inv.color || p.vehicleColor || p.color, chassisNo: inv.frameNo || p.chassisNo, engineNo: inv.engineNo || p.engineNo,
+    keyNo: inv.keyNo || p.keyNo, batteryNo: inv.batteryNo || p.batteryNo, cc: inv.cc || p.variant, year: inv.year || String(p.mfgDate || inv.invoiceDate || '').slice(0, 4), invoiceDate: day(inv.invoiceDate), price: Number(inv.totals?.totalAmount) || Number(p.price) || 0,
+  }, inv.invoiceNumber);
 }
 
 /** server पर सेव. नंबर किसी और का हो तो error (code 409) */

@@ -315,7 +315,10 @@ async function saveNewParts(parts, onProgress) {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
-  return { added, errors, existed: parts.length - todo.length };
+  // 🆕 जो पहले से हैं उनका MRP / दाम Excel जैसा (पहले पुराना दाम रह जाता था और ऐप का bill कम बनता था). stock नहीं छूता
+  const now = parts.filter(p => have.has(p.partNo.toLowerCase()) && p.unitPrice > 0);
+  const { changed = 0 } = now.length ? await postJSON('/api/parts/prices', { list: now.map(p => ({ partNo: p.partNo, mrp: p.mrp, unitPrice: p.unitPrice, hsnCode: p.hsnCode })) }) : {};
+  return { added, errors, changed, existed: parts.length - todo.length };
 }
 
 // ══════════════ सारे importers — इसी क्रम में चलते हैं ══════════════════════════
@@ -330,7 +333,7 @@ const buyCard = (key, title, kind) => ({
   save: async (p) => {
     const o = await postJSON('/api/entry/stock/excel', { [kind]: p.rows }), r = o[kind] || {}, st = o.stock || {};
     return [`${r.new || 0} नई पंक्तियाँ`, r.linked && `${r.linked} ऐप वाली से मिलीं (दोबारा नहीं जुड़ीं)`, r.changed && `${r.changed} सुधरीं`, r.removed && `${r.removed} हटीं`,
-      st.created && `list में ${st.created} नए part`, st.merged && `${st.merged} दोहरे part जुड़े`, st.filled && `${st.filled} part का stock हिसाब से भरा`, r.added && `stock में +${r.added}`].filter(Boolean).join(' · ');
+      st.created && `list में ${st.created} नए part`, st.merged && `${st.merged} दोहरे part जुड़े`, st.filled && `${st.filled} part का stock हिसाब से भरा`, st.prices && `${st.prices} part का दाम ताज़ा MRP पर`, r.added && `stock में +${r.added}`].filter(Boolean).join(' · ');
   },
 });
 
@@ -435,10 +438,10 @@ export const IMPORTERS = [
   },
   {
     key: 'parts', title: '🗂️ Parts की सूची और दाम (Job_card)', page: '/parts',
-    detect: (XLSX, wb) => { const p = readJobCardParts(XLSX, wb); return p.ok ? { ...p, line: `${p.parts.length} parts — सिर्फ़ नए जुड़ेंगे, stock नहीं बदलेगा` } : p; },
+    detect: (XLSX, wb) => { const p = readJobCardParts(XLSX, wb); return p.ok ? { ...p, line: `${p.parts.length} parts — नए जुड़ेंगे, बदला MRP / दाम सुधरेगा, stock नहीं बदलेगा` } : p; },
     save: async (p, { onProgress }) => {
       const o = await saveNewParts(p.parts, onProgress);
-      return `${o.added} नए parts जुड़े · ${o.existed} पहले से थे` + (o.errors ? ` · ⚠️ ${o.errors} नहीं जुड़े` : '');
+      return `${o.added} नए parts जुड़े · ${o.existed} पहले से थे${o.changed ? ` · ${o.changed} का दाम Excel जैसा किया` : ''}` + (o.errors ? ` · ⚠️ ${o.errors} नहीं जुड़े` : '');
     },
   },
   // 🆕 🔩 Parts और 🎁 Accessories की ख़रीद — दो अलग हिस्से. फ़ॉर्म वाली entry से मिलाकर, वही ख़रीद दो बार नहीं जुड़ती
