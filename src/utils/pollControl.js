@@ -16,6 +16,8 @@
 //   तरह रुकें, तभी 15 मिनट बाद Render सो पाएगा.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { api } from './apiConfig';
+
 /**
  * setInterval का ऐसा रूप जो tab पीछे जाते ही रुक जाता है और सामने आते ही
  * एक बार तुरंत चलकर दोबारा शुरू हो जाता है.
@@ -69,6 +71,31 @@ export function visibleInterval(fn, ms, opts = {}) {
     stop();
     document.removeEventListener('visibilitychange', onVisibility);
   };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 🆕 ⚡ कुछ बदला हो तभी सूची दोबारा मँगाओ
+// ════════════════════════════════════════════════════════════════════════════
+// पहले ग्राहक, Reminders, Invoice जैसे पेज हर 3 मिनट में, और WhatsApp से लौटने पर हर बार, पूरी सूची
+// (300 KB से 3 MB) फिर उतारते थे, चाहे कुछ बदला हो या नहीं. अब पहले 1 KB का सवाल (/api/pulse) जाता है:
+// "पिछली बार के बाद कुछ सेव हुआ?" हाँ हो तभी सूची आती है. तारीख़ बदलने पर भी आती है.
+let asked = { at: 0, p: null };
+const askPulse = () => {
+  if (asked.p && Date.now() - asked.at < 4000) return asked.p;
+  asked = { at: Date.now(), p: fetch(api('/api/pulse')).then(r => (r.ok ? r.json() : null)).then(d => d?.stamp || '').catch(() => '') };
+  return asked.p;
+};
+export function changedInterval(fn, ms = 180000) {
+  let seen = '', on = true;
+  const mark = s => s && `${s}|${new Date().toDateString()}`;
+  askPulse().then(s => { seen = seen || mark(s); });         // पेज अभी सूची ला ही रहा है — उसी समय की मुहर याद रखो
+  const stop = visibleInterval(async () => {
+    const now = mark(await askPulse());
+    if (!on || (now && now === seen)) return;                // कुछ नहीं बदला → कुछ मत मँगाओ. जवाब न मिले तो पहले जैसा
+    seen = now;
+    if ((await fn()) === false) seen = '';                   // सूची नहीं आई → अगली बार फिर कोशिश
+  }, ms);
+  return () => { on = false; stop(); };
 }
 
 // ════════════════════════════════════════════════════════════════════════════

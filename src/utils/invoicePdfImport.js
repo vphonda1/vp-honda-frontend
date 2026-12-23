@@ -834,7 +834,7 @@ export async function importInvoicePDFs(files, importType = 'service', onProgres
 
   // इस फ़ोन की सूची = server वाली (पुरानी दोहरी copy यहीं साफ़ हो जाती हैं)
   try {
-    const r = await fetch(api('/api/invoices'));
+    const r = await fetch(api('/api/invoices?lite=1'));
     if (r.ok) cacheInvoices(mergeInvoices(await r.json(), getLS('invoices', [])));
   } catch { /* net गया — अगली बार पेज खुलते ही हो जाएगा */ }
 

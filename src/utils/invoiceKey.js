@@ -14,11 +14,16 @@ export const invAmount = (i) => Number(i?.totals?.totalAmount || i?.totalAmount 
 /** bill की पंक्तियाँ — PDF वाले bill 'items' में रखते हैं, जॉब कार्ड वाले 'parts' में */
 export const invItems = (i) => (Array.isArray(i?.items) && i.items.length ? i.items : Array.isArray(i?.parts) ? i.parts : []);
 
+/** 🆕 कितनी पंक्तियाँ. हल्की सूची (/api/invoices?lite=1) में पंक्तियाँ नहीं होतीं, सिर्फ़ गिनती n */
+export const itemCount = (i) => invItems(i).length || Number(i?.n) || 0;
+/** 🆕 यह bill हल्का है? (parts हैं पर साथ नहीं आए) → पूरा server से लाना है */
+export const isLite = (i) => Number(i?.n) > 0 && !invItems(i).length;
+
 export const invType = (i) => {
   const t = String(i?.invoiceType || '').toLowerCase();
   if (t === 'vehicle' || t === 'sales') return 'vehicle';
   if (i?._s === 'g' || i?._src === 'g' || i?.source === 'generated') return 'vehicle';
-  if (!invItems(i).length && invAmount(i) >= 50000) return 'vehicle';
+  if (!itemCount(i) && invAmount(i) >= 50000) return 'vehicle';
   return 'service';
 };
 
@@ -63,10 +68,17 @@ export const mergeInvoices = (db, local, dbOk = true) => {
   return out;
 };
 
+/** 🆕 ⚡ फ़ोन में server वाले bill की सिर्फ़ मुख्य बातें रहें (पहले हर bill के सारे parts, GST, पता भी रहते थे: 1–2 MB).
+    जो bill अभी server तक नहीं पहुँचा, वह पूरा ही रहता है */
+const slim = (i) => {
+  if (!isServerId(i?._id)) return i;
+  const { items, parts, address, engineNo, totals, vehicleDetails, serviceDetails, notes, hsn, __v, updatedAt, invKey, ...o } = i;
+  return { ...o, totals: { totalAmount: invAmount(i) }, n: itemCount(i) };
+};
 /** साफ़ सूची इस फ़ोन में रखो — सिर्फ़ तब लिखो जब कुछ बदला हो (बेवजह लिखना app को धीमा करता है) */
 export const cacheInvoices = (list) => {
   try {
-    const s = JSON.stringify(list);
+    const s = JSON.stringify(list.map(slim));
     if (s !== localStorage.getItem('invoices')) localStorage.setItem('invoices', s);
   } catch { /* जगह भर गई हो तो server वाली सूची काफ़ी है */ }
 };

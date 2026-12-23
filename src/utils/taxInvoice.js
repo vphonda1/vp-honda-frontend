@@ -11,7 +11,7 @@
 // ग्राहक का पता, पिता का नाम, आधार, रंग, इंजन नंबर: server bill के साथ `party` में भेजता है (utils/billParty.js).
 // ════════════════════════════════════════════════════════════════════════════
 import { api } from './apiConfig';
-import { invItems, invType, itemQty } from './invoiceKey';
+import { invItems, invType, isLite, itemQty } from './invoiceKey';
 import { amountToWords, vehicleBillHtml } from './vehicleInvoice';
 import { qrImage } from './qr';
 import { htmlToPdf } from './domPdf';
@@ -143,7 +143,7 @@ export async function fullBill(bill) {
   if (/^[0-9a-f]{24}$/i.test(String(id || ''))) {
     try { const r = await fetch(api(`/api/invoices/${id}`)); if (r.ok) return await r.json(); } catch { /* net नहीं */ }
   }
-  if (bill && typeof bill === 'object') return bill;
+  if (bill && typeof bill === 'object' && !isLite(bill)) return bill;      // 🆕 हल्का bill बिना parts के न छप जाए
   throw new Error('bill नहीं मिला — internet जाँचें और फिर दबाएँ।');
 }
 

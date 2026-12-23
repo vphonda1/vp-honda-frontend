@@ -99,7 +99,9 @@ export const SERVICE_KEY_MAP = {
 };
 
 const nthName = n => (n >= 1 && n <= 20 ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}` : '');
-const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata' }) : '—';
+// 🆕 ⚡ एक ही formatter बार-बार (हर तारीख़ पर नया बनाने में पूरी सूची का आधा समय जाता था)
+const DAY_FMT = new Intl.DateTimeFormat('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata' });
+const fmtDate = d => { if (!d) return '—'; const x = new Date(d); return Number.isNaN(+x) ? 'Invalid Date' : DAY_FMT.format(x); };
 
 /**
  * एक ग्राहक record से उसके सारे pending reminders बनाओ.
