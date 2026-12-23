@@ -1,0 +1,414 @@
+// ════════════════════════════════════════════════════════════════════════════
+// src/App.jsx — VP Honda Dealership app का मुख्य Router
+// ════════════════════════════════════════════════════════════════════════════
+// ⚠️ यह file पहले गलती से **Vishesh Finance ERP** वाली आ गई थी (56 ऐसे पन्ने
+// माँगती थी जो इस app में हैं ही नहीं — ApplicationFormPage, VideoKycPage…).
+// साथ ही main.jsx `./app.jsx` (छोटा a) माँगता था जो repo में था ही नहीं.
+// नतीजा: Vercel पर हर नया build fail हो रहा था — इसीलिए नया Update /
+// Install वाला संदेश आना बंद था और reminder/notification का नया code
+// कभी live ही नहीं हुआ.
+//
+// अब यह VP Honda की अपनी router file है. सारे पन्ने वही हैं जो
+// src/pages में मौजूद हैं — कोई नया पन्ना नहीं जोड़ा, कोई पुराना नहीं हटाया.
+//
+// यहाँ क्या-क्या होता है:
+//   • Login — LoginPage खुद पुराना session जाँचकर onLogin बुलाता है
+//   • हर पन्ना lazy-load (पहली बार app जल्दी खुले)
+//   • एक पन्ना crash हो तो सिर्फ़ वही रुके (ErrorBoundary)
+//   • Notification पर click → बिना reload सही पन्ना (NotificationNavigator)
+//   • Login के बाद यह device push-notification के लिए दर्ज (ensurePushSubscription)
+// ════════════════════════════════════════════════════════════════════════════
+
+import { useState, useEffect, useCallback, lazy as reactLazy, Suspense } from 'react';
+
+// 🆕 नए deploy के बाद पुराना खुला app पुरानी file (chunk) माँगता है → "Failed to fetch dynamically
+//    imported module" crash. ऐसा होने पर एक बार अपने-आप page reload (नया version आ जाता है).
+//    20 सेकंड में दोबारा हो तो reload नहीं — असली गड़बड़ी (internet बंद) error screen पर दिखे.
+const CHUNK_ERR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|Unable to preload CSS/i;
+function reloadOnceForNewVersion() {
+  try {
+    const last = Number(sessionStorage.getItem('vpChunkReload') || 0);
+    if (Date.now() - last < 20000) return false;
+    sessionStorage.setItem('vpChunkReload', String(Date.now()));
+  } catch { /* storage बंद हो तब भी एक बार reload */ }
+  // फ़ोन के cache में ख़राब (पुरानी/HTML) file बैठी हो सकती है — उसे मिटाकर ताज़ा लाओ
+  const go = () => window.location.reload();
+  try {
+    if (window.caches?.keys) {
+      caches.keys().then(ks => Promise.all(ks.filter(k => k.includes('static')).map(k => caches.delete(k)))).then(go, go);
+      setTimeout(go, 2500);                         // cache धीमा हो तब भी reload हो
+      return true;
+    }
+  } catch { /* नीचे सीधा reload */ }
+  go();
+  return true;
+}
+const lazy = (factory) => reactLazy(() => factory().catch((err) => {
+  if (CHUNK_ERR.test(String(err?.message || err)) && reloadOnceForNewVersion()) return new Promise(() => {});   // reload होने तक रुको
+  throw err;
+}));
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (ev) => { if (reloadOnceForNewVersion()) ev.preventDefault(); });
+}
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+
+import Navbar from './components/Navbar';
+import SmartFAB from './components/SmartFAB';
+import UniversalSearch from './components/UniversalSearch';
+import SideDock from './components/SideDock';   // 🆕
+import BottomNav from './components/BottomNav';
+import ErrorBoundary from './components/ErrorBoundary';
+import LoginPage, { doLogout } from './pages/LoginPage';
+import Dashboard from './pages/Dashboard';
+
+import { ensurePushSubscription } from './utils/pushSubscribe';
+import { scheduleRemindersNow } from './registerSW';
+import { checkSession } from './utils/authClient';   // 🆕 🔐
+import { wrongRole } from './utils/assistantSession';
+
+// ── बाक़ी सारे पन्ने — सिर्फ़ खोलने पर download होते हैं ─────────────────────
+const VehDashboard               = lazy(() => import('./pages/VehDashboard'));
+const CustomerManagement         = lazy(() => import('./pages/CustomerManagement'));
+const SmartCustomerHub           = lazy(() => import('./pages/SmartCustomerHub'));
+const NewCustomersPage           = lazy(() => import('./pages/NewCustomersPage'));
+const ServiceCustomerListPage    = lazy(() => import('./pages/ServiceCustomerListPage'));
+const AddServiceCustomerPage     = lazy(() => import('./pages/AddServiceCustomerPage'));
+const CustomerServiceDataManager = lazy(() => import('./pages/CustomerServiceDataManager'));
+const CustomerServiceProfile     = lazy(() => import('./pages/CustomerServiceProfile'));
+const CustomerDashboard          = lazy(() => import('./pages/Dashboardwebpage'));
+const RemindersPage              = lazy(() => import('./pages/RemindersPage'));
+const JobCardPage                = lazy(() => import('./pages/JobCardPage'));
+const PartsManagement            = lazy(() => import('./pages/PartsManagement'));
+const PickupDropTracker          = lazy(() => import('./pages/PickupDropTracker'));
+const CalendarView               = lazy(() => import('./pages/CalendarView'));
+const VisitorCounter             = lazy(() => import('./pages/VisitorCounter'));
+const PaymentTracker             = lazy(() => import('./pages/PaymentTracker'));
+const ReceivedPaymentPage        = lazy(() => import('./pages/ReceivedPaymentPage'));
+const InvoiceManagementDashboard = lazy(() => import('./pages/InvoiceManagementDashboard'));
+const InvoiceDetailsPage         = lazy(() => import('./pages/InvoiceDetailsPage'));
+const ManualInvoiceEntryPage     = lazy(() => import('./pages/ManualInvoiceEntryPage'));
+const QuotationPage              = lazy(() => import('./pages/QuotationPage'));
+const PriceListPage              = lazy(() => import('./pages/PriceListPage'));
+const DocumentVault              = lazy(() => import('./pages/DocumentVault'));
+const AdvancedPDFImporter        = lazy(() => import('./pages/AdvancedPDFImporter'));
+const StaffManagementPage        = lazy(() => import('./pages/StaffManagementPage'));
+const SalaryKhataPage            = lazy(() => import('./pages/SalaryKhataPage'));        // 🆕 सरल सैलरी खाता
+const AttendanceDashboardPage    = lazy(() => import('./pages/AttendanceDashboardPage')); // 🆕 हाज़िरी डैशबोर्ड
+const RtoPage                    = lazy(() => import('./pages/RtoPage'));                // 🆕 🚗 RTO बाक़ी
+const TeamChat                   = lazy(() => import('./pages/TeamChat'));
+const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));
+const ReportsAnalytics           = lazy(() => import('./pages/ReportsAnalytics'));
+const DataManagement             = lazy(() => import('./pages/DataManagement'));
+const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
+const AdminPanel                 = lazy(() => import('./pages/AdminPanel'));
+const DiagnosticPage             = lazy(() => import('./pages/DiagnosticPage'));
+// ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
+const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
+const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
+const StockFormPage              = lazy(() => import('./pages/StockFormPage'));     // 🆕 🔩 Parts / 🎁 Accessories का फ़ॉर्म
+const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
+const PdfImportPill              = lazy(() => import('./components/PdfImportPill'));   // 🆕 🧾 PDF import की पट्टी (सिर्फ़ import चलने पर load)
+const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
+const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
+// 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
+const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
+// 📋 ऐप खुलते ही पॉप-अप — स्टाफ़: हाज़िरी → आज का काम → फ़ीडबैक · मालिक: आज का हाल
+const DailyBrief                 = lazy(() => import('./components/DailyBrief'));
+
+// ── session पढ़ना (LoginPage वाले ही नियम) ──────────────────────────────────
+// पहले ही पढ़ लेते हैं ताकि app खुलते ही एक झलक login पन्ने की न दिखे.
+function readSavedUser() {
+  try {
+    const raw = localStorage.getItem('vpSession');
+    if (!raw) return null;
+    const u = JSON.parse(raw);
+    if (!u || !u.role || wrongRole(u.role)) return null;
+    if (u.role === 'admin') return u;
+    if (u.role === 'staff') {
+      // staff तभी, जब वह staff list में अब भी मौजूद हो (LoginPage भी यही जाँचता है)
+      const list = JSON.parse(localStorage.getItem('staffData') || '[]');
+      if (!Array.isArray(list) || !list.length) return u;   // list अभी आई ही नहीं — LoginPage फिर जाँच लेगा
+      return list.some(s => String(s.id) === String(u.staffId)) ? u : null;
+    }
+    return null;
+  } catch { return null; }
+}
+
+// ── पन्ना लोड होते समय छोटा सा इंतज़ार ───────────────────────────────────────
+function PageLoader() {
+  return (
+    <div style={{
+      minHeight: '60vh', display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center', gap: 14,
+    }}>
+      <img src="/logo.png" alt="VP Honda" width={60} height={60}
+        style={{ width: 60, height: 60, objectFit: 'contain', animation: 'vpLoad 1.3s ease-in-out infinite' }} />
+      <span style={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>खुल रहा है…</span>
+      <style>{`@keyframes vpLoad{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.92)}}`}</style>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 📋 रोज़ का पॉप-अप कब खुले — यहाँ सिर्फ़ localStorage देखते हैं (कोई network नहीं),
+// पॉप-अप का भारी हिस्सा (DailyBrief) तभी download होता है जब सच में खुलना हो.
+//   • मालिक: दिन में पहली बार ऐप खुलने पर
+//   • स्टाफ़: दिन में पहली बार, और जब तक हाज़िरी न लगे — हर बार ऐप खोलने पर
+//   • मेनू का "📋 आज का काम" (?brief=1) — कभी भी
+// ════════════════════════════════════════════════════════════════════════════
+function briefDue(user) {
+  try {
+    const s = JSON.parse(localStorage.getItem('vpBrief') || 'null');
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const uid = String(user?.staffId || user?.id || '');
+    if (!s || s.uid !== uid || s.date !== today) return true;
+    return user?.role === 'staff' && !s.att;
+  } catch { return true; }
+}
+
+function BriefGate({ user }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const asked = new URLSearchParams(location.search).get('brief') === '1';
+
+  useEffect(() => { if (asked) setOpen(true); }, [asked]);
+  useEffect(() => {
+    // पहले पन्ना खुल जाए, फिर पॉप-अप (ऐप धीमा न लगे)
+    const t = setTimeout(() => { if (briefDue(user)) setOpen(true); }, 1500);
+    return () => clearTimeout(t);
+  }, [user]);
+
+  if (!open) return null;
+  const close = () => {
+    setOpen(false);
+    if (asked) navigate(location.pathname, { replace: true });   // ?brief=1 हटाओ
+  };
+  return (
+    <Suspense fallback={null}>
+      <DailyBrief user={user} onClose={close} />
+    </Suspense>
+  );
+}
+
+// ── सिर्फ़ admin के पन्ने ────────────────────────────────────────────────────
+function AdminOnly({ user, children }) {
+  if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+// ── पन्ना बदलते ही ErrorBoundary नया — एक पन्ने का crash दूसरे पर न दिखे ────
+function PageBoundary({ children }) {
+  const location = useLocation();
+  return <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 🔔 Notification click → सही पन्ना, बिना reload
+// ════════════════════════════════════════════════════════════════════════════
+// दो रास्ते हैं, दोनों यहीं संभलते हैं:
+//   1. App खुला हो → Service Worker `postMessage({type:'NAVIGATE', url})` भेजता है
+//   2. App बंद हो  → SW "/#nav=/reminders?rid=…" खोलता है, registerSW उसे
+//      पढ़कर 'vp-navigate' event भेजता है (और sessionStorage में भी रख देता है,
+//      ताकि login होने तक इंतज़ार करना पड़े तो भी जगह याद रहे)
+// यह Router के **अंदर** होना ज़रूरी है, तभी useNavigate काम करता है.
+function NotificationNavigator() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const go = (url) => {
+      if (typeof url !== 'string' || !url.startsWith('/')) return;
+      try { sessionStorage.removeItem('vp_pending_nav'); } catch {}
+      navigate(url);
+    };
+
+    // login से पहले notification से app खुला था — वह जगह अब खोलो
+    try {
+      const pending = sessionStorage.getItem('vp_pending_nav');
+      if (pending) setTimeout(() => go(pending), 0);
+    } catch {}
+
+    const onNav = (e) => go(e.detail);
+    const onSwMsg = (e) => {
+      if (e.data?.type === 'NAVIGATE') go(e.data.url);
+    };
+
+    window.addEventListener('vp-navigate', onNav);
+    navigator.serviceWorker?.addEventListener?.('message', onSwMsg);
+    return () => {
+      window.removeEventListener('vp-navigate', onNav);
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMsg);
+    };
+  }, [navigate]);
+
+  return null;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+
+export default function App() {
+  const [user, setUser] = useState(readSavedUser);
+
+  const handleLogin = useCallback((userObj) => {
+    if (!userObj) return;
+    setUser(userObj);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    try { doLogout(); } catch {}
+    setUser(null);
+  }, []);
+
+  // ── login होते ही: यह device push-notification के लिए दर्ज करो ──────────
+  // permission पहले से मिली हो तो चुपचाप दर्ज होता है, नहीं मिली हो तो कुछ
+  // नहीं पूछता (permission का बटन Reminders पन्ने पर है). यह न हो तो
+  // नया phone / नया install कभी server पर दर्ज नहीं होता और उस पर
+  // app बंद होने पर एक भी reminder notification नहीं आती.
+  useEffect(() => {
+    if (!user) return;
+    let on = true, asking = false, last = 0;
+    // 🆕 🔐 यह login अब भी ठीक है? (password बदला / कर्मचारी निकला / पुराना login)
+    const verify = async () => {
+      if (!on || asking || Date.now() - last < 15000) return;
+      asking = true; last = Date.now();
+      const out = await checkSession() === 'out';
+      asking = false;
+      if (out && on) {
+        try { sessionStorage.setItem('vpLoginMsg', 'सुरक्षा के लिए दोबारा login करें। स्टाफ़ पहली बार: username में अपना मोबाइल नंबर और password में पुराना PIN लिखें।'); } catch {}
+        handleLogout();
+      }
+    };
+    const t = setTimeout(async () => {                       // ऐप खुलने पर एक बार
+      await ensurePushSubscription(false).catch(() => {});
+      verify();
+    }, 2500);
+    window.addEventListener('vp-401', verify);               // सर्वर ने कहा "पहले login करें"
+    return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); };
+  }, [user, handleLogout]);
+
+  // 🆕 🧾 PDF import शुरू हुआ → हर पेज पर छोटी पट्टी (पहले से load नहीं — app हल्का रहे)
+  const [pdfJob, setPdfJob] = useState(false);
+  useEffect(() => { const f = () => setPdfJob(true); window.addEventListener('vp-pdf-job', f); return () => window.removeEventListener('vp-pdf-job', f); }, []);
+
+  // ── login होते ही reminder scheduling (registerSW खुद 4 घंटे की रोक रखता है) ─
+  useEffect(() => {
+    if (!user) return;
+    const t = setTimeout(() => { scheduleRemindersNow().catch(() => {}); }, 6000);
+    return () => clearTimeout(t);
+  }, [user]);
+
+  // ── login नहीं है → सिर्फ़ login पन्ना (URL जस का तस रहता है, ताकि login के
+  //    बाद notification वाला पन्ना ही खुले) ─────────────────────────────────
+  if (!user) {
+    return (
+      <ErrorBoundary>
+        <LoginPage onLogin={handleLogin} />
+      </ErrorBoundary>
+    );
+  }
+
+  return (
+    <BrowserRouter>
+      <NotificationNavigator />
+      <div className="min-h-screen bg-gray-50">
+        <Navbar user={user} onLogout={handleLogout} />
+        <UniversalSearch />
+        <SideDock user={user} />      {/* 🆕 दाईं तरफ़: 📝 फ़ॉर्म + ✨ कुछ भी मदद — हर पेज पर */}
+
+        <PageBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              {/* घर */}
+              <Route path="/"              element={<Navigate to="/dashboard" replace />} />
+              <Route path="/login"         element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard"     element={<Dashboard user={user} />} />
+              <Route path="/veh-dashboard" element={<VehDashboard />} />
+              <Route path="/vehicle-stock" element={<VehicleStockPage user={user} />} />
+
+              {/* पुराने dashboard के पते — अब सब एक ही Dashboard के tabs में हैं */}
+              <Route path="/vph-dashboard"          element={<Navigate to="/dashboard" replace />} />
+              <Route path="/comprehensivedashboard" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/business-intelligence"  element={<Navigate to="/dashboard?tab=insights" replace />} />
+              <Route path="/manager"                element={<Navigate to="/dashboard" replace />} />
+
+              {/* ग्राहक */}
+              <Route path="/customers"                    element={<CustomerManagement user={user} />} />
+              <Route path="/customer-hub"                 element={<SmartCustomerHub user={user} />} />
+              <Route path="/new-customers"                element={<NewCustomersPage />} />
+              <Route path="/service-customers"            element={<ServiceCustomerListPage />} />
+              <Route path="/add-service-customer"         element={<AddServiceCustomerPage />} />
+              <Route path="/customer-data-manager"        element={<CustomerServiceDataManager />} />
+              <Route path="/customer-profile/:customerId" element={<CustomerServiceProfile />} />
+              <Route path="/customer-service-profile/:customerId" element={<CustomerServiceProfile />} />
+              <Route path="/customer-dashboard"           element={<CustomerDashboard />} />
+
+              {/* रिमाइंडर व अलर्ट */}
+              <Route path="/reminders" element={<RemindersPage />} />
+
+              {/* सेवा व वर्कशॉप */}
+              <Route path="/job-cards"   element={<JobCardPage />} />
+              <Route path="/parts"       element={<PartsManagement user={user} />} />
+              <Route path="/pickup-drop" element={<PickupDropTracker />} />
+              <Route path="/calendar"    element={<CalendarView />} />
+              <Route path="/visitors"    element={<VisitorCounter />} />
+
+              {/* पैसा */}
+              <Route path="/payments"           element={<PaymentTracker />} />
+              <Route path="/received-payments"  element={<ReceivedPaymentPage />} />
+              <Route path="/invoice-management" element={<InvoiceManagementDashboard />} />
+              <Route path="/invoice/:invoiceNo" element={<InvoiceDetailsPage />} />
+              <Route path="/invoice-entry"      element={<ManualInvoiceEntryPage />} />
+              <Route path="/quotation"          element={<QuotationPage user={user} />} />
+              {/* 🏷️ Honda Price List — Excel की Rate List sheet से import */}
+              <Route path="/price-list"         element={<PriceListPage user={user} />} />
+              <Route path="/rate-list"          element={<Navigate to="/price-list" replace />} />
+
+              {/* दस्तावेज़ */}
+              <Route path="/documents"  element={<DocumentVault />} />
+              <Route path="/pdf-import" element={<AdvancedPDFImporter />} />
+
+              {/* स्टाफ़ */}
+              <Route path="/staff-management"  element={<StaffManagementPage />} />
+              <Route path="/salary-management" element={<AdminOnly user={user}><SalaryKhataPage /></AdminOnly>} />   {/* 🆕 सरल खाता */}
+              <Route path="/attendance-dashboard" element={<AdminOnly user={user}><AttendanceDashboardPage /></AdminOnly>} />   {/* 🆕 हाज़िरी डैशबोर्ड */}
+              <Route path="/salary-management/old" element={<Navigate to="/salary-management" replace />} />   {/* 🆕 एक ही सैलरी पेज */}
+              <Route path="/rto" element={<RtoPage user={user} />} />   {/* 🆕 🚗 RTO बाक़ी */}
+
+              {/* बातचीत */}
+              <Route path="/chat"    element={<TeamChat user={user} />} />
+              <Route path="/meeting" element={<MeetingRoom user={user} />} />
+
+              {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
+              <Route path="/reports"         element={<AdminOnly user={user}><ReportsAnalytics user={user} /></AdminOnly>} />
+              <Route path="/data-management" element={<AdminOnly user={user}><DataManagement /></AdminOnly>} />
+              <Route path="/data-import"     element={<DataImportCenter user={user} />} />   {/* मालिक: सब; staff: बिल PDF + Parts */}
+              <Route path="/admin"           element={<AdminOnly user={user}><AdminPanel user={user} /></AdminOnly>} />
+              <Route path="/admin-panel"     element={<Navigate to="/admin" replace />} />
+              <Route path="/diagnostic"      element={<AdminOnly user={user}><DiagnosticPage /></AdminOnly>} />
+
+              {/* ❓ मदद और गाइड — सबके लिए */}
+              <Route path="/help" element={<HelpSupportPage user={user} />} />
+              <Route path="/sale-form"    element={<SaleFormPage user={user} />} />      {/* दाईं तरफ़ के 📝 बटन से भी */}
+              <Route path="/service-form" element={<ServiceFormPage user={user} />} />
+              <Route path="/parts-form"     element={<StockFormPage key="parts" user={user} kind="parts" />} />
+              <Route path="/accessory-form" element={<StockFormPage key="acc" user={user} kind="acc" />} />
+              <Route path="/leave" element={<LeavePage user={user} />} />   {/* 🆕 🌴 छुट्टी — आवेदन, मंज़ूरी, रिकॉर्ड */}
+              <Route path="/sop" element={<SopPage user={user} />} />   {/* 🆕 SOP v1.2 — staff: रिपोर्ट; मालिक: टीम का लेखा-जोखा */}
+
+              {/* ग़लत पता → dashboard */}
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </Suspense>
+        </PageBoundary>
+
+        <SmartFAB user={user} />
+        {pdfJob && <Suspense fallback={null}><PdfImportPill /></Suspense>}
+        {/* 📋 रोज़ का पॉप-अप (हाज़िरी / आज का काम / फ़ीडबैक — मालिक के लिए आज का हाल) */}
+        <BriefGate user={user} />
+        {/* 📱 mobile पर नीचे की पट्टी — होम, ग्राहक, Price List, रिमाइंडर, जॉब कार्ड */}
+        <BottomNav />
+      </div>
+    </BrowserRouter>
+  );
+}
