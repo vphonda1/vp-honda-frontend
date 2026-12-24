@@ -101,6 +101,7 @@ const SYNONYM_GROUPS = [
   ['रिसेट', 'reset'],
   ['एक्सेल', 'excel', 'इंपोर्ट', 'import', 'xlsx', 'शीट', 'sheet'],
   ['पीडीएफ', 'pdf', 'प्रिंट', 'print', 'डाउनलोड', 'download'],
+  ['धीमा', 'धीमी', 'धीरे', 'slow', 'स्लो', 'hang', 'हैंग', 'अटक', 'speed', 'स्पीड'], ['बैकअप', 'backup'],
   ['पता', 'address', 'pata', 'लोकेशन', 'location', 'एड्रेस'],
   ['व्हाट्सएप', 'whatsapp', 'वॉट्सऐप', 'भेजना', 'भेजें', 'share', 'शेयर', 'send'],
 ];
@@ -799,6 +800,13 @@ export const FAQS = [
   { q: 'पुराने Reports वाले आँकड़े कहाँ हैं?', a: 'वे अब Dashboard में ही हैं। विभाग का बटन दबाएँ, वहीं ग्राफ़, पूरी सूची और ⬇️ Excel मिलेगा। Reports पेज अब बताता है कि ऐप में क्या ख़राबी है और कैसे ठीक होगी।', guide: 'dashboard', link: '/dashboard' },
   { q: 'ऐप में क्या ख़राबी है, कैसे पता चलेगा?', a: 'मेनू → "🩺 Reports"। वहाँ हर दिक़्क़त के साथ लिखा है कि क्यों है और कैसे ठीक होगी, और बटन से सीधे वहीं पहुँच जाते हैं। (सिर्फ़ मालिक)', guide: 'health', link: '/reports' },
   { q: 'database या storage कितना भर गया है?', a: 'Reports → "🧰 औज़ार" → "💾 जगह देखें"। 512 MB में से कितना भरा है, किस चीज़ ने कितनी जगह ली, और महीने में कितना बढ़ रहा है, सब दिखता है। जगह कम हो तो वहीं "☁️ Cloudinary पर भेजें" दबाएँ: पुराने दस्तावेज़ वहाँ चले जाते हैं और ऐप में वैसे ही खुलते हैं। (सिर्फ़ मालिक)', guide: 'health', link: '/reports?tab=tools&open=space' },
+  { q: 'कुछ भी मदद से क्या-क्या पूछ सकते हैं?', a: 'ग्राहक का नाम (पिता का नाम साथ में भी चलेगा, spelling अलग हो तो भी), मोबाइल, गाड़ी या चेसिस नंबर के आख़िरी 4 अंक, गाँव का नाम। "दीपक का बैलेंस", "दीपक ने 5000 दिए" लिखें तो पैसा जमा करने की खिड़की खुलती है। कोई भी पेज: "RTO खोलो", "नई बिक्री दर्ज करो"। हिसाब: "नवंबर का मुनाफ़ा", "Shine का दाम", "आख़िरी गाड़ी किसको बेची"। लिखते-लिखते सुझाव भी आते हैं।' },
+  { q: 'ऐप फ़ोन में कैसे install करें (home screen पर icon)?', a: 'Android: Chrome में vp-honda-frontend.vercel.app खोलें, login करें, ऊपर ⋮ → "Add to Home screen" या "Install app"। iPhone: Safari में यही पता खोलें, नीचे Share का निशान → "Add to Home Screen"। पहले से पुराना icon हो तो उसे हटा दें।', guide: 'notifications', link: '/reminders' },
+  { q: 'पूरे data का backup कैसे लें?', a: 'Reports → "🧰 औज़ार" → "📥 backup उतारें"। Excel में ग्राहक और सारे bill एक साथ, या नीचे से एक-एक चीज़। data सर्वर के database में रहता है, फ़ोन खो जाए तो भी कुछ नहीं जाता।', guide: 'health', link: '/reports?tab=tools' },
+  { q: 'bill पर GST कितना लगता है?', a: 'गाड़ी के bill में ऐप 18% लगाता है: 9% CGST और 9% SGST। Parts में जो दर उस part पर लिखी हो वही, न लिखी हो तो 18%। सरकार दर बदले तो पहले अपने CA से पूछें।', guide: 'invoices', link: '/invoice-management' },
+  { q: 'लेट (देर) कितने बजे के बाद गिना जाता है?', a: 'जो समय मालिक ने Reports → ⚙️ सेटिंग्स → "🕘 हाज़िरी, समय और GPS" में लिखा है, उसके बाद आने पर हाज़िरी में "देर" लिखा जाता है। समय और पेनल्टी वहीं से बदलती है।', guide: 'attendance', link: '/reports?tab=set&open=att' },
+  { q: 'logout कैसे करें?', a: 'फ़ोन पर ऊपर दाईं तरफ़ ☰ दबाएँ, सबसे नीचे "Logout" है। कंप्यूटर पर ऊपर दाईं तरफ़ ही दिखता है।', guide: 'login-pin' },
+  { q: 'हमारी UPI id या दुकान का पता, फ़ोन नंबर क्या है?', a: 'UPI: 43679689022@sbi (V P HONDA)। पता: नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल। फ़ोन: 9713394738। यही रसीद और WhatsApp संदेश में अपने-आप जाता है।', link: '/payments' },
   { q: 'ऐप धीमा चल रहा है, speed कैसे जाँचें?', a: 'Reports → "🧰 औज़ार" → "⚡ speed नापें"। Dashboard, ग्राहक, Invoice, रिमाइंडर, Parts और सर्विस की सूची कितने सेकंड में आई, दिखेगा। सुबह पहली बार सर्वर जागने में 30–50 सेकंड लगते हैं, वह सामान्य है। (सिर्फ़ मालिक)', guide: 'health', link: '/reports?tab=tools' },
   { q: 'सारी सेटिंग्स कहाँ हैं?', a: 'मेनू में ⚙️ Manage → "सारी सेटिंग्स"। हाज़िरी, GPS, छुट्टी, स्टाफ़ का popup, लक्ष्य, सर्विस की याद, मुहर और login, सब एक जगह। (सिर्फ़ मालिक)', guide: 'settings', link: '/reports?tab=set' },
   { q: 'स्टाफ़ को popup में क्या दिखे, यह कैसे बदलें?', a: 'सारी सेटिंग्स → "👋 स्टाफ़ का popup" → पद चुनें → जो दिखाना हो उस पर टिक लगाएँ। वहीं से सबके लिए संदेश भी लिख सकते हैं।', guide: 'settings', link: '/reports?tab=set&open=popup' },
@@ -944,11 +952,11 @@ function guidesForPath(path) {
  */
 /** 📄 🆕 "पूरे ऐप का सार PDF में", "summary एक पन्ने पर", "dashboard की PDF" → Dashboard का एक पन्ने वाला सार */
 const onePage = q => { const t = ` ${normalize(q)} `, has = l => l.split('|').some(w => t.includes(` ${w} `)); return (has('सार|सारांश|समरी|summary|sumary|samri|saar') && has('pdf|पीडीएफ|पन्ना|पन्ने|पेज|page|पूरा|पूरे|पूरी|pura|poora|शीट|sheet')) || (has('डैशबोर्ड|dashboard') && has('pdf|पीडीएफ')) || (/ (एक|1|ek) (ही |hi )?(पन्ने|पेज|page) /.test(t) && has('पूरा|पूरे|सारा|सारे|सब|हिसाब|हाल|pura|sab|hisab')); };
-export function searchHelp(q, path = '') {
-  const l = findHelp(q, path); if (!onePage(q)) return l;
+export function searchHelp(q, path = '', min = 4) {
+  const l = findHelp(q, path, min); if (!onePage(q)) return l;
   const i = FAQS.findIndex(f => f.link === '/dashboard?saar=1'); return [toAnswer({ kind: 'faq', faq: i }, 99), ...l.filter(a => a.guide !== 'dashboard')].slice(0, 3);
 }
-function findHelp(q, path) {
+function findHelp(q, path, min = 4) {
   const words = [...new Set(tokenize(q))].filter(w => !/^\d+$/.test(w) && !['कैसे', 'kaise', 'kese', 'kaisa', 'how'].includes(w));
   if (!words.length) return [];
   const groups = words.map(expand);
@@ -969,7 +977,7 @@ function findHelp(q, path) {
     return { u, s, m };
   }).filter(Boolean).sort((a, b) => b.s - a.s);
 
-  if (!scored.length || scored[0].s < 4) return [];
+  if (!scored.length || scored[0].s < min) return [];
   const top = scored[0].s, topM = scored[0].m;
   const usedGuides = new Set();
   const out = [];
@@ -978,7 +986,7 @@ function findHelp(q, path) {
     if (m < topM) continue;                           // जितना पूछा उतना ही — कम शब्द मिले वाले नहीं
     if (u.guide && usedGuides.has(u.guide)) continue; // एक गाइड से एक ही जवाब
     if (u.guide) usedGuides.add(u.guide);
-    out.push(toAnswer(u, s));
+    out.push({ ...toAnswer(u, s), cover: m / groups.length });
   }
   return out;
 }
@@ -1013,13 +1021,14 @@ export const INTENT_WORDS = {
   signature: ['साइन', 'sign', 'signature', 'हस्ताक्षर', 'दस्तखत'],
   service:   ['सर्विस', 'service', 'servis', 'जॉब', 'job', 'jobcard', 'जॉबकार्ड', 'मैकेनिक', 'mechanic', 'सर्विसिंग'],
   due:       ['बकाया', 'बाकी', 'बाक़ी', 'उधार', 'उधारी', 'pending', 'baki', 'baaki', 'due', 'बैलेंस', 'balance', 'देना'],
-  payment:   ['पैसा', 'पैसे', 'भुगतान', 'पेमेंट', 'payment', 'रसीद', 'receipt', 'किस्त', 'किश्त', 'emi', 'kist', 'जमा', 'बिक्री', 'सेल', 'sale', 'sales'],
+  payment:   ['पैसा', 'पैसे', 'भुगतान', 'पेमेंट', 'payment', 'रसीद', 'receipt', 'किस्त', 'किश्त', 'emi', 'kist', 'जमा', 'पे', 'pay', 'paid', 'पेड', 'बिक्री', 'सेल', 'sale', 'sales'],
   insurance: ['बीमा', 'इंश्योरेंस', 'insurance', 'bima', 'policy', 'पॉलिसी'],
   rto:       ['rto', 'आरटीओ', 'rc', 'आरसी', 'प्लेट', 'plate', 'रजिस्ट्रेशन', 'registration'],
   docs:      ['दस्तावेज', 'दस्तावेज़', 'document', 'documents', 'doc', 'docs', 'कागज', 'कागज़', 'आधार', 'पैन'],
   phone:     ['मोबाइल', 'फोन', 'फ़ोन', 'नंबर', 'mobile', 'phone', 'number', 'contact'],
   stock:     ['स्टॉक', 'stock', 'उपलब्ध', 'available'],
-  salary:    ['वेतन', 'सैलरी', 'salary', 'स्लिप', 'slip', 'पर्ची', 'तनख्वाह', 'पगार', 'किराया', 'किराए', 'किराये', 'rent', 'kiraya'],
+  info:      ['पिता', 'father', 'फादर', 'नॉमिनी', 'nominee', 'गांव', 'गाँव', 'village', 'एड्रेस', 'address', 'पता', 'जन्मतिथि', 'उम्र'],      // 🆕 "कुलदीप का पता"
+  salary:    ['एडवांस', 'advance', 'वेतन', 'सैलरी', 'salary', 'स्लिप', 'slip', 'पर्ची', 'तनख्वाह', 'पगार', 'किराया', 'किराए', 'किराये', 'rent', 'kiraya'],
   attendance:['हाजिरी', 'हाज़िरी', 'attendance', 'हाजरी', 'hajiri', 'छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti'],
   incentive: ['इंसेंटिव', 'incentive', 'पेनल्टी', 'penalty', 'बोनस'],
   reminder:  ['रिमाइंडर', 'reminder', 'काम', 'याद'],
@@ -1047,6 +1056,7 @@ const COLOR_WORDS = {
   'लाल': 'red', 'red': 'red', 'काला': 'black', 'काली': 'black', 'black': 'black',
   'सफेद': 'white', 'सफ़ेद': 'white', 'white': 'white', 'नीला': 'blue', 'नीली': 'blue', 'blue': 'blue',
   'ग्रे': 'grey', 'grey': 'grey', 'gray': 'grey', 'सिल्वर': 'silver', 'silver': 'silver',
+  'ब्लैक': 'black', 'व्हाइट': 'white', 'वाइट': 'white', 'रेड': 'red', 'ब्लू': 'blue', 'ग्रीन': 'green', 'येलो': 'yellow',
   'हरा': 'green', 'green': 'green', 'पीला': 'yellow', 'yellow': 'yellow', 'मैट': 'matte', 'matte': 'matte',
 };
 
@@ -1058,6 +1068,10 @@ const FILLER = new Set(normalize(`
   आज कल परसों हफ्ते हफ़्ते सप्ताह महीने महीना साल अब तक अभी इस उस पिछले पिछला अगले अगला आने वाले
   dikhao dikha batao kitna kitni kaun kiska kiski sab sabhi pura naam shri ji wala wali
   aaj kal hafte mahine month week today yesterday tomorrow this last next total list लिस्ट सूची
+  लेना लेने लेनी लेनदेन देने देनी करनी करने जाना जाने जाओ चलो खोलो खोल खोलना खोलकर kholo khol open close page पेज पन्ना पन्ने बनाओ बनवाना चढाना चढाओ डालना डालनी डालो
+  पे पेड pay paid pe down डाउन dp डीपी अमाउंट amount अमाउन्ट सन ऑफ आफ son of पुत्र putra वल्द बेटा बेटे beta भाई bhai साहब sahab saab चाहता चाहती चाहते हूं हू hun hoon मैं mai main उसने उसका उसकी उसके उसको उनका उनकी इसका इसकी uska uski iska iski
+  ने ne दिया दिए दिये दी दिलाओ diya diye dena lena मंगाना मंगाने मंगवाना तैयार ready बजे पहली पहला पहले आखिरी अंतिम last first latest पिछली सस्ती सस्ता महंगी महंगा road home settings setting logout error errors बदलते दुकान हेल्पलाइन बोला बोलो जैसे मतलब मुझको सिर्फ only पता address
+  कमाया कमाई कमाए kamaya बने बनी बनता बनते बनेगी बनेगा पुरानी पुराना पुराने old खुल खुलता खुलती खुले चल चलता चलती अच्छा अच्छी बढिया best बेस्ट किससे किनसे kisse कौनकौन जगह बचता slow स्लो धीमा धीमी hang हैंग
   कुल गिनती संख्या count number का सी सा से गाडियां गाड़ियां गाड़ियाँ गाडियाँ gadiya gadiyan gadiyaan konsi kaunsi
 `).split(' '));
 
@@ -1161,6 +1175,13 @@ export const REPORT_TYPES = {
   reminders:  { icon: '🔔', label: 'मेरे रिमाइंडर',         link: '/reminders' },
   customers:  { icon: '👥', label: 'कुल ग्राहक',           link: '/customers' },
   birthday:   { icon: '🎂', label: 'जन्मदिन',              link: '/birthdays' },
+  price:      { icon: '🏷️', label: 'गाड़ी का दाम',          link: '/price-list' },
+  quote:      { icon: '📋', label: 'Quotation',            link: '/quotation' },
+  pickup:     { icon: '🛵', label: 'Pickup / Drop',        link: '/pickup-drop' },
+  oldbike:    { icon: '♻️', label: 'पुरानी गाड़ियाँ',       link: '/customers?tab=oldBikes' },
+  area:       { icon: '🏘️', label: 'किस इलाक़े से कितने ग्राहक', link: '/customers' },
+  msgs:       { icon: '📨', label: 'भेजे हुए संदेश',        link: '/reminders?v=log' },
+  space:      { icon: '💾', label: 'database में जगह',     link: '/reports?tab=tools&open=space' },
 };
 
 const MARG = ['मार्जिन', 'margin', 'margine', 'marjin'].map(normalize), SURA = ['सुराना', 'surana'].map(normalize);      // 🆕 🤝 ठीक यही शब्द ("पुराना" नहीं)
@@ -1190,7 +1211,7 @@ const REPORT_VOCAB = new Set(REPORT_RULES.flatMap(([, ws]) => ws.map(normalize))
 
 // 🔩 पार्ट के नाम — "चेन सिंह" जैसे ग्राहक से टकराएँ नहीं, इसलिए ये अकेले काफ़ी नहीं:
 //    साथ में stock / बचे / दाम या "पार्ट" शब्द भी चाहिए (parseReportQuestion देखें)
-const PART_NAMES = new Set(normalize(`
+export const PART_NAMES = new Set(normalize(`
   चेन चैन chain सीट seat ब्रेक brake शू शूज shoe क्लच clutch केबल cable प्लग plug फिल्टर फ़िल्टर filter ऑयल आयल तेल oil शीशा मिरर mirror
   टायर tyre tire ट्यूब tube बैटरी बैट्री battery बल्ब bulb लाइट light हॉर्न horn हैंडल handle लीवर lever लॉक lock चाबी key बेल्ट belt पिस्टन piston
   रिंग ring गैसकेट gasket बेयरिंग बेरिंग bearing मडगार्ड mudguard साइलेंसर silencer इंडिकेटर indicator स्विच switch किट kit स्प्रॉकेट sprocket गरारी
