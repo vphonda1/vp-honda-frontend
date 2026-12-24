@@ -37,13 +37,14 @@ const word = { fontSize: 9.5, fontWeight: 900 };
 
 export default function SideDock({ user }) {
   const [form, setForm] = useState(null);                 // { key, query } — खुला हो तब
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState(false), [q, setQ] = useState(null);      // q = खोज की खिड़की से आया सवाल
   const nav = useRef(null); useReading();
   useEffect(() => {
     nav.current = document.querySelector('nav');          // सहायक अपनी ऊँचाई ऊपर की पट्टी से नापता है
     const f = e => { setHelp(false); setForm({ ...(e.detail || {}) }); };
-    window.addEventListener('vp-form', f);
-    return () => window.removeEventListener('vp-form', f);
+    const g = e => { setForm(null); setHelp(true); setQ({ q: e.detail?.q || '', at: Date.now() }); };
+    window.addEventListener('vp-form', f); window.addEventListener('vp-ask', g);
+    return () => { window.removeEventListener('vp-form', f); window.removeEventListener('vp-ask', g); };
   }, []);
   if (!user) return null;
   return (
@@ -56,7 +57,7 @@ export default function SideDock({ user }) {
         <HelpLogo /><span style={word}>मदद</span>
       </button>
       {form && <Suspense fallback={null}><FormDock user={user} start={form} onClose={() => setForm(null)} /></Suspense>}
-      {help && createPortal(<Suspense fallback={null}><HelpAssistant open onClose={() => setHelp(false)} user={user} anchorRef={nav} /></Suspense>, document.body)}
+      {help && createPortal(<Suspense fallback={null}><HelpAssistant open start={q} onClose={() => { setHelp(false); setQ(null); }} user={user} anchorRef={nav} /></Suspense>, document.body)}
     </>
   );
 }

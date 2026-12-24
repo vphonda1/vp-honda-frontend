@@ -5,7 +5,7 @@
 // server: GET /api/home/day (utils/dayPlan.js) · PDF: utils/dayPlanPdf.js
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../utils/apiConfig';
 import { saveFile } from '../utils/taxInvoice';
 import { dayPdf, dayHtml, dayText } from '../utils/dayPlanPdf';
@@ -16,8 +16,9 @@ import SendNow from './ReminderPushButton';
 const act = { ...btn('#fff', C.ink, C.line), padding: '7px 11px', fontSize: 13.5, textDecoration: 'none' };
 const GO = { svc: '/reminders?type=service', late: '/reminders?type=service', aft: '/reminders?type=call&f=after', quote: '/reminders?type=call&f=quote', lead: '/visitors', ins: '/reminders?type=insurance-renewal', rto: '/rto', pay: '/payments', book: '/calendar', bday: '/birthdays', kit: '/reminders?type=parts', order: '/parts', stock: '/vehicle-stock', job: '/job-cards', task: '/reminders?type=call&f=work', ok: '/leave' };
 export default function DayPlan() {
-  const nav = useNavigate(), [who, setWho] = useState(''), [d, setD] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), pdf = useRef(null), seq = useRef(0);
+  const nav = useNavigate(), [sp] = useSearchParams(), forId = sp.get('for') || '', [who, setWho] = useState(forId), [d, setD] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), pdf = useRef(null), seq = useRef(0);
   useEffect(() => { const my = ++seq.current; pdf.current = null; setErr(''); apiFetch(`/api/home/day${who ? `?for=${encodeURIComponent(who)}` : ''}`).then(x => my === seq.current && setD(x)).catch(e => my === seq.current && setErr(e.status === 404 && !who ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)); }, [who]);
+  useEffect(() => { setWho(forId); }, [forId]);      // 🆕 "राजू का काम"
   const team = useRef([]); if (d?.team) team.current = d.team;
   if (!d) return <><Err>{err}</Err>{!err && <div style={{ ...card, textAlign: 'center', padding: 30, color: C.sub }}>⏳ आज के काम जोड़े जा रहे हैं…</div>}</>;
   const file = async () => { pdf.current ||= dayPdf(d); try { return await pdf.current; } catch (e) { pdf.current = null; throw e; } }, run = (k, fn) => async () => { if (busy) return; setBusy(k); setMsg(''); try { setMsg(await fn() || ''); } catch (e) { setMsg('❌ ' + e.message); } setBusy(''); };

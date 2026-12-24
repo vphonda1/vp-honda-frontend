@@ -4,8 +4,8 @@
 // Navbar इसे lazy खोलता है (सिर्फ़ बटन दबाने पर download) — main bundle नहीं बढ़ता.
 // मदद पन्ना इसे `inline` रूप में सबसे ऊपर दिखाता है.
 //
-// हर सवाल तीन छलनियों से: रिपोर्ट → एक ग्राहक → गाइड (helpKnowledge.routeQuestion).
-// समझ न आए और सर्वर पर AI चालू हो → /understand (सिर्फ़ सवाल का पाठ जाता है).
+// 🆕 सवाल से जवाब तक का पूरा रास्ता utils/askAny.js में है (ग्राहक, हिसाब, पेज, गाइड, और मिलता-जुलता सब).
+// लिखते-लिखते सुझाव utils/useSuggest.js से. समझ न आए और सर्वर पर AI चालू हो → /understand (सिर्फ़ सवाल का पाठ जाता है).
 // आँकड़े हमेशा अपने सर्वर से; कौन क्या देखे — सर्वर तय करता है.
 //
 // पैनल के तीन आकार: आधा (डिफ़ॉल्ट) · पूरा · छोटी पट्टी. ऊपर की ग्रिप खींचकर
@@ -16,12 +16,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
-import {
-  routeQuestion, searchHelp, helpContext, GUIDE_BY_KEY, EXAMPLES, HELP_PHONE, REPORT_TYPES,
-} from '../utils/helpKnowledge';
+import { helpContext, GUIDE_BY_KEY, HELP_PHONE, REPORT_TYPES } from '../utils/helpKnowledge';
+import { askAny } from '../utils/askAny';
+import { useSuggest } from '../utils/useSuggest';
+import { waText } from '../utils/reminderText';
 
 // ── बातचीत पन्ना बदलने पर भी बची रहे (आख़िरी 30) ─────────────────────────────
 let HISTORY = [];
+let LAST = '';                            // 🆕 अभी जो ग्राहक खुला: "उसका नंबर?" इसी का
 let ACCESS = null;                        // { tier, allowed, cardParts, ai, name }
 const remember = (list) => { HISTORY = list.slice(-30); return HISTORY; };
 
@@ -61,8 +63,6 @@ async function aFetch(path, { signal, method = 'GET', body } = {}) {
   }
   return data;
 }
-const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
-  .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
 // ── बोलना (🔊) ────────────────────────────────────────────────────────────────
 function speak(text) {
@@ -108,13 +108,13 @@ function readPanel() {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-export default function HelpAssistant({ open = true, onClose, user, inline = false, anchorRef }) {
+export default function HelpAssistant({ open = true, onClose, user, inline = false, anchorRef, start = null }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isOwnerUi = user?.role === 'admin';
 
   const [msgs, setMsgs] = useState(HISTORY);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(''), [typing, setTyping] = useState(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [access, setAccess] = useState(ACCESS);
@@ -123,6 +123,7 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
   const [bounds, setBounds] = useState({ top: 48, bottom: typeof window !== 'undefined' ? window.innerHeight : 800 });
   const [dragH, setDragH] = useState(null);
 
+  const hint = useSuggest(typing ? input : '', isOwnerUi);      // 🆕 लिखते-लिखते ग्राहक, पेज, part
   const panelRef = useRef(null);
   const listRef = useRef(null);
   const abortRef = useRef(null);
@@ -179,11 +180,11 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     return () => window.removeEventListener('keydown', k);
   }, [inline, open, onClose]);
 
-  // नया संदेश → नीचे scroll
+  // 🆕 नया जवाब → सवाल सबसे ऊपर, ताकि जवाब शुरू से दिखे (पहले सीधे नीचे चला जाता था और रक़म छिप जाती थी)
   useEffect(() => {
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs.length, busy]);
+    const el = listRef.current, all = el?.querySelectorAll('[data-q]'), q = all?.[all.length - 1];
+    if (el) el.scrollTop = q ? q.offsetTop - el.offsetTop - 4 : 0;
+  }, [msgs.length, busy, panel.size]);
 
   const savePanel = useCallback((p) => { setPanel(p); try { localStorage.setItem(PANEL_KEY, JSON.stringify(p)); } catch {} }, []);
 
@@ -192,23 +193,13 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
   // ════════════════════════════════════════════════════════════════════════
   const guideAllowed = useCallback((k) => !GUIDE_BY_KEY[k]?.admin || isOwnerUi, [isOwnerUi]);
 
-  const doReport = useCallback(async (rep, signal, acc) => {
-    if (!acc) return { role: 'bot', kind: 'unlock' };
-    if (!acc.allowed?.includes(rep.type)) return { role: 'bot', kind: 'locked', say: '🔒 यह जानकारी आपकी भूमिका में नहीं है।' };
-    const data = await aFetch(`/api/assistant/report?${qs({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color, q: rep.part, no: rep.no, from: rep.from })}`, { signal });
-    return { role: 'bot', kind: 'report', data, say: data.say };
-  }, []);
-
-  const doLookup = useCallback(async (d, signal, acc) => {
-    if (!acc) return { role: 'bot', kind: 'unlock' };
-    const intents = (d.intents || []).filter(i => ['vehicle', 'phone', 'due', 'payment', 'service', 'insurance', 'rto', 'docs', 'photo', 'signature', 'salary', 'attendance'].includes(i));
-    const data = await aFetch(`/api/assistant/lookup?${qs({ q: d.name, digits: d.digits, reg: d.regNo, intents: intents.join(','), pick: d.pick, range: d.range })}`, { signal });
-    if (data.status === 'one') return { role: 'bot', kind: 'card', data: data.card, say: data.say };
-    if (data.status === 'many') return { role: 'bot', kind: 'choose', options: data.options, intents, say: data.say };
-    if (data.status === 'report') return { role: 'bot', kind: 'report', data: data.report, say: data.report.say };
-    if (data.status === 'locked') return { role: 'bot', kind: 'locked', say: data.say };
-    return { role: 'bot', kind: 'text', text: data.say || 'नहीं मिला।', say: data.say };
-  }, []);
+  // ── पन्ने पर जाना → पैनल छोटी पट्टी ─────────────────────────────────────────
+  const go = useCallback((link) => {
+    if (!link) return;
+    if (link.startsWith('event:')) window.dispatchEvent(new Event(link.slice(6)));      // 🔑 मेरा login जैसी खिड़की
+    else navigate(link);
+    if (!inline) savePanel({ ...readPanel(), size: 'mini' });
+  }, [navigate, inline, savePanel]);
 
   const ask = useCallback(async (raw, opts = {}) => {
     const text = String(raw ?? '').trim();
@@ -216,41 +207,22 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     try { abortRef.current?.abort(); } catch {}
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    if (!opts.silentUser) push({ role: 'user', text: opts.label || text });
-    setInput('');
+    push({ role: 'user', text: opts.label || text });
+    setInput(''); setTyping(false);
     setBusy(true);
     push({ role: 'bot', kind: 'wait' });
+    if (!inline && readPanel().size === 'mini') savePanel({ ...readPanel(), size: 'half' });
 
     let acc = ACCESS;
     if (!acc && getAssistSession()) acc = await loadAccess();
-
+    const get = (p) => aFetch(p, { signal: ctrl.signal });
     try {
-      let out;
-      if (opts.pick) {
-        out = await doLookup({ pick: opts.pick, intents: opts.intents || [] }, ctrl.signal, acc);
-      } else {
-        const r = routeQuestion(text, pathname);
-        if (r.route === 'report') out = await doReport(r.report, ctrl.signal, acc);
-        else if (r.route === 'lookup') out = await doLookup(r.data, ctrl.signal, acc);
-        else {
-          const ans = searchHelp(text, pathname).filter(a => !a.guide || guideAllowed(a.guide));
-          if (ans.length) out = { role: 'bot', kind: 'guide', answers: ans, say: ans[0].text };
-          else if (acc?.ai) {
-            // नियमों से नहीं समझा — सिर्फ़ सवाल का पाठ सर्वर के AI को
-            const u = await aFetch('/api/assistant/understand', { method: 'POST', body: { q: text }, signal: ctrl.signal });
-            const x = u.result;
-            if (x?.action === 'report' && x.type) out = await doReport({ type: x.type, range: x.range, part: x.type === 'parts' ? x.name : '' }, ctrl.signal, acc);
-            else if (x?.action === 'lookup' && x.name) out = await doLookup({ name: x.name, intents: x.intents }, ctrl.signal, acc);
-            else if (x?.guide && GUIDE_BY_KEY[x.guide] && guideAllowed(x.guide)) {
-              const g = GUIDE_BY_KEY[x.guide];
-              out = { role: 'bot', kind: 'guide', answers: [{ kind: 'guide', icon: g.icon, guide: g.key, title: g.title, text: g.intro, steps: g.steps.map(s => s.t), link: g.link }], say: g.intro };
-            }
-          }
-          if (!out) out = { role: 'bot', kind: 'none', say: 'समझ नहीं आया — नीचे के उदाहरण जैसे पूछें।' };
-        }
-      }
+      const out = await askAny(text, { path: pathname, acc, owner: isOwnerUi, get, guideOk: guideAllowed, last: LAST, pick: opts.pick, intents: opts.intents, amt: opts.amt, act: opts.act,
+        ai: (q) => aFetch('/api/assistant/understand', { method: 'POST', body: { q }, signal: ctrl.signal }) });
       if (ctrl.signal.aborted) return;
+      if (out.kind === 'card' && out.data?.pick) LAST = out.data.pick;
       replaceLast(out);
+      if (out.go) go(out.go);
     } catch (e) {
       if (e?.name === 'AbortError') return;
       if (e.status === 401 || e.message === 'unlock') { ACCESS = null; setAccess(null); setNeedUnlock(true); replaceLast({ role: 'bot', kind: 'unlock' }); }
@@ -259,7 +231,10 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     } finally {
       if (abortRef.current === ctrl) setBusy(false);
     }
-  }, [pathname, push, replaceLast, doReport, doLookup, loadAccess, guideAllowed]);
+  }, [pathname, push, replaceLast, loadAccess, guideAllowed, isOwnerUi, go, inline, savePanel]);
+  // 🔎 खोज की खिड़की से आया सवाल
+  const askRef = useRef(ask); askRef.current = ask;
+  useEffect(() => { if (start?.q) askRef.current(start.q); }, [start]);
 
   // ── 🎤 बोलकर पूछना ─────────────────────────────────────────────────────────
   const toggleMic = () => {
@@ -296,13 +271,6 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     try { rec.start(); } catch { setListening(false); }
   };
 
-  // ── पन्ने पर जाना → पैनल छोटी पट्टी ─────────────────────────────────────────
-  const go = useCallback((link) => {
-    if (!link) return;
-    navigate(link);
-    if (!inline) savePanel({ ...readPanel(), size: 'mini' });
-  }, [navigate, inline, savePanel]);
-
   // ════════════════════════════════════════════════════════════════════════
   // आकार
   // ════════════════════════════════════════════════════════════════════════
@@ -313,11 +281,11 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
   else if (panel.size === 'mini') height = MINI_H;
   else if (panel.size === 'full') height = avail;
   else if (panel.size === 'custom' && panel.h) height = Math.max(160, Math.min(avail, panel.h));
-  else height = Math.max(200, Math.round(avail * 0.5));
+  else height = Math.max(200, Math.round(avail * 0.62));
   const isMini = !inline && dragH === null && panel.size === 'mini';
 
   const onGripDown = (e) => {
-    if (inline) return;
+    if (inline || e.target.closest?.('button')) return;      // 🆕 ▲ ⤢ ▁ ✕ दबाना खींचना नहीं है; पहले यही दबाव पकड़ लेता था और बटन चलते नहीं थे
     e.preventDefault();
     const target = e.currentTarget;
     try { target.setPointerCapture(e.pointerId); } catch {}
@@ -349,7 +317,7 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     ? { position: 'relative', height, background: '#fff', border: `1px solid ${C.line}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 6px 20px rgba(15,23,42,.08)', marginBottom: 14 }
     : {
         position: 'fixed', left: 0, right: 0, margin: '0 auto', maxWidth: 760,
-        bottom: Math.max(0, window.innerHeight - bounds.bottom), height, zIndex: 170,
+        bottom: Math.max(0, window.innerHeight - bounds.bottom), height, zIndex: 165,                  // खिड़कियाँ (BottomSheet 170) इसके ऊपर, ताकि "जमा करें" बटन न ढके
         background: '#fff', borderRadius: '16px 16px 0 0', boxShadow: '0 -10px 34px rgba(15,23,42,.28)',
         display: 'flex', flexDirection: 'column', overflow: 'hidden',
         transition: dragH === null ? 'height .18s ease' : 'none',
@@ -394,20 +362,30 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
           <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '10px 10px 4px', background: C.soft, overscrollBehavior: 'contain' }}>
             {msgs.length === 0 && (
               <div style={{ fontSize: 13, color: C.sub, padding: '4px 2px 8px' }}>
-                नमस्ते{access?.name ? ` ${access.name}` : ''}! ऐप का कोई भी काम, किसी ग्राहक की जानकारी या आज का हिसाब — लिखकर या 🎤 बोलकर पूछें।
+                नमस्ते{access?.name ? ` ${access.name}` : ''}! ग्राहक का नाम, मोबाइल या गाड़ी नंबर के आख़िरी 4 अंक, किसी पेज का नाम, या कोई भी सवाल। लिखें या 🎤 बोलें।
+                <Topics owner={isOwnerUi} ask={ask} few />
               </div>
             )}
             {msgs.map((m, i) => (
-              <Message key={i} m={m} go={go} ask={ask} speak={speak} guideAllowed={guideAllowed} user={user} onUnlocked={loadAccess} />
+              <Message key={i} m={m} go={go} ask={ask} owner={isOwnerUi} speak={speak} guideAllowed={guideAllowed} user={user} onUnlocked={loadAccess} />
             ))}
           </div>
 
-          {/* ── सुझाए सवाल ─────────────────────────────────────────────── */}
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '7px 10px 2px', flexShrink: 0, scrollbarWidth: 'none' }}>
-            {ctx.chips.map(q => (
-              <button key={q} onClick={() => ask(q)} style={chip()}>{q}</button>
-            ))}
-          </div>
+          {/* ── लिखते-लिखते सुझाव, नहीं तो इस पन्ने के सवाल ───────────────── */}
+          {typing && input.trim().length >= 2 && (hint.people.length || hint.pages.length || hint.parts.length || hint.bills.length) ? (
+            <div role="listbox" aria-label="सुझाव" style={{ flexShrink: 0, maxHeight: '46%', overflowY: 'auto', borderTop: `1px solid ${C.line}`, background: '#fff' }}>
+              {hint.people.map(p => <Hint key={p.pick} i={p.pick.startsWith('staff') ? '👨‍🔧' : '👤'} a={p.name} b={[p.sub, p.phoneMasked].filter(Boolean).join(' · ')} r={p.right} on={() => ask('', { pick: p.pick, intents: [], label: p.name })} />)}
+              {hint.pages.map(p => <Hint key={p.link} i={p.icon} a={p.name} b="पेज खोलें" on={() => { setInput(''); setTyping(false); go(p.link); }} />)}
+              {hint.parts.map((p, i) => <Hint key={`p${i}`} i="🔩" a={p.name} b={p.sub} r={p.right} on={() => { setInput(''); setTyping(false); go(p.link); }} />)}
+              {hint.bills.map((p, i) => <Hint key={`b${i}`} i="🧾" a={p.name} b={p.sub} r={p.right} on={() => { setInput(''); setTyping(false); go(p.link); }} />)}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '7px 10px 2px', flexShrink: 0, scrollbarWidth: 'none' }}>
+              {ctx.chips.map(q => (
+                <button key={q} onClick={() => ask(q)} style={chip()}>{q}</button>
+              ))}
+            </div>
+          )}
 
           {/* ── लिखें / बोलें ───────────────────────────────────────────── */}
           <form onSubmit={(e) => { e.preventDefault(); ask(input); }}
@@ -419,8 +397,8 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
               {listening ? '⏹' : '🎤'}
             </button>
             <input
-              value={input} onChange={(e) => setInput(e.target.value)}
-              placeholder={listening ? 'सुन रहे हैं… बोलिए' : 'जैसे: आज कितनी गाड़ियाँ बिकीं'}
+              value={input} onChange={(e) => { setInput(e.target.value); setTyping(true); }} autoComplete="off"
+              placeholder={listening ? 'सुन रहे हैं… बोलिए' : 'नाम, नंबर, पेज या कोई सवाल'}
               aria-label="सवाल लिखें"
               style={{ flex: 1, minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 12, padding: '0 12px', fontSize: 14, outline: 'none', height: 40 }}
             />
@@ -445,10 +423,18 @@ const HeadBtn = ({ children, ...p }) => (
 // ════════════════════════════════════════════════════════════════════════════
 // एक संदेश
 // ════════════════════════════════════════════════════════════════════════════
-function Message({ m, go, ask, speak: say, guideAllowed, user, onUnlocked }) {
+const Hint = ({ i, a, b, r, on }) => <button type="button" role="option" aria-selected="false" onClick={on} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', background: 'none', border: 'none', borderBottom: `1px solid ${C.line}`, padding: '8px 12px', cursor: 'pointer', font: 'inherit', color: C.ink, textAlign: 'left' }}><span style={{ width: 22, textAlign: 'center', flexShrink: 0 }}>{i}</span><span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 13.5, overflowWrap: 'anywhere' }}>{a}</b>{b && <span style={{ display: 'block', fontSize: 11.5, color: C.sub, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b}</span>}</span>{r && <b style={{ fontSize: 12, whiteSpace: 'nowrap', color: /बाक़ी/.test(r) ? '#b91c1c' : C.ink }}>{r}</b>}</button>;
+/** 🆕 क्या-क्या पूछ सकते हैं. few = सिर्फ़ पहले कुछ (ख़ाली बातचीत में) */
+const TOPICS = [['👤 ग्राहक', ['दीपक का बैलेंस', 'दीपक ने 5000 दिए', '8552 किसकी गाड़ी है', 'परवलिया के ग्राहक']], ['💳 पैसा', ['किससे कितना लेना है', 'आज कितना पैसा आया', 'डाउन पेमेंट किसका बाक़ी', '30 दिन से ज़्यादा उधार']], ['🏍️ गाड़ी', ['इस महीने कितनी गाड़ियाँ बिकीं', 'कौन सी गाड़ी सबसे ज़्यादा बिकी', 'Shine 125 का दाम', 'Activa स्टॉक में कितनी', 'आख़िरी गाड़ी किसको बेची']], ['🔧 सर्विस', ['आज किसकी सर्विस है', 'किसने एक भी सर्विस नहीं कराई', 'वर्कशॉप में कितनी गाड़ियाँ हैं']], ['🔩 Parts', ['ब्रेक शू कितने बचे', 'कौन से पार्ट मँगाने हैं', 'इस महीने कितना माल आया']], ['🛡️ बीमा, RTO, EW', ['किसका बीमा ख़त्म हो रहा है', 'किसका बीमा नहीं हुआ', 'RTO किसका बाक़ी', 'इस महीने कितनी EW आईं']], ['👨‍🔧 स्टाफ़', ['आज कौन आया', 'मेरी हाज़िरी', 'छुट्टी चाहिए', 'आज के काम']], ['💹 मालिक', ['नवंबर का मुनाफ़ा', 'इस साल का मुनाफ़ा', 'किसको कितना वेतन देना है', 'सुराना को कितना देना है', 'इस महीने का लक्ष्य'], 1], ['📄 कुछ भी खोलें', ['नई बिक्री दर्ज करो', 'जॉब कार्ड बनाओ', 'रसीद काटनी है', 'RTO खोलो', 'Price List खोलो', 'नया रिमाइंडर']], ['🧮 और', ['12500 का 18%', 'रसीद कैसे बनाएँ', 'आज का हाल']]];
+function Topics({ owner, ask, few }) {
+  const [all, setAll] = useState(!few), l = TOPICS.filter(t => owner || !t[2]);
+  return <div style={{ marginTop: 8 }}>{(all ? l : l.slice(0, 2)).map(([t, q]) => <div key={t} style={{ marginBottom: 9 }}><div style={{ fontWeight: 800, fontSize: 12.5, color: C.ink, marginBottom: 5 }}>{t}</div><div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{q.map(x => <button key={x} type="button" onClick={() => ask(x)} style={chip()}>{x}</button>)}</div></div>)}{!all && <button type="button" onClick={() => setAll(true)} style={chip('#eff6ff', C.blue, '#bfdbfe')}>और क्या-क्या पूछ सकते हैं ▼</button>}</div>;
+}
+
+function Message({ m, go, ask, owner, speak: say, guideAllowed, user, onUnlocked }) {
   if (m.role === 'user') {
     return (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '4px 0 8px' }}>
+      <div data-q="" style={{ display: 'flex', justifyContent: 'flex-end', margin: '4px 0 8px' }}>
         <div style={{ background: '#1d4ed8', color: '#fff', padding: '7px 12px', borderRadius: '14px 14px 4px 14px', fontSize: 13.5, maxWidth: '85%' }}>{m.text}</div>
       </div>
     );
@@ -465,13 +451,31 @@ function Message({ m, go, ask, speak: say, guideAllowed, user, onUnlocked }) {
   if (m.kind === 'locked') {
     return <Bubble><div style={{ fontWeight: 800, fontSize: 13.5 }}>{m.say || '🔒 यह जानकारी आपकी भूमिका में नहीं है।'}</div></Bubble>;
   }
-  if (m.kind === 'none') {
-    return (
+  if (m.kind === 'topics') return <Bubble><div style={{ fontWeight: 800, fontSize: 13.5 }}>✨ ये सब पूछ सकते हैं। दबाकर देखें, या अपने शब्दों में लिखें:</div><Topics owner={owner} ask={ask} /><Contact /></Bubble>;
+  // 🆕 पेज: आँकड़ा, खोलने का बड़ा बटन और पास के काम
+  if (m.kind === 'page') {
+    const p = m.page, d = m.data; return (
       <Bubble>
-        <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 7 }}>🤔 समझ नहीं आया — ऐसे पूछकर देखें:</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {EXAMPLES.map(x => <button key={x} onClick={() => ask(x)} style={chip()}>{x}</button>)}
-        </div>
+        <div style={{ fontWeight: 900, fontSize: 14.5 }}>{p.icon} {p.name}</div>
+        {m.go && <div style={{ fontSize: 13, color: C.green, fontWeight: 800, marginTop: 3 }}>✅ खोल दिया</div>}
+        {d?.say && <div style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.5 }}>{d.say}</div>}
+        {d?.rows?.length > 0 && <div style={{ marginTop: 6 }}>{d.rows.slice(0, 4).map((r, i) => <RowLine key={i} r={r} go={go} ask={ask} />)}{d.total > 4 && <button type="button" onClick={() => go(p.link)} style={{ ...chip(), marginTop: 6 }}>सब {d.total} पेज पर देखें</button>}</div>}
+        {!m.go && <button type="button" onClick={() => go(p.link)} style={BIG}>👉 यह पेज खोलें</button>}
+        {p.more?.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{p.more.map(([l, to]) => <button key={l} type="button" onClick={() => (to[0] === '?' ? ask(to.slice(1)) : go(to))} style={chip()}>{l}</button>)}</div>}
+        {listen && <div style={{ marginTop: 8 }}>{listen}</div>}
+      </Bubble>
+    );
+  }
+  // 🆕 ठीक वही नहीं मिला → पास-पास का सब
+  if (m.kind === 'mix') {
+    const none = !m.people.length && !m.parts.length && !m.bills.length && !m.pages.length && !m.guides.length; return (
+      <Bubble>
+        <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6 }}>🤔 {m.say}</div>
+        {m.people.map(o => <Pick key={o.pick} o={o} on={() => ask('', { pick: o.pick, intents: [], label: o.name })} />)}
+        {[...m.parts.map(p => ({ ...p, i: '🔩' })), ...m.bills.map(p => ({ ...p, i: '🧾' }))].map((o, i) => <Pick key={i} o={{ ...o, name: `${o.i} ${o.name}` }} on={() => go(o.link)} />)}
+        {m.pages.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0' }}>{m.pages.map(p => <button key={p.link} type="button" onClick={() => go(p.link)} style={chip('#f0fdf4', C.green, '#bbf7d0')}>{p.icon} {p.name}</button>)}</div>}
+        {m.guides.map((a, i) => <button key={i} type="button" onClick={() => go(a.guide && guideAllowed(a.guide) ? `/help?guide=${a.guide}` : a.link)} style={{ ...chip('#eff6ff', C.blue, '#bfdbfe'), whiteSpace: 'normal', textAlign: 'left', borderRadius: 12, margin: '0 6px 6px 0' }}>📘 {a.kind === 'step' ? `${a.guideTitle}: ${a.title}` : a.title}</button>)}
+        {none && <Topics owner={owner} ask={ask} few />}
         <Contact />
       </Bubble>
     );
@@ -503,18 +507,12 @@ function Message({ m, go, ask, speak: say, guideAllowed, user, onUnlocked }) {
     );
   }
   if (m.kind === 'report') return <ReportView d={m.data} go={go} ask={ask} listen={listen} />;
-  if (m.kind === 'card') return <CardView d={m.data} go={go} listen={listen} />;
+  if (m.kind === 'card') return <CardView d={m.data} go={go} ask={ask} listen={listen} intents={m.intents} amt={m.amt} opened={m.go} />;
   if (m.kind === 'choose') {
     return (
       <Bubble>
         <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6 }}>{m.say || 'कौन से?'}</div>
-        {m.options.map(o => (
-          <button key={o.pick} onClick={() => ask('', { pick: o.pick, intents: m.intents, label: o.name })}
-            style={{ display: 'block', width: '100%', textAlign: 'left', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 10, padding: '7px 10px', marginBottom: 5, cursor: 'pointer' }}>
-            <div style={{ fontWeight: 800, fontSize: 13.5 }}>{o.name}</div>
-            <div style={{ fontSize: 12, color: C.sub }}>{[o.sub, o.phoneMasked].filter(Boolean).join(' · ')}</div>
-          </button>
-        ))}
+        {m.options.map(o => <Pick key={o.pick} o={o} on={() => ask('', { pick: o.pick, intents: m.intents, amt: m.amt, act: m.act, label: o.name })} />)}
       </Bubble>
     );
   }
@@ -524,6 +522,25 @@ function Message({ m, go, ask, speak: say, guideAllowed, user, onUnlocked }) {
 const Bubble = ({ children }) => (
   <div style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: '14px 14px 14px 4px', padding: '9px 11px', margin: '4px 0 9px', maxWidth: '96%', boxShadow: '0 1px 4px rgba(15,23,42,.05)' }}>
     {children}
+  </div>
+);
+
+const BIG = { display: 'block', width: '100%', marginTop: 8, background: '#15803d', color: '#fff', border: 'none', borderRadius: 12, padding: '11px 12px', fontSize: 14.5, fontWeight: 900, cursor: 'pointer' };
+/** चुनने वाली एक पंक्ति: नाम, पिता, गाड़ी, और बाक़ी हो तो दाईं तरफ़ */
+const Pick = ({ o, on }) => (
+  <button type="button" onClick={on} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 10, padding: '8px 10px', marginBottom: 5, cursor: 'pointer', font: 'inherit', color: C.ink }}>
+    <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 13.5, overflowWrap: 'anywhere' }}>{o.name}</b><span style={{ display: 'block', fontSize: 12, color: C.sub, overflowWrap: 'anywhere' }}>{[o.sub, o.phoneMasked].filter(Boolean).join(' · ')}</span></span>
+    {o.right && <b style={{ fontSize: 12.5, whiteSpace: 'nowrap', color: /बाक़ी/.test(o.right) ? '#b91c1c' : C.ink }}>{o.right}</b>}
+  </button>
+);
+const RowLine = ({ r, go, ask }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: `1px solid ${C.line}` }}>
+    <button type="button" onClick={() => (r.ask ? ask(r.ask) : r.pick ? ask('', { pick: r.pick, intents: [], label: r.name }) : r.link && go(r.link))} style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0, cursor: r.pick || r.link || r.ask ? 'pointer' : 'default' }}>
+      <div style={{ fontWeight: 800, fontSize: 13, color: r.pick || r.ask ? C.blue : C.ink, overflowWrap: 'anywhere' }}>{r.name}</div>
+      {(r.sub || r.phoneMasked) && <div style={{ fontSize: 11.5, color: C.sub, overflowWrap: 'anywhere' }}>{[r.sub, r.phoneMasked].filter(Boolean).join(' · ')}</div>}
+    </button>
+    {r.right && <span style={{ fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>{r.right}</span>}
+    {r.phone && <a href={`tel:+91${r.phone}`} aria-label={`${r.name} को कॉल करें`} style={{ textDecoration: 'none', fontSize: 17, padding: 4 }}>📞</a>}
   </div>
 );
 
@@ -557,17 +574,7 @@ function ReportView({ d, go, ask, listen }) {
       )}
       {rows.length > 0 && (
         <div style={{ marginTop: 8 }}>
-          {rows.slice(0, shown).map((r, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: `1px solid ${C.line}` }}>
-              <button onClick={() => (r.pick ? ask('', { pick: r.pick, intents: [], label: r.name }) : r.link && go(r.link))}
-                style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0, cursor: r.pick || r.link ? 'pointer' : 'default' }}>
-                <div style={{ fontWeight: 800, fontSize: 13, color: r.pick ? C.blue : C.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</div>
-                {(r.sub || r.phoneMasked) && <div style={{ fontSize: 11.5, color: C.sub, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[r.sub, r.phoneMasked].filter(Boolean).join(' · ')}</div>}
-              </button>
-              {r.right && <span style={{ fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>{r.right}</span>}
-              {r.phone && <a href={`tel:+91${r.phone}`} aria-label="कॉल करें" style={{ textDecoration: 'none', fontSize: 16 }}>📞</a>}
-            </div>
-          ))}
+          {rows.slice(0, shown).map((r, i) => <RowLine key={i} r={r} go={go} ask={ask} />)}
           {rows.length > shown && (
             <button onClick={() => setShown(s => s + PAGE)} style={{ ...chip(), marginTop: 6 }}>और दिखाएँ ({rows.length - shown})</button>
           )}
@@ -584,16 +591,21 @@ function ReportView({ d, go, ask, listen }) {
 }
 
 // ── एक ग्राहक का कार्ड ─────────────────────────────────────────────────────────
-function CardView({ d, go, listen }) {
+function CardView({ d, go, ask, listen, intents = [], amt = 0, opened }) {
+  const due = d.sections.find(s => s.key === 'due')?.left || 0, main = (d.buttons || []).filter(b => b.main), rest = (d.buttons || []).filter(b => !b.main);
   return (
     <Bubble>
+      {d.guess && <div style={{ background: '#fffbeb', color: '#92400e', borderRadius: 9, padding: '7px 9px', fontSize: 12.5, fontWeight: 700, marginBottom: 8, lineHeight: 1.5 }}>🔎 {d.guess}{d.others?.length ? ' नहीं तो नीचे से चुनें।' : ''}</div>}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 900, fontSize: 14.5 }}>👤 {d.title}</div>
+          <div style={{ fontWeight: 900, fontSize: 14.5 }}>{d.icon || '👤'} {d.title}</div>
           <div style={{ fontSize: 12, color: C.sub }}>{[d.father ? `पिता: ${d.father}` : '', d.sub, d.phoneMasked].filter(Boolean).join(' · ')}</div>
         </div>
-        {d.phone && <a href={`tel:+91${d.phone}`} style={chip('#eff6ff', C.blue, '#bfdbfe')}>📞 कॉल</a>}
+        {d.phone && <span style={{ display: 'flex', gap: 5, flexShrink: 0 }}><a href={`tel:+91${d.phone}`} style={chip('#eff6ff', C.blue, '#bfdbfe')}>📞 कॉल</a><a href={`https://wa.me/91${d.phone}${due > 0 ? `?text=${encodeURIComponent(waText({ type: 'payment', customerName: d.title, vehicle: d.vehicle || '', amount: due }))}` : ''}`} target="_blank" rel="noopener noreferrer" aria-label={due > 0 ? 'WhatsApp पर बाक़ी पैसे की याद भेजें' : 'WhatsApp खोलें'} style={chip('#f0fdf4', '#15803d', '#bbf7d0')}>💬</a></span>}
       </div>
+      {opened && <div style={{ fontSize: 13, color: C.green, fontWeight: 800, marginTop: 5 }}>✅ {/pay=/.test(opened) ? 'पैसा जमा करने की खिड़की खोल दी। देखकर "जमा करें" दबाएँ।' : 'पन्ना खोल दिया।'}</div>}
+      {main.map(b => <button key={b.link} type="button" onClick={() => go(b.link)} style={BIG}>{b.label}</button>)}
+      {d.why && <div style={{ fontSize: 12, color: C.sub, marginTop: 6 }}>{d.why}</div>}
       {d.sections.map(s => (
         <div key={s.key} style={{ marginTop: 8, background: '#f8fafc', borderRadius: 10, padding: '7px 9px' }}>
           <div style={{ fontWeight: 800, fontSize: 13 }}>{s.icon} {s.title}</div>
@@ -612,8 +624,10 @@ function CardView({ d, go, listen }) {
       ))}
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         {listen}
-        {(d.buttons || []).map(b => <button key={b.link} onClick={() => go(b.link)} style={chip('#f0fdf4', C.green, '#bbf7d0')}>{b.label}</button>)}
+        {rest.map(b => <button key={b.link} type="button" onClick={() => go(b.link)} style={chip('#f0fdf4', C.green, '#bbf7d0')}>{b.label}</button>)}
+        {(d.ask || []).map(q => <button key={q} type="button" onClick={() => ask(q)} style={chip()}>{q}</button>)}
       </div>
+      {d.others?.length > 0 && <details open={!!d.guess} style={{ marginTop: 9 }}><summary style={{ fontSize: 12.5, fontWeight: 800, color: C.sub, cursor: 'pointer', padding: '3px 0 6px' }}>यह नहीं? इसी नाम के और ({d.others.length})</summary>{d.others.map(o => <Pick key={o.pick} o={o} on={() => ask('', { pick: o.pick, intents, amt, label: o.name })} />)}</details>}
     </Bubble>
   );
 }
