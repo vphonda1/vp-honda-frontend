@@ -1,4 +1,4 @@
-// api/send-reminders.js — ⏰ Vercel Cron (रोज़ 7 बार, vercel.json)
+// api/send-reminders.js — ⏰ Vercel Cron (रोज़ 8 बार, vercel.json; 8:30 वाली = आज के काम की PDF)
 // ════════════════════════════════════════════════════════════════════════════
 // v3 🆕
 //   1. सीधे MongoDB से भेजता है (Render को जगाए बिना — मुफ़्त घंटे बचते हैं).
