@@ -103,6 +103,14 @@ const nthName = n => (n >= 1 && n <= 20 ? `${n}${['st', 'nd', 'rd'][n - 1] || 't
 const DAY_FMT = new Intl.DateTimeFormat('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata' });
 const fmtDate = d => { if (!d) return '—'; const x = new Date(d); return Number.isNaN(+x) ? 'Invalid Date' : DAY_FMT.format(x); };
 
+// 🆕 EMI: अभी तक की जितनी किस्तें नहीं आईं उतनी रक़म; सब आ गई हों तो अगली किस्त. तारीख़ = सबसे पुरानी बाक़ी किस्त (Payments पेज जैसी)
+function kist(t, today) {
+  const e = Number(t.emiAmount) || 0, n = Number(t.totalEmis) || 0, ds = istDay(t.startDate), paid = (t.entries || []).reduce((s, x) => s + (Number(x.amount) || 0), 0), rem = Math.max(0, e * n - paid);
+  if (!(e > 0) || !(rem > 0) || !ds) return null;
+  const [y, m, d] = ds.split('-').map(Number), on = k => new Date(Date.UTC(y, m - 1 + k, d)).toISOString().slice(0, 10), k0 = Math.floor(paid / e); let due = 0; while (due < n && on(due) <= today) due++;
+  return { ...t, left: Math.min(rem, due * e > paid ? due * e - paid : e - (paid % e)), dueDate: on(k0), emiNo: `${k0 + 1}${due > k0 + 1 ? `–${due}` : ''}/${n}`, notes: `किस्त ${k0 + 1}${due > k0 + 1 ? ` से ${due}` : ''}, कुल ${n}${t.financer ? ` · ${t.financer}` : ''}` };
+}
+
 /**
  * एक ग्राहक record से उसके सारे pending reminders बनाओ.
  *
@@ -117,7 +125,7 @@ const fmtDate = d => { if (!d) return '—'; const x = new Date(d); return Numbe
 export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], leads = [], today = istToday(), opts = {}) {
   // 1️⃣ पहले डुप्लिकेट records जोड़ो — imported-…, ObjectId, case वाले
   const { clean, merges } = opts.book ? { clean: sdMap || {}, merges: [] } : consolidateServiceData(sdMap || {});
-  const trackers = (opts.trackers || []).filter(t => t.type !== 'emi' && (t.status || 'active') === 'active').map(t => ({ ...t, left: Math.max(0, (Number(t.pendingAmount) || 0) - (t.entries || []).reduce((s, e) => s + (Number(e.amount) || 0), 0)) })).filter(t => t.left > 0), usedT = new Set();
+  const trackers = (opts.trackers || []).filter(t => (t.status || 'active') === 'active').map(t => (t.type === 'emi' ? kist(t, today) : { ...t, left: Math.max(0, (Number(t.pendingAmount) || 0) - (t.entries || []).reduce((s, e) => s + (Number(e.amount) || 0), 0)) })).filter(t => t && t.left > 0), usedT = new Set();
   const ten = p => String(p || '').replace(/\D/g, '').slice(-10);
 
   const out = [];
@@ -170,7 +178,7 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
     // ── 1. PAYMENT ──────────────────────────────────────────────────────
     const pend = parseFloat(data.pendingAmount || 0);
     // 🆕 Payments पेज पर इसी का खाता हो तो जोड़ दो — "पैसा मिला" दबाने पर वहाँ भी चढ़े, और दो बार याद न आए
-    const mineT = trackers.filter(t => !usedT.has(t) && ((t.sdKey && [regNo, ...(data.olds || [])].includes(normKey(t.sdKey))) || (pend > 0 && ten(ph) && ten(t.customerPhone) === ten(ph) && Math.abs(t.left - pend) < 1)));
+    const mineT = trackers.filter(t => t.type !== 'emi' && !usedT.has(t) && ((t.sdKey && [regNo, ...(data.olds || [])].includes(normKey(t.sdKey))) || (pend > 0 && ten(ph) && ten(t.customerPhone) === ten(ph) && Math.abs(t.left - pend) < 1)));
     if (pend > 0 && !data.paymentReceivedDate) {
       mineT.forEach(t => usedT.add(t));
       const dueDs = istDay(data.paymentDueDate);
@@ -401,8 +409,8 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
   trackers.filter(t => !usedT.has(t)).forEach(t => {
     const ds = istDay(t.dueDate), dr = ds ? left(ds) : null;
     out.push({
-      id:`payt-${t._id}`, trackerId:String(t._id), source:'tracker', type:'payment', serviceType:null, stateKey:'', title:'💳 Payment बाक़ी',
-      description:`बकाया: ₹${t.left.toLocaleString('en-IN')}${ds ? ` | Due: ${fmtDate(asDate(ds))}` : ' | तारीख़ तय नहीं'}${t.notes ? ` | ${String(t.notes).slice(0, 60)}` : ''}`,
+      id:`payt-${t._id}`, trackerId:String(t._id), source:'tracker', type:'payment', serviceType:null, stateKey:'', title: t.type === 'emi' ? '💳 EMI की किस्त' : '💳 Payment बाक़ी', ...(t.type === 'emi' ? { emi: t.emiNo } : {}),
+      description:`${t.type === 'emi' ? 'किस्त' : 'बकाया'}: ₹${t.left.toLocaleString('en-IN')}${ds ? ` | Due: ${fmtDate(asDate(ds))}` : ' | तारीख़ तय नहीं'}${t.notes ? ` | ${String(t.notes).slice(0, 60)}` : ''}`,
       daysRemaining:dr, status: dr !== null && dr <= 3 ? 'critical' : 'warning', dueDate: ds ? asDate(ds) : null, amount:t.left, priority:autoPriority('payment', dr, t.left), notifiable:!!ds, needsDate:!ds,
       customerId: /^[0-9a-f]{24}$/i.test(t.customerId || '') && t.source !== 'service-form' ? t.customerId : '', customerName:t.customerName || '—', customerPhone:t.customerPhone || '', vehicle:t.vehicleModel || '', regNo:t.regNo || '',
       closed:false, snoozed:false, stateInfo:null, lastCallStatus:null, callCount:0,
