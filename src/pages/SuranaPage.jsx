@@ -2,7 +2,7 @@
 // pages/SuranaPage.jsx — 🤝 सुराना मिलान (route: /surana, सिर्फ़ मालिक) 🆕
 // ════════════════════════════════════════════════════════════════════════════
 // सुराना का Statement (हर वित्तीय साल की sheet) ↔ अपनी Excel की Ledger sheet, शुरू से अब तक, उसी तारीख़ से मिलाकर.
-//   ?tab=bad|veh|parts|acc|ew|pay|date|all|price|chg|fy|fin|more
+//   ?tab=bad|flt|pft|veh|parts|acc|ew|pay|date|all|price|chg|fy|fin|more
 // 🆕 पोर्टल: ख़ाली tab = सब एक जगह; veh / parts / acc / ew / pay = हर चीज़ का अपना पन्ना (components/SuranaPortal.jsx, हिसाब utils/suranaPortal.js)
 // हिसाब: utils/suranaMatch.js · file पढ़ना और रखना: utils/suranaStore.js · PDF / Excel / WhatsApp: utils/suranaDoc.js · हिस्से: components/SuranaViews.jsx
 // Ledger इंपोर्ट केंद्र से भी आ जाता है: वहाँ Veh_Details.xlsm डालते ही यह पन्ना ताज़ा.
@@ -15,6 +15,8 @@ import { open as openAll, keep, keepLinks, problems, readFile, save, extra } fro
 import { build, fixOf, rowOf, DEPT } from '../utils/suranaPortal';
 import { Row, List, EntrySheet, DateView, PriceView, ChangeView, FyView, MoreView } from '../components/SuranaViews';
 import { MAIN, MORE, Home, Fix, Dept, Info, doubts } from '../components/SuranaPortal';
+import { margin, faults } from '../utils/suranaMargin';
+import { Margin, Faults } from '../components/SuranaMargin';
 import { Page, topBtn, Err, CopyBtn } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, n0, money, None, Bars, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
@@ -28,7 +30,7 @@ export default function SuranaPage() {
   const load = useCallback(async p => { setErr(''); try { const d = await openAll(p); setD(d); if (d.R && !d.R.custom) keep(d).then(state => setD(x => (x === d ? { ...x, state } : x))).catch(() => {}); } catch (e) { setErr(e.message); setD(x => x || { files: [], stmts: [], state: { marks: {} }, R: null }); } }, []);
   useEffect(() => { load(per); }, [load, per]);
   useEffect(() => { let on = true; extra().then(x => on && setX(x)).catch(() => on && setX(null)); return () => { on = false; }; }, []);      // पहले मिलान दिखे, फिर parts / बिक्री / स्टॉक से जुड़े
-  const R = D?.R, marks = D?.state?.marks || {}, probs = useMemo(() => (R ? problems(R, marks) : []), [R, marks]), P = useMemo(() => (R ? build(R, X) : null), [R, X]), all = useMemo(() => (P ? doubts(probs, P, marks) : []), [probs, P, marks]), live = all.filter(p => p.mark?.st !== 'ok' && (!fy || p.fy === fy)), inFy = g => !fy || g.fy === fy;
+  const R = D?.R, marks = D?.state?.marks || {}, probs = useMemo(() => (R ? problems(R, marks) : []), [R, marks]), P = useMemo(() => (R ? build(R, X) : null), [R, X]), all = useMemo(() => (P ? doubts(probs, P, marks) : []), [probs, P, marks]), MG = useMemo(() => (P ? margin(P, R, X, D?.state?.cfg || {}) : null), [P, R, X, D?.state?.cfg]), FL = useMemo(() => (P && MG ? faults(R, P, X, all, MG) : null), [R, P, X, all, MG]), live = all.filter(p => p.mark?.st !== 'ok' && (!fy || p.fy === fy)), inFy = g => !fy || g.fy === fy;
   const setMark = async (key, st, note) => { try { const r = await apiPost('/api/surana/mark', { key, st, note }); setD(x => { const n = { ...x, state: { ...x.state, marks: r.marks } }; keep(n).catch(() => {}); return n; }); } catch (e) { setErr(e.message); } };
   const list = useMemo(() => {
     if (!R) return []; const t = q.trim().toLowerCase(), hit = g => !t || [g.name, g.model, g.no, g.frame, g.fin, g.ld, g.sd, fmt(g.ld), fmt(g.sd), g.lD, g.lC, g.sD, g.sC, ...g.S.map(s => `${s.narr} ${s.acct} ${s.vno}`), ...g.L.map(l => l.desc)].join(' ').toLowerCase().includes(t);
@@ -38,7 +40,7 @@ export default function SuranaPage() {
   const items = tab === 'all' ? list.filter(g => kf || g.kind !== 'ok').map(g => all.find(p => p.g === g && p.lv === 'sure') || { cat: g.cat, g, who: 'me', lv: 'sure', key: `g${g.id}`, date: g.date, v: g.eff, t: `${g.name}${g.model ? ` · ${g.model}` : ''}`, why: g.why, fix: ' ' }) : live.filter(p => !DEP.includes(tab) || p.dept === tab || (tab === 'ew' && p.dept === 'disc')), itemT = tab === 'all' ? [cat && CAT[cat][1], kf === 'late' ? 'तारीख़ अलग' : 'गड़बड़ी', q].filter(Boolean).join(', ') : `${DEP.includes(tab) ? DEPT[tab][1] : 'सारी गड़बड़ी'}${fy ? ` ${fy}` : ''}`;
   const run = async (t, fn) => { setErr(''); setMsg(''); if (!items.length) { setMsg('✅ इस हिस्से में कोई गड़बड़ी नहीं है।'); return; } setBusy(t); try { setMsg((await fn(await import('../utils/suranaDoc'))) || ''); } catch (e) { setErr(e.message); } setBusy(''); };
   const del = async f => { if (!window.confirm(`"${f.name}" हटाएँ?\n\nयह मिलान से हट जाएगी। आपकी Excel file पर कोई असर नहीं।`)) return; try { await apiDelete(`/api/surana/file/${f.id}`); await load(per); setMsg('🗑️ file हट गई'); } catch (e) { setErr(e.message); } };
-  const top = <><button type="button" onClick={() => setImp(true)} style={{ ...topBtn, background: '#16a34a' }}>📥 file डालें</button>{R && <><button type="button" onClick={() => setSend({})} style={topBtn}>💬 सुराना को भेजें</button><button type="button" disabled={!!busy} onClick={() => (items.length ? setPdf(true) : setMsg('✅ इस हिस्से में कोई गड़बड़ी नहीं है।'))} style={topBtn}>📄 PDF</button><button type="button" disabled={!!busy} onClick={() => run('xls', m => m.excel(R, items, P))} style={topBtn}>{busy === 'xls' ? '⏳' : '📊'} Excel</button></>}</>;
+  const top = <><button type="button" onClick={() => setImp(true)} style={{ ...topBtn, background: '#16a34a' }}>📥 file डालें</button>{R && <><button type="button" onClick={() => setSend({})} style={topBtn}>💬 सुराना को भेजें</button><button type="button" disabled={!!busy} onClick={() => (tab === 'flt' || tab === 'pft' ? setMsg('👇 इस पन्ने की PDF का बटन नीचे है।') : items.length ? setPdf(true) : setMsg('✅ इस हिस्से में कोई गड़बड़ी नहीं है।'))} style={topBtn}>📄 PDF</button><button type="button" disabled={!!busy} onClick={() => run('xls', m => m.excel(R, items, P))} style={topBtn}>{busy === 'xls' ? '⏳' : '📊'} Excel</button></>}</>;
   const impS = imp && <ImportSheet close={() => setImp(false)} done={async () => { await load(per); }} D={D} />, note = <><Err>{err}</Err>{msg && <div role="status" style={{ ...card, background: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534', fontWeight: 800 }}>{msg}</div>}</>;
 
   if (!D) return <Page icon="🤝" title="सुराना पोर्टल" color="#7c2d12"><section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ मिलान हो रहा है…</section></Page>;
@@ -52,10 +54,12 @@ export default function SuranaPage() {
       {note}
       <div ref={bar} style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 4, marginRight: 52, scrollMarginTop: 64 }}>{MAIN.map(([k, t]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => go(k)} style={{ ...chip(tab === k), whiteSpace: 'nowrap', flexShrink: 0 }}>{t}{k === 'bad' && live.length ? ` ${live.length}` : ''}</button>)}<button type="button" aria-expanded={moreOn} aria-pressed={!!cur} onClick={() => setMoreOn(!moreOn)} style={{ ...chip(!!cur), whiteSpace: 'nowrap', flexShrink: 0 }}>{cur ? cur[1] : 'और'} {moreOn ? '▴' : '▾'}</button></div>
       {moreOn && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8, marginRight: 52 }}>{MORE.map(([k, t]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => go(k)} style={chip(tab === k)}>{t}</button>)}</div>}
-      {R.fys.length > 1 && !['chg', 'fy', 'more', 'price', 'fin'].includes(tab) && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8, marginRight: 52 }}>{['', ...R.fys.map(f => f.k)].map(k => <button key={k} type="button" aria-pressed={fy === k} onClick={() => setFy(k)} style={{ ...chip(fy === k), padding: '5px 10px', fontSize: 12.5 }}>{k || 'शुरू से अब तक'}</button>)}</div>}
+      {R.fys.length > 1 && !['chg', 'fy', 'more', 'price', 'fin', 'flt'].includes(tab) && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8, marginRight: 52 }}>{['', ...R.fys.map(f => f.k)].map(k => <button key={k} type="button" aria-pressed={fy === k} onClick={() => setFy(k)} style={{ ...chip(fy === k), padding: '5px 10px', fontSize: 12.5 }}>{k || 'शुरू से अब तक'}</button>)}</div>}
 
       {tab === '' && <Home R={R} P={P} D={D} probs={probs} fy={fy} all={all} go={go} open={setEnt} extra={X === undefined ? 'wait' : ''} />}
       {tab === 'bad' && <Fix key={dp} all={all} fy={fy} open={setEnt} setMark={setMark} say={say} sendAll={() => setSend({})} want={dp} />}
+      {tab === 'pft' && <Margin M={MG} fy={fy} open={setEnt} setCfg={cfg => setD(x => ({ ...x, state: { ...x.state, cfg } }))} />}
+      {tab === 'flt' && <Faults F={FL} R={R} />}
       {DEP.includes(tab) && <Dept k={tab} R={R} P={P} X={X} fy={fy} all={all} open={setEnt} setMark={setMark} say={say} go={go} />}
       {tab === 'date' && <DateView R={R} days={R.days.filter(d => !fy || (d.k >= `${fy.slice(0, 4)}-04-01` && d.k <= `${+fy.slice(0, 4) + 1}-03-31`))} open={setEnt} marks={marks} want={day} />}
       {tab === 'all' && <>
@@ -72,7 +76,7 @@ export default function SuranaPage() {
       {tab === 'more' && <><section style={card}><h2 style={H}>📅 कुछ ही दिनों का मिलान</h2><div style={small}>ख़ाली रखें तो शुरू से अब तक पूरा।</div><div style={{ display: 'flex', gap: 8, marginTop: 4 }}><input type="date" aria-label="कब से" value={per.from} onChange={e => setPer(p => ({ ...p, from: e.target.value }))} style={fld} /><input type="date" aria-label="कब तक" value={per.to} onChange={e => setPer(p => ({ ...p, to: e.target.value }))} style={fld} /></div>{R.custom && <button type="button" onClick={() => setPer({ from: '', to: '' })} style={{ ...act, marginTop: 8 }}>↩️ पूरा मिलान</button>}</section><MoreView D={D} del={del} /></>}
 
       {ent && <EntrySheet g={ent} R={R} mark={marks[ent.key]} setMark={setMark} close={() => setEnt(null)} info={<Info g={ent} P={P} />} fix={probs.some(p => p.g === ent) ? fixOf({ g: ent }) : ''} goDate={d => { setEnt(null); setTimeout(() => go('date', { day: d, fy: '' }), 60); }} />}
-      {pdf && <PdfSheet R={R} rows={items.map(p => rowOf(p, P))} title={itemT} close={() => setPdf(false)} />}
+      {pdf && <PdfSheet R={R} rows={items.map(p => rowOf(p, P))} title={itemT} close={() => setPdf(false)} go={go} />}
       {send && <SendSheet R={R} P={P} sure={probs.filter(p => p.who === 'sur' && p.mark?.st !== 'ok')} ask={live.filter(p => p.lv === 'ask' && p.who === 'sur')} only={send.only} close={() => setSend(null)} />}
     </Page>{impS}</>);
 }
@@ -97,7 +101,7 @@ function ImportSheet({ close, done, D }) {
 }
 const headOf = R => ({ a: R.start, z: R.end, stmt: R.bal.stmt, ledger: R.bal.ledger, diff: R.bal.diff });
 /** 📄 किसके लिए PDF: सुराना को सिर्फ़ उनके काम की जाए, अपनी Excel वाली बातें अलग */
-function PdfSheet({ R, rows, title, close }) {
+function PdfSheet({ R, rows, title, close, go }) {
   const [ask, setAsk] = useState(true), [msg, setMsg] = useState(''), sur = rows.filter(r => r.who === 'sur' && (ask || r.lv === 'sure')), me = rows.filter(r => r.who !== 'sur'), hasAsk = rows.some(r => r.who === 'sur' && r.lv === 'ask'), make = async (l, to) => { setMsg('⏳ PDF बन रही है…'); try { setMsg(await (await import('../utils/suranaDoc')).sharePdf(headOf(R), l, title, to)); } catch (e) { setMsg(`⚠️ ${e.message}`); } }, B = ({ l, to, t, s, c }) => <button type="button" disabled={!l.length} onClick={() => make(l, to)} style={{ ...btn(c), width: '100%', padding: 14, fontSize: 15.5, marginBottom: 8, opacity: l.length ? 1 : .5 }}>{t} ({l.length})<span style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>{s}</span></button>;
   return (
     <BottomSheet title="📄 किसके लिए PDF?" close={close}>
@@ -105,6 +109,7 @@ function PdfSheet({ R, rows, title, close }) {
       {hasAsk && <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, margin: '0 2px 12px', cursor: 'pointer' }}><input type="checkbox" checked={ask} onChange={e => setAsk(e.target.checked)} style={{ width: 20, height: 20 }} />"जाँचकर बताएँ" वाली बातें भी जोड़ें</label>}
       <B l={me} to="me" c={C.navy} t="📒 अपने लिए" s="Ledger और Excel में आपको क्या सुधारना है" />
       {sur.length > 0 && me.length > 0 && <button type="button" onClick={() => make([...sur, ...me], '')} style={{ ...act, width: '100%', padding: 12 }}>दोनों एक ही PDF में ({sur.length + me.length})</button>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button type="button" onClick={() => { close(); setTimeout(() => go('flt'), 60); }} style={{ ...act, flex: 1 }}>📕 गलतियों का पूरा Statement ›</button><button type="button" onClick={() => { close(); setTimeout(() => go('pft'), 60); }} style={{ ...act, flex: 1 }}>💰 margin की कमाई ›</button></div>
       {msg && <div role="status" style={{ ...small, fontWeight: 800, marginTop: 8 }}>{msg}</div>}
     </BottomSheet>);
 }
