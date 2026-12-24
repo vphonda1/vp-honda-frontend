@@ -1,0 +1,78 @@
+// customer/Pages.jsx — 📱 ग्राहक ऐप के पन्ने: होम, मेरी गाड़ी, सेवा, showroom, मेरी जानकारी 🆕
+import { useEffect, useState } from 'react';
+import { call, clearAll, dev, pushOn, pushOff, canPush } from './api';
+import { K, Plate, Row, Wait, day, rs, ago, nice, when } from './ui';
+
+const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+/** 📲 फ़ोन में रखना, फिर 🔔 सूचना: एक समय में एक ही बात पूछो */
+function Setup() {
+  const [ask, setAsk] = useState(() => window.__vpcInstall || null), [st, setSt] = useState(() => (canPush() ? Notification.permission : 'no')), [m, setM] = useState(''), [hide, setHide] = useState(() => { try { return sessionStorage.getItem('vpcSetup') === '1'; } catch { return false; } });
+  useEffect(() => { const f = e => { e.preventDefault?.(); window.__vpcInstall = e; setAsk(e); }; window.addEventListener('beforeinstallprompt', f); return () => window.removeEventListener('beforeinstallprompt', f); }, []);
+  if (hide) return null; const later = () => { setHide(true); try { sessionStorage.setItem('vpcSetup', '1'); } catch { /* */ } }, box = { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 };
+  if (!standalone() && (ask || ios())) return <section className="c" style={{ background: K.soft, borderColor: '#f3c9cf' }}><h2>📲 यह ऐप अपने फ़ोन में रखें</h2><p style={{ margin: 0 }}>{ios() && !ask ? 'नीचे Safari में Share का निशान ⬆️ दबाएँ, फिर "Add to Home Screen" चुनें।' : 'अगली बार link ढूँढना नहीं पड़ेगा, और हमारी सूचना सीधे फ़ोन पर आएगी।'}</p><div style={box}>{ask && <button type="button" className="b" onClick={async () => { ask.prompt(); const r = await ask.userChoice.catch(() => null); window.__vpcInstall = null; setAsk(null); if (r?.outcome !== 'accepted') later(); }}>फ़ोन में रखें</button>}<button type="button" className="b w" onClick={later}>बाद में</button></div></section>;
+  if (st === 'default') return <section className="c" style={{ background: K.soft, borderColor: '#f3c9cf' }}><h2>🔔 सूचना चालू करें</h2><p style={{ margin: 0 }}>सर्विस की तारीख़, आपके सवाल का जवाब और वीडियो कॉल की घंटी फ़ोन पर आएगी।</p><div style={box}><button type="button" className="b" onClick={async () => { setM('…'); try { const r = await pushOn(true); setSt(canPush() ? Notification.permission : 'no'); setM(r === 'denied' ? 'इजाज़त नहीं मिली। फ़ोन की Settings से चालू कर सकते हैं।' : ''); } catch (e) { setM(e.message); } }}>चालू करें</button><button type="button" className="b w" onClick={later}>बाद में</button></div>{m && <p className="s" style={{ margin: '8px 0 0' }}>{m}</p>}</section>;
+  return null;
+}
+const dueNote = c => (c.left > 0 ? <section className="c" style={{ borderColor: '#efc98a', background: '#fffaf0' }}><h2 style={{ color: K.warn }}>{rs(c.left)} बाक़ी हैं</h2><p style={{ margin: 0 }}>{(() => { const d = c.due.find(x => !x.emi)?.due; return d ? `${day(d)} तक देने थे। `.replace('देने थे', ago(d) < 0 ? 'देने थे' : 'देने हैं') : ''; })()}{c.regHid || c.ins.hid ? `जमा होते ही ${[c.regHid && 'गाड़ी नंबर', c.ins.hid && 'बीमा नंबर'].filter(Boolean).join(' और ')} यहाँ दिखेगा।` : 'showroom पर आकर या फ़ोन करके जमा करें।'}</p></section> : null);
+const nextSay = n => { const a = ago(n.d); return a < 0 ? `${-a} दिन निकल गए` : a === 0 ? 'आज है' : a === 1 ? 'कल है' : `${a} दिन बाद`; }, NTH = ['', 'पहली', 'दूसरी', 'तीसरी', 'चौथी', 'पाँचवीं', 'छठी', 'सातवीं'];
+
+export function Home({ d, go }) {
+  const c = d.cars[0], tel = d.shop.phones[0]?.p, has = k => d.shop.kinds.some(x => x.k === k), T = d.shop.kinds.filter(x => x.k !== 'chat');
+  return <>
+    <h1 style={{ marginTop: 16 }}>नमस्ते{d.name ? `, ${nice(d.name)} जी` : ''}</h1>
+    <Setup />
+    {c && <section className="c"><button type="button" onClick={() => go('car')} style={{ border: 0, background: 'none', padding: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} aria-label="गाड़ी की पूरी जानकारी"><Plate reg={c.reg} hid={c.regHid} /><b style={{ display: 'block', fontSize: 18, marginTop: 10 }}>{c.model}</b><span className="s">{[nice(c.color), c.sold && `${day(c.sold)} को ली`].filter(Boolean).join(' · ')}</span></button>
+      {c.next?.d && <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', borderTop: `1px solid ${K.line}`, marginTop: 12, paddingTop: 12 }}><div><b>🔧 {NTH[c.next.n] || 'अगली'} सर्विस{c.next.free && ago(c.next.d) > -30 ? ' (मुफ़्त)' : ''}</b><div className="s" style={{ color: ago(c.next.d) < 0 ? K.red : K.sub }}>{day(c.next.d)} · {nextSay(c.next)}</div></div>{has('service') && <button type="button" className="b" onClick={() => go('ask/service')}>बुक करें</button>}</div>}
+      {c.ins.end && c.ins.left !== null && c.ins.left < 45 && <div style={{ borderTop: `1px solid ${K.line}`, marginTop: 12, paddingTop: 12 }}><b>🛡️ बीमा {c.ins.left < 0 ? 'ख़त्म हो चुका है' : `${c.ins.left} दिन में ख़त्म`}</b><div className="s">{day(c.ins.end)} तक · नया कराने के लिए हमें लिखें</div></div>}
+      {d.cars.length > 1 && <p className="s" style={{ margin: '10px 0 0' }}>आपकी {d.cars.length} गाड़ियाँ हैं। "मेरी गाड़ी" में सब दिखेंगी।</p>}</section>}
+    {c && dueNote(c)}
+    {!c && <section className="c"><h2>नई Honda देख रहे हैं?</h2><p>मॉडल और दाम देखें, test ride बुक करें, या सीधे पूछ लें।</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="b" onClick={() => go('car')}>गाड़ियाँ देखें</button>{has('ride') && <button type="button" className="b w" onClick={() => go('ask/ride')}>🛵 Test ride</button>}</div><p className="s" style={{ margin: '12px 0 0' }}>गाड़ी हमसे ली है पर यहाँ नहीं दिख रही? तो बिल पर दूसरा नंबर लिखा होगा। उस नंबर से आएँ, या "बातचीत" में लिख दें।</p></section>}
+    <h2 style={{ margin: '18px 0 8px' }}>क्या करना है?</h2>
+    <div className="g2">{T.slice(0, 6).map(x => <button key={x.k} type="button" className="tile" onClick={() => go(`ask/${x.k}`)}><i>{x.i}</i>{x.t}</button>)}<button type="button" className="tile" onClick={() => go('talk')}><i>💬</i>हमसे बात करें</button>{tel && <a className="tile" href={`tel:${tel}`}><i>📞</i>फ़ोन करें</a>}</div>
+    {d.news.length > 0 && <><h2 style={{ margin: '20px 0 0' }}>📢 showroom की ख़बरें</h2>{d.news.slice(0, 5).map(n => <section key={n.id} className="c"><b>{n.t}</b>{n.b && <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{n.b}</p>}<div className="s">{when(n.at)}</div></section>)}</>}
+  </>;
+}
+
+export function Car({ d, go, n }) {
+  const [P, setP] = useState(null), c = d.cars[n] || d.cars[0]; useEffect(() => { if (!d.cars.length) call('/prices').then(setP).catch(() => setP([])); }, [d.cars.length]);
+  if (!c) return <><h1 style={{ marginTop: 16 }}>Honda की गाड़ियाँ</h1>{!P ? <Wait /> : !P.length ? <section className="c"><p>दाम showroom से पूछ लें, हम पूरा on-road हिसाब बता देंगे।</p><button type="button" className="b" onClick={() => go('talk')}>दाम पूछें</button></section> : <section className="c">{P.map(x => <div className="row" key={x.m}><span>{x.m}</span><b>{rs(x.on || x.ex)}<div className="s" style={{ fontWeight: 400 }}>{x.on ? 'on-road' : 'ex-showroom'}</div></b></div>)}<p className="s" style={{ margin: '10px 0 0' }}>दाम बदल सकते हैं। पक्का दाम showroom से लें।</p></section>}</>;
+  return <>
+    {d.cars.length > 1 && <div className="chips" style={{ marginTop: 14 }}>{d.cars.map((x, i) => <button key={i} type="button" className="chip" aria-pressed={x === c} onClick={() => go(`car/${i}`)}>{x.model}</button>)}</div>}
+    <section className="c"><Plate reg={c.reg} hid={c.regHid} /><h1 style={{ marginTop: 12 }}>{c.model}</h1>
+      <Row l="रंग" v={nice(c.color)} /><Row l="ख़रीदी" v={day(c.sold)} /><Row l="चेसिस नंबर" v={c.chassis} /><Row l="इंजन नंबर" v={c.engine} /><Row l="चाबी नंबर" v={c.key} /><Row l="बैटरी नंबर" v={c.battery} /><Row l="फ़ाइनेंस" v={c.fin} /><Row l="नाम" v={nice(c.name)} /><Row l="पिता / पति" v={nice(c.father)} /><Row l="नॉमिनी" v={nice(c.nominee)} />
+    </section>
+    {dueNote(c)}
+    <section className="c"><h2>🛡️ बीमा और काग़ज़</h2><Row l="बीमा कब तक" v={c.ins.end ? `${day(c.ins.end)}${c.ins.left !== null && c.ins.left < 0 ? ' (ख़त्म)' : ''}` : 'showroom से पूछें'} /><Row l="कंपनी" v={c.ins.co} /><Row l="Policy नंबर" v={c.ins.hid ? '🔒 पैसा जमा होते ही' : c.ins.no} />{c.rto && <Row l="RTO" v={c.rto.done ? `हो गया${c.rto.date ? `, ${day(c.rto.date)}` : ''}` : 'चल रहा है'} />}{c.ew && <Row l="Extended Warranty" v={[c.ew.no, c.ew.end && `${day(c.ew.end)} तक`].filter(Boolean).join(' · ')} />}
+      {d.shop.kinds.some(x => x.k === 'paper') && <button type="button" className="b w f" style={{ marginTop: 10 }} onClick={() => go('ask/paper')}>📄 काग़ज़ की कॉपी माँगें</button>}</section>
+    <section className="c"><h2>🔧 सर्विस</h2>{c.next?.d && <Row l="अगली सर्विस" v={`${day(c.next.d)}${c.next.km ? ` या ${c.next.km.toLocaleString('en-IN')} KM` : ''}`} />}
+      {!c.svc.length ? <p className="s" style={{ margin: 0 }}>अभी कोई सर्विस दर्ज नहीं।</p> : c.svc.map((s, i) => <details key={i} style={{ borderTop: `1px solid ${K.line}`, padding: '10px 0' }}><summary style={{ cursor: 'pointer' }}><b>{day(s.d)}</b> <span className="s">{[s.n ? `${NTH[s.n] || s.n} सर्विस` : s.t, s.km > 0 && `${s.km.toLocaleString('en-IN')} KM`, s.amt > 0 && rs(s.amt)].filter(Boolean).join(' · ')}</span></summary>{s.items.length ? <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>{s.items.map((x, j) => <li key={j}>{x.t}{x.q > 1 ? ` × ${x.q}` : ''}</li>)}</ul> : <p className="s" style={{ margin: '6px 0 0' }}>क्या-क्या बदला, इसकी सूची दर्ज नहीं है।</p>}{s.no && <div className="s">bill {s.no}</div>}</details>)}</section>
+    {(c.paid.length > 0 || c.due.some(x => x.emi)) && <section className="c"><h2>🧾 पैसा</h2>{c.due.filter(x => x.emi).map((x, i) => <Row key={i} l="अगली किस्त" v={day(x.due)} />)}{c.paid.map((r, i) => <Row key={i} l={`${day(r.d)}${r.no ? ` · ${r.no}` : ''}`} v={rs(r.a)} />)}</section>}
+  </>;
+}
+
+const SAY = { service: 'दिन चुनें, हम समय पक्का करके बताएँगे', issue: 'आवाज़, ब्रेक, स्टार्ट, कुछ भी', complaint: 'सीधे मालिक तक जाती है', feedback: 'सर्विस या showroom कैसा लगा', video: 'गाड़ी दिखाकर बात करें', ride: 'चलाकर देखें, फिर लें', paper: 'बिल, बीमा या RC की कॉपी' };
+export function Services({ d, go }) { return <><h1 style={{ marginTop: 16 }}>हम क्या कर सकते हैं?</h1><div style={{ display: 'grid', gap: 10, marginTop: 12 }}>{d.shop.kinds.map(x => <button key={x.k} type="button" className="tile" onClick={() => go(x.k === 'chat' ? 'talk' : `ask/${x.k}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 0 }}><i>{x.i}</i><span>{x.t}<span className="s" style={{ display: 'block', fontWeight: 400 }}>{SAY[x.k] || 'लिखकर पूछें'}</span></span></button>)}</div></>; }
+
+/** 🏪 showroom का परिचय (login से पहले भी यही) */
+export function Shop({ s, out }) {
+  const tel = s.phones[0]?.p, link = 'https://vp-honda-frontend.vercel.app/my/', share = async () => { const t = `V P HONDA, भोपाल: नई गाड़ी, सर्विस और सीधे बात। ${link}`; if (navigator.share) navigator.share({ title: 'V P HONDA', text: t }).catch(() => {}); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank'); };
+  return <>
+    <section className="c"><h2 style={{ fontSize: 19 }}>V P HONDA के बारे में</h2><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{s.about}</p></section>
+    {s.why.length > 0 && <section className="c"><h2>हमसे क्यों लें</h2><ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>{s.why.map((w, i) => <li key={i} style={{ display: 'flex', gap: 10, padding: '7px 0', borderTop: i ? `1px solid ${K.line}` : 0 }}><span aria-hidden="true" style={{ color: K.ok, fontWeight: 800 }}>✓</span><span>{w}</span></li>)}</ul></section>}
+    <section className="c"><h2>📍 यहाँ मिलें</h2><p style={{ marginBottom: 6 }}>{s.address}</p>{s.hours && <p className="s">🕘 {s.hours}</p>}<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><a className="b w" href={s.map} target="_blank" rel="noreferrer">🗺️ रास्ता देखें</a>{tel && <a className="b w" href={`https://wa.me/91${tel}`} target="_blank" rel="noreferrer">💬 WhatsApp</a>}</div>{s.phones.map(x => <div className="row" key={x.p} style={{ marginTop: 10 }}><span>{x.n}</span><a href={`tel:${x.p}`} style={{ fontWeight: 800 }}>📞 {x.p}</a></div>)}</section>
+    {!out && <section className="c"><h2>जुड़े रहें</h2><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{s.group && <a className="b" href={s.group} target="_blank" rel="noreferrer">📢 WhatsApp पर जुड़ें</a>}<button type="button" className="b w" onClick={share}>दोस्त को भेजें</button></div></section>}
+  </>;
+}
+
+const WHO = [['self', 'मेरा ही है'], ['nom', 'नॉमिनी का'], ['fam', 'परिवार में किसी का'], ['other', 'किसी और का'], ['bad', 'पता नहीं, हटा दें']];
+export function Me({ d, load, out }) {
+  const [e, setE] = useState(d.email || ''), [nm, setNm] = useState(d.name || ''), [m, setM] = useState(''), [who, setWho] = useState({}), save = async (b, ok) => { setM(''); try { await call('/me', b); await load(); setM(ok); } catch (x) { setM(`⚠️ ${x.message}`); } };
+  return <>
+    <h1 style={{ marginTop: 16 }}>{nice(d.name) || 'मेरी जानकारी'}</h1><p className="s">+91 {d.p}</p>{m && <div role="status" className={m.startsWith('⚠️') ? 'err' : 'c'} style={{ fontWeight: 700 }}>{m}</div>}
+    {d.alt.map(a => <section className="c" key={a.k}><h2>…{a.k} वाला नंबर किसका है?</h2><p className="s">आपके बिल पर यह दूसरा नंबर लिखा है।</p><div className="chips">{WHO.map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={who[a.k]?.who === k} onClick={() => setWho({ ...who, [a.k]: { ...(who[a.k] || {}), who: k } })}>{l}</button>)}</div>{['fam', 'other', 'nom'].includes(who[a.k]?.who) && <input className="fld" placeholder="उनका नाम" value={who[a.k]?.name || ''} onChange={x => setWho({ ...who, [a.k]: { ...who[a.k], name: x.target.value } })} aria-label="उनका नाम" style={{ marginTop: 10 }} />}{who[a.k]?.who && <button type="button" className="b" style={{ marginTop: 10 }} onClick={() => save({ alt: { k: a.k, ...who[a.k] } }, '✅ बता दिया, धन्यवाद।')}>बता दें</button>}</section>)}
+    {!d.cars.length && <section className="c"><label>आपका नाम<input className="fld" value={nm} maxLength={40} onChange={x => setNm(x.target.value)} /></label><button type="button" className="b" style={{ marginTop: 10 }} onClick={() => save({ name: nm }, '✅ नाम सेव हुआ')}>सेव करें</button></section>}
+    <section className="c"><label>ईमेल <span className="s">(चाहें तो, बिल और सूचना इस पर भी आएगी)</span><input className="fld" type="email" value={e} onChange={x => setE(x.target.value.trim())} autoComplete="email" /></label><button type="button" className="b" style={{ marginTop: 10 }} disabled={e === (d.email || '')} onClick={() => save({ email: e }, '✅ ईमेल सेव हुआ')}>सेव करें</button></section>
+    <section className="c"><label style={{ display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={!d.stop} onChange={() => save({ stop: !d.stop }, d.stop ? '✅ ऑफ़र के संदेश आएँगे' : '✅ अब ऑफ़र के संदेश नहीं आएँगे')} style={{ width: 24, height: 24 }} /><span>ऑफ़र और बधाई के संदेश भेजें<span className="s" style={{ display: 'block' }}>सर्विस और आपके सवाल का जवाब फिर भी आएगा</span></span></label></section>
+    <section className="c" style={{ display: 'grid', gap: 8 }}><button type="button" className="b w" onClick={async () => { await pushOff(); await call('/out', { dev: dev() }).catch(() => {}); clearAll(); out(); }}>इस फ़ोन से बाहर निकलें</button><button type="button" className="b w" onClick={async () => { if (!window.confirm('सारे फ़ोन से बाहर निकलें?')) return; await pushOff(); await call('/out', { all: true }).catch(() => {}); clearAll(); out(); }}>सारे फ़ोन से बाहर निकलें</button></section>
+  </>;
+}
