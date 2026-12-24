@@ -3,8 +3,8 @@
 export const FORMS = [
   { key: 'sale',    path: '/sale-form',      icon: '🏍️', label: 'गाड़ी की बिक्री',  sub: 'नया ग्राहक, RTO, स्टॉक' },
   { key: 'service', path: '/service-form',   icon: '🔧', label: 'गाड़ी की सर्विस',  sub: 'सर्विस, पार्ट्स, bill' },
-  { key: 'parts',   path: '/parts-form',     icon: '🔩', label: 'Parts आए / निकले', sub: 'आज की तारीख़ में stock + या −' },
-  { key: 'acc',     path: '/accessory-form', icon: '🎁', label: 'Accessories आईं / निकलीं', sub: 'Helmet, Leg guard, Matty…' },
+  { key: 'parts',   path: '/parts-form',     icon: '🔩', label: 'Parts की entry', sub: 'Part No डालें, मात्रा भरें, stock में जुड़ जाएगा' },
+  { key: 'acc',     path: '/accessory-form', icon: '🎁', label: 'Accessories की entry', sub: 'Helmet, Leg guard, Matty…' },
 ];
 /** openForm('parts') या openForm('sale', 'id=…') */
 export const openForm = (key = '', query = '') => window.dispatchEvent(new CustomEvent('vp-form', { detail: { key, query } }));

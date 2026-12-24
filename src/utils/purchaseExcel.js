@@ -48,6 +48,6 @@ export function readPurchases(XLSX, wb, toDay) {
     }
     return out;
   };
-  const parts = [...read(P, false, 'Parts', 'HONDA'), ...read(R, false, 'RAJ', 'RAJ'), ...plain(K, 'Akash', 'AKASH')], acc = [...read(A, true, 'AcS_SUR', 'SURANA'), ...plain(H, 'AcS SAHU', 'SAHU')];
+  const parts = [...read(P, false, 'Parts', 'SURANA'), ...read(R, false, 'RAJ', 'RAJ'), ...plain(K, 'Akash', 'AKASH')], acc = [...read(A, true, 'AcS_SUR', 'SURANA'), ...plain(H, 'AcS SAHU', 'SAHU')];
   return { ok: parts.length + acc.length > 0, parts, acc, bad, error: 'Parts / AcS_SUR में कोई ख़रीद नहीं मिली' };
 }
