@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/send-reminders?type=day&slot=8",       "schedule": "0 3 * * *" },
     { "path": "/api/send-reminders?type=service&slot=1",   "schedule": "30 4 * * *" },
     { "path": "/api/send-reminders?type=payment&slot=2",   "schedule": "30 5 * * *" },
     { "path": "/api/send-reminders?type=insurance&slot=3", "schedule": "30 6 * * *" },
