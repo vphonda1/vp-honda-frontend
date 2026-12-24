@@ -64,6 +64,8 @@ export default function Navbar({ user, onLogout }) {
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
     { label:'Calendar',        path:'/calendar',             show: isStaff, icon:'📅' },
+    { label:'ग्राहक संदेश',     path:'/reminders?v=auto',     show: isAdmin, icon:'📨' },   // 🆕 SMS, ईमेल, अपने-आप
+    { label:'नंबर, ईमेल सूची',  path:'/reminders?v=list',     show: isStaff, icon:'📇' },   // 🆕
     { label:'जन्मदिन',          path:'/birthdays',            show: isStaff, icon:'🎂' },   // 🆕 ग्राहक और नॉमिनी
     { label:'EW (warranty)',   path:'/ew',                   show: isStaff, icon:'🛡️' },   // 🆕
     { label:'मीटिंग (वीडियो)',   path:'/meeting',              show: isStaff, icon:'🎥' },   // 🆕
