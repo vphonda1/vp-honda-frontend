@@ -64,6 +64,8 @@ self.addEventListener('fetch', e => {
   let url;
   try { url = new URL(request.url); } catch { return; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  // 🆕 📱 ग्राहक ऐप (/my/) का अपना service worker है (my-sw.js). उसका पन्ना यहाँ रखा तो offline में दुकान वाले ऐप की जगह वही खुलता
+  if (url.origin === self.location.origin && (/^\/my(\/|$|-sw)/.test(url.pathname) || (url.pathname === '/index.html' && request.mode !== 'navigate'))) return;
 
   // 1. Page navigation (HTML) → NETWORK FIRST, offline पर ही cache
   if (request.mode === 'navigate') {
