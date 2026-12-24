@@ -12,6 +12,7 @@ import { checkOwner } from '../utils/authClient';   // 🔐 password सर्�
 import { C, btn, card, chip, fld, topBtn, Err } from '../components/EntryKit';
 import { useInventory, InvBoard, InvMoves, VehicleBook, PartSheet, StateTag, stateOf } from '../components/Inventory';
 import BuyBook from '../components/BuyBook';
+import SuranaNote from '../components/SuranaNote';
 
 const CATS = ['Engine', 'Electrical', 'Filters', 'Consumables', 'Brakes', 'Suspension', 'Bearings', 'Tyres', 'Body Parts', 'Hardware', 'Transmission', 'Accessory', 'Other'];
 const TABS = [['board', '📊 डैशबोर्ड'], ['buy', '🔩 Parts ख़रीद'], ['acc', '🎁 Accessories'], ['list', '📦 stock सूची'], ['moves', '🔄 आना-जाना'], ['vehicles', '🏍️ गाड़ी-वार सर्विस']];
@@ -72,6 +73,7 @@ export default function PartsManagement({ user }) {
         {msg && <div role="status" style={{ ...card, padding: '9px 11px', fontWeight: 700, fontSize: 13.5, display: 'flex' }}><span style={{ flex: 1 }}>{msg}</span><button onClick={() => setMsg('')} aria-label="हटाएँ" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>✕</button></div>}
         {!data && !err && <p style={small}>⏳ आ रहा है…</p>}
 
+        {tab === 'board' && <SuranaNote dept="parts,acc" name="Parts और Accessories" tab="parts" />}
         {data && tab === 'board' && (data.parts.length || data.recent.length ? <InvBoard data={data} open={setOpen} show={showFrom} />
           : <section style={card}><b>अभी कोई part नहीं है।</b><p style={small}>इंपोर्ट केंद्र में Veh_Details Excel चुनें — Parts, Accessories और bill एक साथ आ जाएँगे और list अपने-आप बनेगी।</p><button onClick={() => nav('/data-import')} style={btn(C.green)}>📥 इंपोर्ट केंद्र खोलें</button></section>)}
         {(tab === 'buy' || tab === 'acc') && <BuyBook key={tab} kind={tab === 'acc' ? 'acc' : 'parts'} open={setOpen} from={sp.get('from') || ''} pick={f => go(tab, f ? { from: f } : {})} />}

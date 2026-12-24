@@ -16,6 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../utils/apiConfig';
 import { cleanCh, rs } from '../utils/stockExcel';
+import SuranaNote from '../components/SuranaNote';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309' };
 const btn = (bg, fg = '#fff', bd) => ({
@@ -168,6 +169,8 @@ export default function VehicleStockPage({ user, embedded = false }) {
           ℹ️ Challan में चेसिस/इंजन के सिर्फ़ आख़िरी अंक होते हैं (जैसे W-314469) — Vehicle Sales के पूरे नंबर (ME4JK…W314469) के आख़िरी 6 अंकों से मिलाया जाता है।
         </div>
       )}
+
+      <SuranaNote dept="veh" name="गाड़ियाँ" />
 
       {/* ── टैब + खोज ────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
