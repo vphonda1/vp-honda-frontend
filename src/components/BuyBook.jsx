@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // BuyBook.jsx — 🆕 Excel की ख़रीद का पूरा पन्ना, सारांश और graph समेत (Parts पेज के दो tab)
 //   🔩 kind="parts" → Parts + RAJ + Akash sheet      🎁 kind="acc" → AcS_SUR + AcS SAHU sheet
-//   🏪 किसका माल: सब / HONDA / RAJ / AKASH — चुनते ही पूरा पन्ना (रक़म, महीने, चीज़ें, sheet) उसी का   (?from=RAJ)
+//   🏪 किसका माल: सब / SURANA / RAJ / AKASH — चुनते ही पूरा पन्ना (रक़म, महीने, चीज़ें, sheet) उसी का   (?from=RAJ)
 //   ऊपर: कितना ख़रीदा, कितने का, कितना लगा, कितना बचा · बीच में: महीने-वार और सबसे ज़्यादा बिका/ख़रीदा · नीचे: पूरी sheet
 // server: GET /api/inventory/register (routes/inventory.js)
 // ════════════════════════════════════════════════════════════════════════════
@@ -165,10 +165,10 @@ export default function BuyBook({ kind, open, from = '', pick }) {
   const [all, setD] = useState(null), [err, setErr] = useState(''), k = K[kind], nav = useNavigate();
   const load = useCallback(() => apiFetch(`/api/inventory/register?kind=${kind}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.message)), [kind]);
   useEffect(() => { load(); window.addEventListener('vp-stock', load); return () => window.removeEventListener('vp-stock', load); }, [load]);
-  const who = from && all?.by.find(x => x.name === from.toUpperCase() || x.sheet.toUpperCase() === from.toUpperCase())?.name || '', d = useMemo(() => (all && who ? only(all, who) : all), [all, who]), t = d?.total;
+  const who = from && all?.by.find(x => x.name === from.toUpperCase().replace(/^HONDA$/, 'SURANA') || x.sheet.toUpperCase() === from.toUpperCase())?.name || '', d = useMemo(() => (all && who ? only(all, who) : all), [all, who]), t = d?.total;
   return (
     <div>
-      <button type="button" onClick={() => openForm(kind)} style={{ ...btn(C.green), width: '100%', fontSize: 16, padding: 14, marginBottom: 10 }}>➕ {k.name} का माल आया, stock में जोड़ें</button>
+      <button type="button" onClick={() => openForm(kind)} style={{ ...btn(C.green), width: '100%', fontSize: 16, padding: 14, marginBottom: 10 }}>➕ {k.name} की entry करें</button>
       {err && <p role="alert" style={{ color: C.red }}>{err}</p>}
       {!d && !err && <p style={small}>⏳ आ रहा है…</p>}
       {d && !d.rows.length && <section style={card}><b>अभी कोई ख़रीद नहीं आई।</b><p style={small}>📥 इंपोर्ट केंद्र में Excel चुनें और "{k.icon} {k.name} ख़रीद" पर टिक रखें।</p></section>}
@@ -181,7 +181,7 @@ export default function BuyBook({ kind, open, from = '', pick }) {
           <Tile label="इस महीने आया" value={d.owner ? rs(t.month) : `${n0(t.monthIn)} नग`} sub={`${n0(t.monthIn)} नग${who ? '' : ` · लगा ${n0(t.monthOut)}`}`} />
           <Tile label="आख़िरी ख़रीद" value={<span style={{ fontSize: 17 }}>{fmt(t.last)}</span>} sub={`${t.kinds} तरह की चीज़ें`} />
         </div>
-        {!who && kind === 'acc' && d.items.some(x => x.est && x.stock > 0) && <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a', fontSize: 13, margin: '0 0 10px' }}>⚠️ गाड़ी के साथ दिए Helmet, Leg guard, Seat cover Excel में नग से नहीं लिखे, इसलिए "अभी बचा" असल से ज़्यादा दिख रहा है। एक बार <button type="button" onClick={() => openForm('acc')} style={link}>🔢 गिनकर भर दें</button>। आगे बिक्री फ़ॉर्म में चुनेंगे तो अपने-आप घटेगा।</p>}
+        {!who && kind === 'acc' && d.items.some(x => x.est && x.stock > 0) && <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a', fontSize: 13, margin: '0 0 10px' }}>⚠️ गाड़ी के साथ दिए Helmet, Leg guard, Seat cover Excel में नग से नहीं लिखे, इसलिए "अभी बचा" असल से ज़्यादा दिख रहा है। एक बार <button type="button" onClick={() => openForm('acc', 'mode=count')} style={link}>🔢 गिनकर भर दें</button>। आगे बिक्री फ़ॉर्म में चुनेंगे तो अपने-आप घटेगा।</p>}
         {(!who || who === 'AKASH') && <Loose list={all.loose} items={all.items} reload={load} />}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 10, alignItems: 'start' }}><Months key={who} list={d.months} owner={d.owner} one={!!who} />{who ? <FromList key={who} d={d} who={who} open={open} /> : <TopList items={d.items} owner={d.owner} open={open} />}</div>
         {!who && <section style={card}><H sub="नाम पर दबाएँ, सिर्फ़ उसका पूरा हिसाब खुलेगा">🏪 किससे कितना आया</H>{d.by.map(x => <button key={x.name} type="button" onClick={() => pick(x.name)} style={{ display: 'flex', width: '100%', gap: 10, background: 'none', border: 'none', borderTop: `1px solid ${C.line}`, padding: '9px 0', fontSize: 13.5, color: C.ink, textAlign: 'left', cursor: 'pointer' }}><b style={{ flex: 1, color: C.blue }}>{x.name} <span style={{ ...small, fontWeight: 500 }}>{x.last ? `आख़िरी ${fmt(x.last)}` : ''}</span></b><span style={small}>{n0(x.n)} बार</span><span style={{ minWidth: 70, textAlign: 'right' }}>{n0(x.q)} नग</span>{d.owner && <b style={{ minWidth: 86, textAlign: 'right' }}>{rs(x.amt)}</b>}</button>)}</section>}
