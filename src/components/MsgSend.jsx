@@ -14,7 +14,7 @@ import { Writer } from './MsgTpl';
 import { Rich } from './MsgTabs';
 
 const act = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13.5 }, ST = { run: ['🟢 भेजा जा रहा है', GOOD], pause: ['⏸️ रुका हुआ', '#b45309'], stop: ['⛔ बंद किया', BAD], done: ['✅ पूरा', GOOD] };
-const WHO = [['all', '📇 सब'], ['sale', '🏍️ जिन्होंने गाड़ी ली'], ['svc', '🔧 सर्विस वाले'], ['open', '🔥 पूछा, गाड़ी नहीं ली'], ['quote', '📋 Quotation वाले'], ['visit', '👤 Showroom आए'], ['due', '💳 उधारी वाले'], ['old', '😴 6 महीने से नहीं आए'], ['out', '🛵 बाहर की गाड़ी']];
+const WHO = [['all', '📇 सब'], ['sale', '🏍️ जिन्होंने गाड़ी ली'], ['svc', '🔧 सर्विस वाले'], ['open', '🔥 पूछा, गाड़ी नहीं ली'], ['quote', '📋 Quotation वाले'], ['visit', '👤 Showroom आए'], ['vbuy', '🛒 गाड़ी लेने आए थे'], ['vlook', '👀 सिर्फ़ देखने आए'], ['vsvc', '🔧 सर्विस / Parts के लिए आए'], ['with', '👫 साथ में आए'], ['app', '📱 ऐप वाले'], ['noapp', '📵 जिनके पास ऐप नहीं'], ['due', '💳 उधारी वाले'], ['old', '😴 6 महीने से नहीं आए'], ['out', '🛵 बाहर की गाड़ी']];
 const FEST = nk('त्योहार'), OFFER = nk('ऑफ़र'), TALK = nk('बात'), DAY = nk('तारीख़');
 
 export default function MsgSend({ pre }) {

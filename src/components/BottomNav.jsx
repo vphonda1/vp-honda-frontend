@@ -13,7 +13,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Users, Tag, Bell, Ticket } from 'lucide-react';
+import { Home, Users, Tag, Bell, Ticket, Package, Calendar } from 'lucide-react';
+import { usePerms } from '../utils/perms';      // 🆕 🔐
 
 const ITEMS = [
   { path: '/dashboard',  label: 'होम',       Icon: Home,   match: ['/dashboard'] },
@@ -23,6 +24,11 @@ const ITEMS = [
   { path: '/job-cards',  label: 'जॉब कार्ड',  Icon: Ticket, match: ['/job-cards'] },
 ];
 
+// 🆕 ऊपर वाला कोई बटन इस कर्मचारी के काम का नहीं तो उसकी जगह ये
+const EXTRA = [
+  { path: '/parts',    label: 'Parts',    Icon: Package,  match: ['/parts'] },
+  { path: '/calendar', label: 'Calendar', Icon: Calendar, match: ['/calendar'] },
+];
 const HIDE_ON = ['/chat'];
 const BAR_H = 60;                       // पट्टी की ऊँचाई (px)
 const MOBILE_MAX = 1023;                // Navbar भी 1024 (lg) से नीचे mobile menu दिखाता है
@@ -31,6 +37,7 @@ export default function BottomNav() {
   const { pathname, search } = useLocation();
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= MOBILE_MAX);
   const [typing, setTyping] = useState(false);
+  const ok = usePerms(), mine = ITEMS.filter(i => ok(i.path)), items = mine.length < ITEMS.length ? [...mine, ...EXTRA.filter(i => ok(i.path))].slice(0, ITEMS.length) : mine;
 
   // screen का आकार
   useEffect(() => {
@@ -84,7 +91,7 @@ export default function BottomNav() {
           }}
         >
           <div style={{ display: 'flex', height: BAR_H, maxWidth: 640, margin: '0 auto' }}>
-            {ITEMS.map((it) => {
+            {items.map((it) => {
               const active = isActive(it);
               const { Icon } = it;
               return (

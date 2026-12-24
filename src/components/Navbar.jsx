@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Menu, X, LogOut, Bell, MessageCircle } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { apiFetch } from '../utils/apiConfig';
+import { usePerms } from '../utils/perms';      // 🆕 🔐
 
 // 🆕 🔑 मेरा login — username / password बदलना (नाम पर दबाने से; तभी download)
 const AccountModal = lazy(() => import('./AccountModal'));
@@ -41,6 +42,7 @@ export default function Navbar({ user, onLogout }) {
   const isActive = (p) => (location.pathname + location.search) === p || location.pathname === p;
   const isAdmin = user?.role === 'admin';
   const isStaff = user?.role === 'admin' || user?.role === 'staff';
+  const ok = usePerms(), shown = i => i.show && ok(i.path);      // 🆕 मालिक ने जो हिस्से दिए, मेनू में वही
 
   // ── Main nav items (always visible in top bar) ────────────────────────────
   const mainItems = [
@@ -56,10 +58,11 @@ export default function Navbar({ user, onLogout }) {
     { label:'Job Cards',     path:'/job-cards',          show: isStaff, icon:'🎫' },
     { label:'Parts इन्वेंटरी', path:'/parts',              show: isStaff, icon:'📦' },
     { label:'Reports',       path:'/reports',            show: isAdmin, icon:'🩺' },   // 🆕 क्या ख़राबी है, कैसे ठीक होगी
-  ].filter(i => i.show);
+  ].filter(shown);
 
   // ── Smart Features group ──────────────────────────────────────────────────
   const smartItems = [
+    { label:'ग्राहक ऐप',        path:'/cust-app',             show: isStaff, icon:'📱' },   // 🆕 शिकायत, बुकिंग, चैट, code
     { label:'Visitors',        path:'/visitors',             show: isStaff, icon:'👁️' },
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
@@ -74,7 +77,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Receipts',        path:'/received-payments',    show: isStaff, icon:'🧾' },
     { label:'Documents',       path:'/documents',            show: isStaff, icon:'📂' },
     { label:'मदद / गाइड',      path:'/help',                 show: isStaff, icon:'❓' },
-  ].filter(i => i.show);
+  ].filter(shown);
 
   // ── Manage group ──────────────────────────────────────────────────────────
   const manageItems = [
@@ -88,7 +91,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
     { label:'सारी सेटिंग्स',    path:'/reports?tab=set',     show: isAdmin, icon:'⚙️' },   // 🆕 हर सेटिंग एक जगह
     { label:'औज़ार, backup',    path:'/reports?tab=tools',   show: isAdmin, icon:'🧰' },
-  ].filter(i => i.show);
+  ].filter(shown);
 
   // logo + Smart/Manage/और + दाईं ओर के बटन ≈ 700px; बाक़ी जगह links के लिए  (📝 फ़ॉर्म और ✨ मदद अब दाईं तरफ़ — SideDock.jsx)
   let room = winW - 700, fit = 0;

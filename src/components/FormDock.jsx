@@ -6,10 +6,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { C, Dock } from './EntryKit';
 import { FORMS } from '../utils/formDock';
+import { pageOk } from '../utils/perms';      // 🆕 🔐
 
 const VIEW = {
   sale: lazy(() => import('../pages/SaleFormPage')), service: lazy(() => import('../pages/ServiceFormPage')),
-  parts: lazy(() => import('../pages/StockFormPage')), acc: lazy(() => import('../pages/StockFormPage')),
+  visit: lazy(() => import('../pages/VisitFormPage')), parts: lazy(() => import('../pages/StockFormPage')), acc: lazy(() => import('../pages/StockFormPage')),
 };
 
 export default function FormDock({ user, start, onClose }) {
@@ -44,7 +45,7 @@ export default function FormDock({ user, start, onClose }) {
         </div>
         {list && (
           <div role="listbox" aria-label="फ़ॉर्म की सूची" style={{ background: '#fff', borderBottom: `1px solid ${C.line}`, boxShadow: '0 8px 18px rgba(15,23,42,.12)' }}>
-            {FORMS.map(f => (
+            {FORMS.filter(f => pageOk(f.path)).map(f => (
               <button key={f.key} type="button" role="option" aria-selected={f.key === at.key} onClick={() => pick(f.key)} style={{ ...row, padding: '13px 16px', borderTop: `1px solid ${C.line}`, background: f.key === at.key ? '#fef2f2' : '#fff' }}>
                 <span style={{ fontSize: 23, width: 30, textAlign: 'center' }}>{f.icon}</span><span><b style={{ fontSize: 15.5 }}>{f.label}</b><span style={{ display: 'block', fontSize: 12.5, color: C.sub }}>{f.sub}</span></span>
               </button>
@@ -52,7 +53,8 @@ export default function FormDock({ user, start, onClose }) {
           </div>
         )}
         <div ref={body} data-form-scroll style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain' }}>
-          {View && <Dock.Provider value={dock}><Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: C.sub }}>⏳ खुल रहा है…</div>}><View key={`${at.key}-${at.n}`} user={user} kind={at.key} /></Suspense></Dock.Provider>}
+          {View && !pageOk(cur.path) && <div style={{ padding: 30, textAlign: 'center' }}><div style={{ fontSize: 34 }}>🔒</div><b>यह फ़ॉर्म आपके काम में नहीं है।</b><p style={{ color: C.sub }}>चाहिए तो मालिक से कहें।</p></div>}
+          {View && pageOk(cur.path) && <Dock.Provider value={dock}><Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: C.sub }}>⏳ खुल रहा है…</div>}><View key={`${at.key}-${at.n}`} user={user} kind={at.key} /></Suspense></Dock.Provider>}
         </div>
       </div>
     </div>,

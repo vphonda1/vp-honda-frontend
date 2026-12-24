@@ -1,0 +1,30 @@
+// components/CustSet.jsx — 📱 ग्राहक ऐप की सेटिंग (Reports → सेटिंग्स → "ग्राहक ऐप", सिर्फ़ मालिक) 🆕
+import { useEffect, useState } from 'react';
+import { apiFetch, apiPut } from '../utils/apiConfig';
+import { C, btn, chip, fld, F, Err, grid2 } from './EntryKit';
+import { small, GOOD, BAD } from './DashKit';
+
+const IDEA = ['पूर्व सैनिक द्वारा संचालित', 'फ़ाइनेंस और exchange की सुविधा', 'सर्विस के लिए गाड़ी घर से ले जाते हैं'];
+const Tick = ({ on, set, t, d }) => <label style={{ display: 'flex', gap: 11, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '10px 0', cursor: 'pointer' }}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} style={{ width: 22, height: 22, flexShrink: 0 }} /><span><b style={{ fontSize: 14.5 }}>{t}</b>{d && <span style={{ ...small, display: 'block' }}>{d}</span>}</span></label>;
+export default function CustSet() {
+  const [f, setF] = useState(null), [err, setErr] = useState(''), [m, setM] = useState(''), [busy, setBusy] = useState(false), S = o => { setF(x => ({ ...x, ...o })); setM(''); };
+  useEffect(() => { apiFetch('/api/cust/set').then(setF).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं।' : e.message)); }, []);
+  if (!f) return <><Err>{err}</Err>{!err && <p style={small}>⏳…</p>}</>;
+  const save = async () => { setBusy(true); setM(''); try { const { about, why, hours, address, map, phones, group, price, off, hold, welcome } = f, r = await apiPut('/api/cust/set', { about, why, hours, address, map, phones, group, price, off, hold, welcome }); setF(x => ({ ...x, ...r })); setM('✅ सेव हो गया, ग्राहकों को अभी से यही दिखेगा'); } catch (e) { setM(`⚠️ ${e.message}`); } setBusy(false); };
+  const h = { fontWeight: 900, fontSize: 14.5, margin: '16px 0 2px' }, ph = (i, o) => S({ phones: f.phones.map((x, j) => (j === i ? { ...x, ...o } : x)) });
+  return <>
+    <p style={{ ...small, margin: '0 0 6px', lineHeight: 1.55 }}>ग्राहक का ऐप: <a href={f.link} target="_blank" rel="noreferrer" style={{ color: C.blue, fontWeight: 800 }}>{f.link.replace('https://', '')}</a> · {f.acc} जुड़े · code {f.sms ? 'SMS से अपने-आप जाता है' : 'WhatsApp से, एक बटन दबाकर'}</p>
+    <div style={h}>💳 पैसा बाक़ी हो तो क्या छिपे</div>
+    <Tick on={f.hold.on} set={on => S({ hold: { ...f.hold, on } })} t="जब तक पूरा पैसा जमा न हो, छिपाएँ" d="जमा होते ही अपने-आप दिखने लगता है। बैंक की EMI इसमें नहीं गिनी जाती।" />
+    {f.hold.on && <div style={{ paddingLeft: 16 }}><Tick on={f.hold.reg} set={reg => S({ hold: { ...f.hold, reg } })} t="गाड़ी नंबर" /><Tick on={f.hold.ins} set={ins => S({ hold: { ...f.hold, ins } })} t="बीमा का policy नंबर" d="बीमा कब तक है, यह फिर भी दिखेगा। दुर्घटना में ग्राहक को policy नंबर की ज़रूरत पड़ती है, तब showroom से दे दें।" /></div>}
+    <div style={h}>📢 WhatsApp group या channel</div><F l="link" placeholder="https://chat.whatsapp.com/… या https://whatsapp.com/channel/…" v={f.group} set={v => S({ group: v.trim() })} hint="स्वागत के संदेश और ऐप, दोनों में जाएगा। Channel बेहतर है: उसमें लोगों को एक-दूसरे के नंबर नहीं दिखते।" />
+    <label style={{ fontSize: 13, fontWeight: 800, display: 'block' }}>स्वागत के संदेश की पहली पंक्ति<textarea rows={2} maxLength={400} value={f.welcome} placeholder="V P HONDA में आने के लिए धन्यवाद।" onChange={e => S({ welcome: e.target.value })} style={fld} /></label>
+    <div style={h}>🏪 showroom का परिचय</div><label style={{ fontSize: 13, fontWeight: 800, display: 'block' }}>हमारे बारे में<textarea rows={4} maxLength={900} value={f.about} onChange={e => S({ about: e.target.value })} style={fld} /></label>
+    <label style={{ fontSize: 13, fontWeight: 800, display: 'block', marginTop: 9 }}>हमसे क्यों लें (हर बात नई पंक्ति में)<textarea rows={6} value={f.why.join('\n')} onChange={e => S({ why: e.target.value.split('\n') })} style={{ ...fld, lineHeight: 1.6 }} /></label>
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '6px 0' }}>{IDEA.filter(x => !f.why.includes(x)).map(x => <button key={x} type="button" onClick={() => S({ why: [...f.why.filter(Boolean), x] })} style={{ ...chip(false), fontSize: 12.5, padding: '6px 10px' }}>＋ {x}</button>)}</div><p style={{ ...small, margin: '0 0 9px' }}>वही लिखें जो सच में मिलता है। ग्राहक इसे देखकर आएगा।</p>
+    <F l="पता" v={f.address} set={address => S({ address })} /><div style={grid2}><F l="समय" placeholder="सुबह 9 से शाम 7" v={f.hours} set={hours => S({ hours })} hint="ख़ाली = हाज़िरी वाला समय" /><F l="Google Maps link" v={f.map} set={v => S({ map: v.trim() })} hint="ख़ाली = शोरूम की GPS जगह" /></div>
+    <b style={{ fontSize: 13 }}>फ़ोन नंबर</b>{f.phones.map((x, i) => <div key={i} style={{ display: 'flex', gap: 6, margin: '4px 0' }}><input value={x.n} aria-label="किसका नंबर" onChange={e => ph(i, { n: e.target.value })} style={{ ...fld, marginTop: 0 }} /><input value={x.p} inputMode="numeric" maxLength={10} aria-label="नंबर" onChange={e => ph(i, { p: e.target.value.replace(/\D/g, '') })} style={{ ...fld, marginTop: 0 }} /><button type="button" aria-label="हटाएँ" onClick={() => S({ phones: f.phones.filter((_, j) => j !== i) })} style={btn('#fff', C.sub, C.line)}>✕</button></div>)}{f.phones.length < 5 && <button type="button" onClick={() => S({ phones: [...f.phones, { n: 'Service', p: '' }] })} style={btn('#fff', C.ink, C.line)}>➕ नंबर</button>}
+    <div style={h}>🛠️ ग्राहक क्या-क्या कर सके</div>{Object.entries(f.kinds).map(([k, [i, t]]) => <Tick key={k} on={!f.off.includes(k)} set={on => S({ off: on ? f.off.filter(x => x !== k) : [...f.off, k] })} t={`${i} ${t}`} />)}<Tick on={f.price} set={price => S({ price })} t="🏷️ गाड़ियों के दाम दिखाएँ" d="Price List से सिर्फ़ मॉडल और on-road दाम, login के बाद" />
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}><button type="button" disabled={busy} onClick={save} style={{ ...btn(C.green), padding: '12px 20px' }}>{busy ? 'सेव हो रहा है…' : 'सेव करें'}</button>{m && <span role="status" style={{ fontWeight: 800, fontSize: 14, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</span>}</div>
+  </>;
+}
