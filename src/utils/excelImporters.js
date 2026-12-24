@@ -19,6 +19,7 @@ import { readPurchases } from './purchaseExcel';
 import { readBills } from './billExcel';
 import { readServiceRecords } from './serviceExcel';
 import { readBook, saveAndMatch } from './suranaStore';
+import { readEW } from './ewExcel';
 
 const postJSON = async (path, body) => {
   const r = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -489,6 +490,16 @@ export const IMPORTERS = [
       try { o = await go(false); } catch (e) { if (e.status === 409 && window.confirm(`⚠️ ${e.message}\n\nफिर भी यही सूची रखें?`)) o = await go(true); else throw e; }
       return `${o.total} सर्विस — ${o.added} नई, ${o.changed} बदलीं${o.removed ? `, ${o.removed} हटीं (Excel में नहीं)` : ''} · रिमाइंडर अपने-आप ताज़ा`;
     },
+  },
+  {
+    // 🆕 🛡️ कौन सी EW policy किस ग्राहक की. ऐप में हाथ से भरे नाम दोबारा import से नहीं बदलते
+    key: 'ew', title: '🛡️ EW (EW 25)', page: '/ew',
+    detect: (XLSX, wb) => {
+      const x = readEW(XLSX, wb, parseExcelDate); if (!x.ok) return x; const blank = x.rows.filter(r => !r.name.replace(/SALES|SPARE|PARTS|[^A-Z]/gi, '')).length, warn = [];
+      if (x.bad.length) warn.push(`पंक्ति ${x.bad.slice(0, 5).join(', ')} में तारीख़ नहीं, छोड़ी जाएगी`);
+      return { ...x, warn, line: `${x.rows.length} policy · ${blank} पर नाम ख़ाली, उनका सुझाव ऐप देगा` };
+    },
+    save: async x => { const o = await postJSON('/api/ew/excel', { rows: x.rows, sums: x.sums }); return [`${o.total} policy`, o.added && `${o.added} नई`, o.changed && `${o.changed} बदलीं`, o.gone && `${o.gone} sheet से हटीं`, `${o.named} पर ग्राहक मिल गया`, o.sug && `${o.sug} पर सुझाव, देखकर पक्का करें`, o.wait && `${o.wait} ग्राहकों की policy आनी है`, o.twin && `${o.twin} दोहरी`].filter(Boolean).join(' · '); },
   },
   {
     // 🆕 🤝 Ledger sheet (या सुराना का Statement ही चुन लिया हो) → सुराना पोर्टल पेज अपने-आप ताज़ा

@@ -22,7 +22,7 @@ export function readBook(XLSX, wb, name = '') {
   for (const n of [...wb.SheetNames.filter(x => /^ledger$/i.test(x.trim())), ...wb.SheetNames.filter(x => /ledger/i.test(x) && !/^ledger$/i.test(x.trim()))]) {
     const rows = pack(XLSX, wb.Sheets[n], 12), p = peekLedger(rows); if (p) return { kind: 'led', name, rows, a: p.a, z: p.z, n: p.n, info: { sheet: n, dr: p.dr, cr: p.cr, notes: p.notes } };
   }
-  const s = stmtSheets(wb.SheetNames.map(n => ({ name: n, rows: pack(XLSX, wb.Sheets[n], 7) })));
+  const s = stmtSheets(wb.SheetNames.filter(n => !/^\s*EW[\s_-]*\d*\s*$/i.test(n)).map(n => ({ name: n, rows: pack(XLSX, wb.Sheets[n], 7) })));
   if (!s.length) return null;
   return { kind: 'stmt', name, rows: s.map(x => ({ name: x.name, rows: x.rows })), a: s[0].a, z: s.reduce((m, x) => (x.z > m ? x.z : m), ''), n: s.reduce((t, x) => t + x.n, 0), info: { sheets: s.map(({ name: k, a, z, n }) => ({ name: k, a, z, n })) } };
 }
@@ -68,8 +68,14 @@ export function summary(R, marks) {
   R.G.forEach(g => { const c = (cat[g.cat] ||= { n: 0, ok: 0 }); c.n++; if (g.kind === 'ok') c.ok++; });
   return { v: 1, a: R.start, z: R.end, stmt: R.bal.stmt, ledger: R.bal.ledger, diff: R.bal.diff, written: R.bal.written, now: R.bal.now, n: live.length, told: live.filter(p => p.mark?.st === 'told').length, notpaid: w('notpaid'), over: w('over'), open: R.opens.length, openDiff: R.opens.reduce((t, o) => t + Math.abs(o.diff), 0), late: R.G.filter(g => g.late > 0).length, later: R.later.length, cat, top: live.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 8).map(p => ({ t: titleOf(p), v: Math.round(Math.abs(p.v)), why: p.why[0] || '' })) };
 }
+/** 🆕 Statement की EW policies और छूट EW की किताब में (नया Statement आने पर एक ही बार). पन्ना: pages/EwPage.jsx */
+export async function pushEw(D) {
+  if (!D?.R || D.R.custom || !D.stm || D.state.ewStm === D.stm.id) return false;
+  const E = (await import('./suranaPortal')).matchEW(D.R, [], []), list = E.pol.filter(p => !p.only && p.vno).map(p => ({ no: p.vno, d: p.d, amt: p.v, name: p.narr })); if (!list.length) return false;
+  await apiPost('/api/ew/stmt', { id: D.stm.id, to: D.R.end, rate: E.rate, disc: E.months.map(m => ({ m: m.m, n: m.got, short: Math.max(0, m.short), v: m.v })), list }); D.state.ewStm = D.stm.id; return true;
+}
 export async function keep(D) {
-  if (!D.R || D.R.custom) return D.state; const sum = summary(D.R, D.state.marks), key = `${D.led.id}|${D.stm.id}`, was = `${D.state.led}|${D.state.stm}`, s0 = D.state.sum;
+  if (!D.R || D.R.custom) return D.state; pushEw(D).catch(() => {}); const sum = summary(D.R, D.state.marks), key = `${D.led.id}|${D.stm.id}`, was = `${D.state.led}|${D.state.stm}`, s0 = D.state.sum;
   if (key === was && s0 && s0.v === sum.v && s0.n === sum.n && s0.diff === sum.diff && s0.told === sum.told) return D.state;
   const r = await apiPost('/api/surana/sum', { led: D.led.id, stm: D.stm.id, sum, probs: problems(D.R).map(p => ({ k: p.key, t: titleOf(p), v: Math.abs(p.v) })) });
   return { ...D.state, sum, prev: r.prev || D.state.prev, led: D.led.id, stm: D.stm.id };

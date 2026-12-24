@@ -63,7 +63,7 @@ function matchCars(R, X) {
 const words = s => String(s || '').toUpperCase().replace(/\bMP\d+[A-Z]*\d*\b/g, ' ').replace(/\b(S|D|W)\s*\/?\s*O\b.*$/, '').replace(/(FRAME|FR|CH|CHASSIS|MR)\s*(NO)?\.?\s*[-:=.]*\s*[A-Z]?\d+.*/g, ' ').replace(/\b(MR|MRS|SMT|SHRI|KU|MS)\b\.?/g, ' ').replace(/[^A-Z ]/g, ' ').split(/\s+/).filter(w => w.length > 1);
 const wEq = (a, b) => a === b || (a.length > 3 && b.length > 3 && (a.slice(0, 4) === b.slice(0, 4) || near1(a, b)));
 const MONTH = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
-function matchEW(R, cu, cars) {
+export function matchEW(R, cu, cars) {
   const pol = R.G.filter(g => g.cat === 'EW').flatMap(g => (g.S.length ? g.S.map(s => ({ g, d: s.date, v: s.amt, narr: s.narr, vno: s.vno, frame: s.frame, no: s.ch })) : g.L.map(l => ({ g, d: l.date, v: l.amt, narr: l.desc, vno: '', frame: '', no: null, only: true })))), used = new Set(), byNo = new Map(cars.filter(o => o.g.no).map(o => [o.g.no, o])), set = (p, c, how) => { p.c = c; p.how = how; used.add(c.k); };
   const count = p => !p.only && p.v > 10;                                                            // ₹0.01 जैसी entry policy नहीं गिनते
   for (const p of pol) { const k = t6(p.frame), c = k.length >= 5 && cu.find(x => x.k.endsWith(k.replace(/^\D+/, '')) || x.k === k), o = p.no && byNo.get(p.no); if (c) set(p, c, 'frame'); else if (o) { p.car = o; if (o.c) set(p, o.c, 'no'); } }
@@ -79,6 +79,13 @@ function matchEW(R, cu, cars) {
   for (const [n, l] of Object.entries(nm)) { l.sort((a, b) => (a.d < b.d ? -1 : 1)); if (l.length < 2 || gap(l[0].d, l.at(-1).d) > 120 || new Set(l.map(p => t6(p.frame)).filter(Boolean)).size > 1) continue; const a = n.split(' '), have = cu.filter(c => { const b = words(c.n); return b.length > 1 && wEq(a[0], b[0]) && wEq(a[1], b[1]); }).length; if (cu.length && have < l.length) twin.push({ n, l, have }); }      // एक ही नाम पर दो policy, ग्राहक एक
   const sold = cu.filter(c => c.ew > 0 && c.d >= R.start && c.d <= R.end);
   return { pol, months, rate, need: pol.filter(count).length * rate, got: r2(sum(ds, d => d.v)), prices: Object.values(pr).sort((a, b) => (a.a < b.a ? -1 : 1)), sold, noPol: sold.filter(c => !used.has(c.k)), blank: pol.filter(p => count(p) && !words(p.narr).length && !p.frame && !p.no).length, twin, n: pol.filter(count).length };
+}
+
+/** 🆕 EW पेज (/ew) की किताब हो तो policy उसी ग्राहक की, जो वहाँ तय है: दोनों पन्ने एक ही बात कहें. rows: [voucher, ग्राहक id, हाल, पहली policy] */
+function fromBook(E, cu, rows) {
+  const key = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-10), B = new Map(rows.map(r => [r[0], r])), id = new Map(cu.map(c => [c.id, c])), P = new Map(E.pol.map(p => [key(p.vno), p])), used = new Set(rows.map(r => r[1]));
+  for (const p of E.pol) { const b = B.get(key(p.vno)); if (b) { p.c = id.get(b[1]) || null; p.st = b[2]; } }
+  E.book = true; E.noPol = E.sold.filter(c => !used.has(c.id)); E.twin = rows.filter(r => r[2] === 'twin').map(r => [P.get(r[3]), P.get(r[0])]).filter(l => l[0] && l[1]).map(l => ({ n: l[1].c?.n || words(l[1].narr).join(' '), l, have: 1 }));
 }
 
 // ══════════════ 💳 भुगतान ══════════════════════════════════════════════════════
@@ -105,7 +112,7 @@ export function build(R, X) {
   bills.forEach(b => { b.dep = (b.lot === 'a' || b.lot === 'p') && b.st !== 'none' ? (b.lot === 'a' ? 'acc' : 'parts') : b.k === 'a' ? 'acc' : 'parts'; b.paid = b.pay ? (b.pay.g && b.pay.g.kind !== 'ok' ? 'miss' : 'yes') : 'run'; });
   const dOf = new Map(); bills.forEach(b => b.g && dOf.set(b.g, b.dep)); const depOf = g => (g.cat === 'OTC' ? dOf.get(g) || (isAcc(g) ? 'acc' : 'parts') : DOF[g.cat]);
 
-  const C = X?.cars?.length ? matchCars(R, X) : { cars: R.G.filter(g => g.cat === 'VEH').map(g => ({ g, back: g.sC >= g.sD - 1 && g.sC > 0, st: '', who: '' })), extra: [], cu: [] }, E = matchEW(R, C.cu, C.cars), owed = fifo(R);
+  const C = X?.cars?.length ? matchCars(R, X) : { cars: R.G.filter(g => g.cat === 'VEH').map(g => ({ g, back: g.sC >= g.sD - 1 && g.sC > 0, st: '', who: '' })), extra: [], cu: [] }, E = matchEW(R, C.cu, C.cars), owed = fifo(R); if (X?.ew) fromBook(E, C.cu, X.ew);
   const carOf = new Map(C.cars.map(o => [o.g, o]));
 
   // ── शक: क्या हुआ, क्यों, क्या करें ──

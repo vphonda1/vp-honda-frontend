@@ -500,6 +500,20 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
     link: '/surana',
   },
   {
+    key: 'ew', icon: '🛡️', title: 'EW (Extended Warranty): किस ग्राहक की कौन सी policy, नाम भरना और सुराना से मिलान',
+    intro: 'Excel की "EW 25" sheet, सुराना का Statement और जिन ग्राहकों से EW का पैसा लिया, तीनों एक जगह। हर महीने कितनी EW आईं, किस पर नाम ख़ाली है और किसकी policy आनी है, सब दिखता है।',
+    before: ['इंपोर्ट केंद्र से Veh_Details.xlsm की "🛡️ EW (EW 25)" और बिक्री (cost_detl) आ चुकी हो'],
+    steps: [
+      { t: 'EW पेज खोलें', d: ['मेनू में "🛡️ EW (warranty)" दबाएँ। "🏠 सब एक जगह" में महीने-वार पूरी तालिका है।'] },
+      { t: 'ख़ाली policy पर नाम भरें', d: ['"📝 नाम भरना है" खोलें। हर दिन की policies के आगे ऐप ने बिक्री के क्रम से नाम रखे हैं।', 'EW के काग़ज़ से मिलाएँ। नाम ग़लत हो तो ऊपर से दूसरा चुनें, फिर "नाम सही हैं" दबाएँ।'] },
+      { t: 'किसकी policy आनी है देखें', d: ['"⏳ policy आनी है" में वे ग्राहक हैं जिनसे पैसा लिया पर policy नहीं आई। आ जाए तो "✅ आ गई, policy चुनें" दबाएँ।'] },
+      { t: 'सुराना से मिलाएँ (सिर्फ़ मालिक)', d: ['"👯 दोहरी" में एक ग्राहक पर लगी दो policy, और "⚖️ सुराना से मिलान" में हर फ़र्क़ के साथ लिखा है कि sheet में क्या सुधारना है या सुराना से क्या माँगना है।'] },
+      { t: 'नाम अपनी Excel में भरें (सिर्फ़ मालिक)', d: ['"📝 नाम भरना है" में सबसे नीचे "📋 C column copy करें" दबाएँ और "EW 25" sheet के बताए ख़ाने पर paste करें।'] },
+    ],
+    tips: ['जिस नाम के आगे "सुझाव" लिखा है वह पक्का नहीं है, काग़ज़ देखकर ही पक्का करें।', 'भरा हुआ नाम सिर्फ़ मालिक बदल सकते हैं। Excel दोबारा डालने से ऐप में भरे नाम नहीं मिटते।'],
+    link: '/ew',
+  },
+  {
     key: 'expenses', admin: true, icon: '🧾', title: 'बिजली बिल, मेंटेनेंस और दूसरे ख़र्च लिखना',
     intro: 'दुकान/मकान के ख़र्च मद-वार लिखें, ताकि पता रहे किस महीने कितना बिजली बिल, कितना मेंटेनेंस गया (सिर्फ़ मालिक)।',
     before: [],
@@ -809,6 +823,8 @@ export const FAQS = [
   { q: 'सुराना ने Statement में क्या बदला, कैसे पता चले?', a: 'सुराना पोर्टल में "और ▾" → "🔄 क्या बदला" दबाएँ। पुरानी और नई file की हर entry मिलाकर बदली हुई रक़म, तारीख़, हटाई या जोड़ी हुई entry दिखती है।', guide: 'surana' },
   { q: 'सुराना ने कौन सा पैसा नहीं चढ़ाया, कैसे देखें?', a: 'सुराना पोर्टल → 💳 भुगतान → सूची में "❌ नहीं चढ़ा"। हर एक के साथ लिखा है कि वह किस bill का पैसा था, और "💬 सुराना को लिखें" से सीधा WhatsApp जाता है।', guide: 'surana', link: '/surana?tab=pay' },
   { q: 'सुराना का parts वाला bill stock में चढ़ा या नहीं, कैसे पता चले?', a: 'सुराना पोर्टल → 🔧 Parts। हर bill के आगे लिखा है कि उसका माल Parts sheet में चढ़ा, नहीं चढ़ा, या तारीख़ ग़लत है। bill दबाएँ तो पूरा माल दिखेगा।', guide: 'surana', link: '/surana?tab=parts' },
+  { q: 'EW किस ग्राहक की है, नाम कहाँ और कैसे भरें?', a: 'मेनू → 🛡️ EW (warranty) → "📝 नाम भरना है"। ऐप ने सुझाव रखे हैं, काग़ज़ से मिलाकर दिन के नीचे वाला हरा बटन दबाएँ।', guide: 'ew', link: '/ew?tab=fill' },
+  { q: 'एक ग्राहक की दो EW लग गई हैं, पैसा कैसे वापस लें?', a: '🛡️ EW पेज → "👯 दोहरी"। दोनों policy के नंबर और तारीख़ दिखती हैं, और "💬 सुराना को भेजें" से लिखा हुआ संदेश WhatsApp पर जाता है। (सिर्फ़ मालिक)', guide: 'ew', link: '/ew?tab=twin' },
   { q: 'EW की छूट सुराना ने पूरी दी या नहीं?', a: 'सुराना पोर्टल → 🛡️ EW। हर महीने कितनी policy लगीं और कितनी की छूट आई, साथ-साथ दिखता है। जिस महीने कम आई, वह "ठीक करना है" में लिखा आता है।', guide: 'surana', link: '/surana?tab=ew' },
   { q: 'सुराना में "पक्की गड़बड़ी" और "शक" में क्या फ़र्क़ है?', a: 'पक्की = आपके Ledger और सुराना के Statement में सीधा फ़र्क़। शक = Parts sheet, बिक्री, स्टॉक या EW की गिनती से निकला, इसलिए एक बार देखकर तय करें। सही हो तो "ठीक है, छोड़ दें" दबाएँ।', guide: 'surana', link: '/surana?tab=bad' },
   { q: 'Excel या PDF का import कहाँ से करें?', a: 'मेनू → ⚙️ Manage → "📥 इंपोर्ट केंद्र"। हर तरह का import अब वहीं है; बाक़ी पेजों के import बटन भी वहीं ले जाते हैं।', guide: 'import-center', link: '/data-import' },
@@ -861,7 +877,7 @@ const PATH_GUIDES = [
   ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
   ['/chat', ['chat', 'meeting']], ['/meeting', ['meeting', 'chat']], ['/birthdays', ['birthday', 'customers']], ['/pickup-drop', ['pickup']],
-  ['/surana', ['surana', 'import-center']], ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
+  ['/surana', ['surana', 'ew', 'import-center']], ['/ew', ['ew', 'surana']], ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
 ];
 function guidesForPath(path) {
   const p = String(path || '');
@@ -1084,6 +1100,7 @@ export const REPORT_TYPES = {
   leave:      { icon: '🌴', label: 'छुट्टी के आवेदन',       link: '/leave' },
   expense:    { icon: '🧾', label: 'महीने के ख़र्च',         link: '/salary-management?tab=exp' },
   surana:     { icon: '🤝', label: 'सुराना से हिसाब',       link: '/surana' },
+  ew:         { icon: '🛡️', label: 'EW (Extended Warranty)', link: '/ew' },
   profit:     { icon: '💹', label: 'मुनाफ़ा / P&L',         link: '/dashboard?open=profit' },
   reminders:  { icon: '🔔', label: 'मेरे रिमाइंडर',         link: '/reminders' },
   customers:  { icon: '👥', label: 'कुल ग्राहक',           link: '/customers' },
@@ -1091,6 +1108,8 @@ export const REPORT_TYPES = {
 };
 
 const SURA = ['सुराना', 'surana'].map(normalize);      // 🆕 🤝 ठीक यही शब्द ("पुराना" नहीं)
+const EWS = ['ew', 'ews', 'ईडब्ल्यू', 'ईडब्लू', 'इडब्लू', 'एक्सटेंडेड', 'extended', 'वारंटी', 'वारन्टी', 'warranty', 'warrenty', 'waranty'].map(normalize);      // 🆕 🛡️
+const EW_DO = new Set(normalize('आई आईं आयी आए आया आनी आना आने आएगी मिली मिलीं मिला मिलनी मिलेगी बनी बनीं बनवानी बनानी लगी लगीं लगनी ली लीं लिया दी दीं दिया चढ़ी चढ़ीं गई गईं गयी वाली वाले नाम नंबर पर कम देनी बताओ दिखाओ aai aayi ayi aani mili milni bani lagi li di gayi wali number naam batao').split(' '));
 const BDAY = ['जन्मदिन', 'जनमदिन', 'जन्म', 'बर्थडे', 'बर्थ', 'birthday', 'bday', 'janmdin', 'janamdin', 'dob'];
 // type पहचानने के शब्द — क्रम मायने रखता है (पहले ज़्यादा ख़ास)
 const REPORT_RULES = [
@@ -1199,6 +1218,7 @@ export function parseReportQuestion(q) {
     : has(['कराई', 'कराया', 'करवाई', 'करवाया', 'हुई', 'karai', 'karayi', 'karwai', 'hui']) && has(['नहीं', 'नही', 'nahi', 'nahin', 'nhi', 'बिना']) ? 'never'
       : (has(['सबसे', 'sabse']) && has(['ज्यादा', 'ज़्यादा', 'zyada', 'jyada'])) || (has(['कितनी', 'kitni']) && has(['बार', 'baar', 'bar'])) ? 'most' : '';
   if (words.some(w => SURA.includes(w)) && !has(['नंबर', 'गाड़ी', 'सर्विस', 'फ़ोन', 'जन्मदिन'])) type = 'surana';      // 🆕 🤝
+  else if (words.some(w => EWS.includes(w)) && !has(['छूट', 'डिस्काउंट', 'discount'])) type = 'ew';      // 🆕 🛡️ "EW policy" बीमा नहीं
   else if (has(BDAY)) type = 'birthday';                                                                // 🆕 🎂
   else if (svcAsk) type = svcAsk === 'service' ? 'profit' : 'servicedue';
   else if (applyWord && has(['छुट्टी', 'छुट्टियां', 'छुट्टियाँ', 'chutti', 'leave'])) type = 'leave';
@@ -1313,6 +1333,8 @@ export function routeQuestion(q, path = '') {
   const hasId = !!(data.digits || data.regNo);
 
   if (report.type === 'leave' || report.type === 'expense' || report.type === 'surana') return { route: 'report', report, data };     // 🆕
+  // 🛡️ "रमेश की EW आई क्या" → उसी की; "इस महीने कितनी EW आईं" → गिनती
+  if (report.type === 'ew') { report.part = data.name.split(' ').filter(w => !EWS.includes(normalize(w)) && !EW_DO.has(normalize(w))).join(' '); return { route: 'report', report, data }; }
   // 🎂 "आज किसका जन्मदिन है" → सूची; "रमेश का जन्मदिन कब है" → उसी का
   if (report.type === 'birthday') { report.part = data.name; if (!data.name && !report.explicitRange && !report.force && searchHelp(q, path).length) return { route: 'guide', data, report }; return { route: 'report', report, data }; }
   // 🧾 "bill 876", "डबल bill" · 🔩 "पार्ट 06455-KWP", "ब्रेक शू कितने बचे" — अंक मोबाइल के नहीं, bill/पार्ट के हैं
@@ -1402,6 +1424,7 @@ const CHIPS = {
   '/salary-management':[['किसको कितना वेतन देना है', 'salary'], ['इस महीने का ख़र्च', 'expense'], ['कुल किराया कितना देना है', 'salary'], ['सैलरी स्लिप कैसे बनाएँ', null], ['HRA और PF कैसे भरें', null], ['Form 130 कैसे निकालें', null]],
   '/chat':             [['चैट में फ़ोटो कैसे भेजें', null], ['चैट का संदेश कौन पढ़ सकता है', null]],
   '/meeting':          [['मीटिंग कैसे करें', null], ['Google Meet का link कहाँ से लाएँ', null]],
+  '/ew':               [['इस महीने कितनी EW आईं', 'ew'], ['किसकी EW आनी बाक़ी है', 'ew'], ['EW पर नाम कैसे भरें', null], ['EW की छूट पूरी मिली या नहीं', null]],
   '/birthdays':        [['आज किसका जन्मदिन है', 'birthday'], ['इस महीने किसके जन्मदिन हैं', 'birthday']],
   '/surana':           [['सुराना को कितना देना है', 'surana'], ['सुराना का Statement कैसे मिलाएँ', null], ['सुराना ने कौन सा पैसा नहीं चढ़ाया', 'surana'], ['EW की छूट सुराना ने पूरी दी या नहीं', null]],
   '/price-list':       [['Price List कैसे import करें', null], ['कोटेशन कैसे बनाएँ', null]],
