@@ -18,7 +18,7 @@ export const can = (...keys) => { if (!keys.length || isOwner()) return true; co
 const PAGES = [
   [/^\/customers/, ['customers']], [/^\/(customer-profile|customer-service-profile)\//, ['customers', 'service']], [/^\/birthdays/, ['customers', 'msg']],
   [/^\/(sale-form|veh-dashboard)/, ['sale']], [/^\/vehicle-stock/, ['sale', 'enquiry', 'service']], [/^\/(service-form|job-cards)/, ['service']], [/^\/pickup-drop/, ['service', 'customers']],
-  [/^\/parts-form|^\/accessory-form/, ['parts', 'bills']], [/^\/parts/, ['parts', 'service', 'sale', 'bills']], [/^\/(payments|received-payments)/, ['money']], [/^\/(rto|ew)(\/|$|\?)/, ['legal']],
+  [/^\/demand-form/, ['parts', 'service', 'customers', 'sale', 'capp']], [/^\/parts-form|^\/accessory-form/, ['parts', 'bills']], [/^\/parts/, ['parts', 'service', 'sale', 'bills']], [/^\/(payments|received-payments)/, ['money']], [/^\/(rto|ew)(\/|$|\?)/, ['legal']],
   [/^\/visitors/, ['enquiry', 'capp', 'customers']], [/^\/visit-form/, ['capp', 'customers', 'sale', 'enquiry', 'msg', 'service']], [/^\/quotation/, ['enquiry']], [/^\/documents/, ['docs']], [/^\/(invoice-management|invoice)(\/|$|\?)/, ['bills', 'service', 'money', 'sale', 'parts']],
   [/^\/data-import/, ['bills', 'parts']], [/^\/cust-app/, ['capp']], [/^\/reminders\?v=list/, ['msg', 'customers']],
 ];

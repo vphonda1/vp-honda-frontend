@@ -168,6 +168,28 @@ const enc = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== nu
 const INTENTS = ['vehicle', 'info', 'phone', 'due', 'payment', 'service', 'insurance', 'rto', 'docs', 'photo', 'signature', 'salary', 'attendance'];
 const locked = say => ({ role: 'bot', kind: 'locked', say: say || '🔒 यह जानकारी आपकी भूमिका में नहीं है।' });
 
+/** 📝 🆕 "ग्राहक को शीशा चाहिए, कहाँ लिखूँ", "parts लेने जा रहा हूँ, क्या लाना है", "किसका part आ गया", "activa के air filter का part number" */
+const DEM = '/parts?tab=demand', PHOTO = '/parts?tab=photo', BIKE = /^(activa|एक्टिवा|sp|एसपी|shine|शाइन|livo|लिवो|dio|डियो|unicorn|यूनिकॉर्न|hornet|हॉर्नेट)$/;
+function demandAsk(text) {
+  const t = ` ${normalize(text)} `, has = l => l.split('|').some(w => t.includes(` ${normalize(w)} `)), w = t.trim().split(' '), named = w.some(x => PART_NAMES.has(x)), part = named || has('part|parts|पार्ट|पार्ट्स|पार्टस|सामान|spare');
+  if (has('पैसा|पैसे|रुपये|payment|छुट्टी|वेतन|बीमा')) return null; const old = has('लेखा|जोखा|हिसाब|रिकॉर्ड|record|history|अब तक'), write = has('लिखो|लिखनी|लिखना|लिखूं|लिखूँ|लिखें|लिखे|नई|नया|नयी|new|add|जोड़ो|जोड़नी|डालो|डालनी|डालना');
+  if (has('डिमांड|डिमान्ड|demand|डिमाण्ड')) return old ? [`${DEM}&v=book`] : write ? ['/demand-form', 1] : has('मँगाना|मँगाने|मँगानी|मंगवाना|लाना|लाने') ? [`${DEM}&v=buy`] : [DEM];
+  if (!part) return null;
+  if (has('मँगाना|मँगाने|मँगानी|मंगवाना|मंगवाने|मंगवानी|मँगवाना|मँगवाने|लाना|लाने|लाऊं|लाऊँ|ऑर्डर|आर्डर|order|mangana|mangane|lana') && !has('कैसे') && (!named || has('कौन|कौन कौन|क्या|सूची|लिस्ट|list|parts|पार्ट्स'))) return [`${DEM}&v=buy`];
+  if (has('आ गया|आ गए|आ गये|आया|आए') && has('किसका|किसके|किस किस|किन|kiska|kiske')) return [DEM];
+  if (has('चाहिए|चाहिये|मांगा|माँगा|मांगे|माँगे|मांग|माँग|मांगता|chahiye|manga') && (has('ग्राहक|ग्राहकों|customer|कस्टमर') || write || has('दुकान में नहीं'))) return ['/demand-form', 1];
+  const code = has('code|कोड|नंबर|नम्बर|number|no|catalogue|catalog|कैटलॉग'), pic = has('तस्वीर|फोटो|फ़ोटो|photo|चित्र|diagram'), bike = w.find(x => BIKE.test(x));
+  if (!/\d{4}/.test(t) && ((code && (pic || bike || has('कैसे|कौन सा|कौनसा|कौन|क्या|पता'))) || (pic && has('part|parts|पार्ट|पार्ट्स')) || (has('पुरानी|पुराने|purani') && has('नई|नए|नयी|nayi')))) {
+    const n = w[w.indexOf(bike) + 1], q = named ? w.filter(x => PART_NAMES.has(x) || PART_MORE.has(x) || (/^[a-z]{3,}$/.test(x) && !BIKE.test(x) && !COMMON.has(x) && !/^(part|parts|code|number|spare|honda|the|photo|catalogue|catalog)$/.test(x))).join(' ') : ''; return [`${PHOTO}${bike ? `&model=${encodeURIComponent(`${bike}${/^\d{3}$/.test(n || '') ? ` ${n}` : ''}`)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`];
+  }
+  return null;
+}
+async function demandCard(hit, x) {
+  const [link, open] = hit, base = link.startsWith(PHOTO) ? PHOTO : link.endsWith('v=book') ? DEM : link, p = PAGES.find(y => y.link === base) || PAGES.find(y => y.link === DEM), page = { ...p, link, ...(link.endsWith('v=book') ? { name: 'डिमांड का लेखा-जोखा', icon: '📒' } : {}) }; let say = open ? `${p.name} खोल दिया।` : p.name;
+  if (!open && base !== PHOTO && !link.endsWith('v=book')) { const d = await x.get('/api/demand').catch(e => { if (e.name === 'AbortError' || e.status === 401) throw e; return null; }); if (d?.k) say = link.endsWith('v=buy') ? (d.k.buy ? `${d.k.buy} तरह के parts मँगाने हैं: ${d.buy.slice(0, 4).map(b => `${b.name || b.code} (${b.q})`).join(', ')}${d.k.buy > 4 ? '…' : ''}` : 'अभी कुछ मँगाना नहीं है ✅') : d.k.call + d.k.wait ? [d.k.call && `${d.k.call} का part आ गया, बताना है: ${d.rows.filter(r => r.who === 'cust' && (r.st === 'came' || r.ready) && !r.told).slice(0, 3).map(r => r.n).join(', ')}`, d.k.wait && `${d.k.wait} ग्राहक इंतज़ार में हैं`].filter(Boolean).join('। ') : 'अभी किसी ग्राहक की माँग बाक़ी नहीं।'; }
+  return { role: 'bot', kind: 'page', page, say, ...(open || base === PHOTO ? { go: link } : {}) };
+}
+
 /** x = { path, acc, owner, get(path), ai?(q), guideOk(key), last: पिछला खुला ग्राहक 'cust:…' }  → एक संदेश (HelpAssistant दिखाता है). go हो तो पन्ना भी खुलता है */
 export async function askAny(raw, x) {
   const addModel = r => { if (r.model && ['sales', 'stock'].includes(r.type)) { const w = normalize(raw).split(' '), i = w.findIndex(z => MODEL_NAMES[z] === r.model), n = i >= 0 && /^\d{3}$/.test(w[i + 1] || '') ? w[i + 1] : ''; if (n && !r.model.includes(n)) r.model = `${r.model} ${n}`; } return r; };
@@ -186,6 +208,8 @@ export async function askAny(raw, x) {
   const pg = pageOf(text, x.owner);
   if (pg?.locked) return locked('🔒 यह पेज सिर्फ़ मालिक के लिए है।');
   if (pg?.open) return { role: 'bot', kind: 'page', page: pg.p, go: pg.p.link, say: `${pg.p.name} खोल दिया।` };
+
+  const dm = demandAsk(text); if (dm && x.acc) return demandCard(dm, x);      // 🆕 📝
 
   // ग्राहक / आदमी वाला सवाल?
   const smh = text.match(/^\s*(?:smh|एसएमएच)[\s/-]*(?:\d{2}\s*-\s*\d{2}[\s/]*)?0*(\d{1,4})\s*$/i) || text.match(/^\s*(?:नंबर\s*)?(0\d{2}|\d{1,3})\s*(?:नंबर)?\s*$/); if (smh) { const o = await lookup({ sno: smh[1] }); if (o.kind !== 'miss') return o; const b = await report({ type: 'bills', no: String(+smh[1]), range: 'all' }).catch(() => null); if (b?.data?.total) return b; }
