@@ -34,7 +34,7 @@ export function List({ items, open, marks, step = 30, none = 'इसमें �
 }
 
 /** पूरी entry: दोनों तरफ़ की असली पंक्तियाँ */
-export function EntrySheet({ g, R, mark, setMark, close, goDate }) {
+export function EntrySheet({ g, R, mark, setMark, close, goDate, info, fix }) {
   const [note, setNote] = useState(mark?.note || ''), [busy, setBusy] = useState(false), hdr = R.rows[R.cols.hdr] || [], KV = ({ rows }) => rows.filter(x => x[1] !== '' && x[1] !== null && x[1] !== undefined).map(([a, b], i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: '104px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '5px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{b}</b></div>);
   const val = v => (typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : /^~\d{4}/.test(v) ? dmy(v.slice(1)) : String(v)), put = async st => { setBusy(true); await setMark(g.key, st, note); setBusy(false); if (st) close(); };
   const Box = ({ t, c, children }) => <section style={{ border: `1px solid ${C.line}`, borderLeft: `4px solid ${c}`, borderRadius: 11, padding: '9px 11px', marginBottom: 9 }}><b style={{ fontSize: 14 }}>{t}</b>{children}</section>;
@@ -42,6 +42,8 @@ export function EntrySheet({ g, R, mark, setMark, close, goDate }) {
     <BottomSheet title={`${CAT[g.cat][0]} ${g.name}`} close={close} wide>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}><Tag b={badge(g)} />{g.model && <span style={small}>{g.model}</span>}{g.frame && <span style={small}>Frame {g.frame}</span>}</div>
       {g.why.length > 0 && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 11, padding: '9px 11px', fontSize: 14, fontWeight: 700, color: '#92400e', marginBottom: 9 }}>{g.why.map((w, i) => <div key={i}>• {w}</div>)}</div>}
+      {fix && <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 11, padding: '9px 11px', fontSize: 14, marginBottom: 9 }}><b>👉 क्या करें:</b> {fix}</div>}
+      {info}
       <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: '4px 8px', fontSize: 13.5, background: C.soft, borderRadius: 11, padding: 10, marginBottom: 9 }}><span /><b style={{ textAlign: 'right' }}>लगाया (Dr)</b><b style={{ textAlign: 'right' }}>जमा (Cr)</b>{[['Ledger', g.lD, g.lC], ['सुराना', g.sD, g.sC], ['फ़र्क़', g.dDr, g.dCr]].map(([l, a, b], i) => [<span key={l} style={{ color: C.sub }}>{l}</span>, ...[a, b].map((v, j) => <b key={l + j} style={{ textAlign: 'right', color: i === 2 && Math.abs(v) > 2 ? BAD : C.ink }}>{v ? inr(v) : '—'}</b>)])}</div>
       {[...new Set(g.L.map(l => l.row))].map(r => <Box key={`l${r}`} t={`📒 आपका Ledger · Excel की पंक्ति ${r}`} c={ORANGE}><KV rows={(R.rows[r - 1] || []).map((v, i) => [String(hdr[i] || `कॉलम ${i + 1}`), v === null || v === '' ? '' : val(v)])} /></Box>)}{!g.L.length && <Box t="📒 आपके Ledger में यह entry नहीं है" c={BAD} />}
       {g.S.map(s => <Box key={s.ref} t={`📄 सुराना का Statement · ${s.sheet}, पंक्ति ${s.row}`} c={BLUE}><KV rows={[['तारीख़', dmy(s.date)], [s.side === 'D' ? 'लगाया (Dr)' : 'जमा (Cr)', inr(s.amt)], ['खाता', s.acct], ['Voucher', `${s.vt} ${s.vno}`.trim()], ['विवरण', s.narr], ['इसमें नाम', (s.hdb || []).map(h => `${h.full} ${inr(h.amt)}${h.le ? ' ✅' : h.dealer === 'VP' ? ' ❌ Ledger में नहीं' : ` (${h.dealer})`}`).join('\n')]]} /></Box>)}{!g.S.length && <Box t="📄 सुराना के Statement में यह entry नहीं है" c={BAD} />}

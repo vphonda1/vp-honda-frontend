@@ -37,7 +37,7 @@ const MON = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'म�
 export const fmt = s => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : '—');
 export const daysAgo = s => (s ? Math.round((Date.parse(today()) - Date.parse(s)) / 864e5) : null);
 
-export function Page({ icon, title, sub, color, right, children }) {
+export function Page({ icon, title, sub, color, right, children, max = 760 }) {
   const dock = useContext(Dock);
   if (dock) return (
     <div style={{ color: C.ink, padding: '10px 10px 40px' }}>
@@ -47,7 +47,7 @@ export function Page({ icon, title, sub, color, right, children }) {
   );
   return (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 170px' }}>
-      <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      <div style={{ maxWidth: max, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${color})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ paddingRight: 54 }}>
             <div style={{ fontSize: 19, fontWeight: 900 }}>{icon} {title}</div>

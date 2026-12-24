@@ -55,7 +55,7 @@ export function Months({ data, series, on: want, sign, note, h = 104, onPick }) 
   const label = d => one && !S.cash && (data.length <= 12);
   return (
     <div>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
+      <div style={{ display: 'flex', gap: '2px 12px', alignItems: 'center', flexWrap: 'wrap', fontSize: 13, fontWeight: 700, marginBottom: 4, position: 'sticky', left: 0, width: 'fit-content', maxWidth: 'min(100%, 76vw, 340px)' }}>
         {!one && series.map(s => <span key={s.k}><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: s.c, marginRight: 5 }} />{s.l}</span>)}
         <span aria-live="polite">{tip(cur)}{note ? note(cur) : ''}</span>
       </div>

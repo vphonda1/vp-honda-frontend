@@ -80,7 +80,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'हाज़िरी डैशबोर्ड', path:'/attendance-dashboard', show: isAdmin, icon:'📊' },   // 🆕
     { label:'सैलरी, किराया, ख़र्च', path:'/salary-management',   show: isAdmin, icon:'💵' },   // 🆕 सरल खाता
     { label:'सारे bill (Invoice)',    path:'/invoice-management',  show: isAdmin, icon:'📄' },
-    { label:'सुराना मिलान',      path:'/surana',              show: isAdmin, icon:'🤝' },   // 🆕 Statement ↔ Ledger
+    { label:'सुराना पोर्टल',      path:'/surana',              show: isAdmin, icon:'🤝' },   // 🆕 Statement ↔ Ledger
     { label:'Quotation',       path:'/quotation',           show: isStaff, icon:'📋' },
     { label:'इंपोर्ट केंद्र',  path:'/data-import',         show: isStaff,  icon:'📥' },   // 🆕 सारे import एक जगह (staff को सिर्फ़ बिल PDF + Parts)
     { label:'सारी सेटिंग्स',    path:'/reports?tab=set',     show: isAdmin, icon:'⚙️' },   // 🆕 हर सेटिंग एक जगह
