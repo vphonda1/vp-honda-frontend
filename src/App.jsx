@@ -71,6 +71,7 @@ import { ensurePushSubscription } from './utils/pushSubscribe';
 import { scheduleRemindersNow } from './registerSW';
 import { checkSession } from './utils/authClient';   // 🆕 🔐
 import { wrongRole } from './utils/assistantSession';
+import { usePerms } from './utils/perms';         // 🆕 🔐 किसको क्या दिखे
 import { justMoved } from './utils/rightHome';      // 🆕 🏠
 
 // ── बाक़ी सारे पन्ने — सिर्फ़ खोलने पर download होते हैं ─────────────────────
@@ -107,6 +108,8 @@ const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));  
 const StockFormPage              = lazy(() => import('./pages/StockFormPage'));     // 🆕 🔩 Parts / 🎁 Accessories का फ़ॉर्म
 const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
 const PdfImportPill              = lazy(() => import('./components/PdfImportPill'));   // 🆕 🧾 PDF import की पट्टी (सिर्फ़ import चलने पर load)
+const CustAppPage                = lazy(() => import('./pages/CustAppPage'));   // 🆕 📱 ग्राहक ऐप के संदेश
+const VisitFormPage              = lazy(() => import('./pages/VisitFormPage'));   // 🆕 👁️ showroom में आए लोग
 const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
 const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
@@ -195,6 +198,21 @@ function BriefGate({ user }) {
 function AdminOnly({ user, children }) {
   if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return children;
+}
+
+// ── 🆕 🔐 जो हिस्सा मालिक ने नहीं दिया, वह पन्ना नहीं खुलता (data का असली ताला सर्वर पर है) ──
+function PermGate({ children }) {
+  const loc = useLocation(), ok = usePerms(), nav = useNavigate();
+  if (ok(loc.pathname + loc.search)) return children;
+  return (
+    <div style={{ minHeight: '70vh', display: 'grid', placeItems: 'center', padding: 20, background: '#f1f5f9' }}>
+      <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 24, textAlign: 'center', maxWidth: 420, color: '#0f172a' }}>
+        <div style={{ fontSize: 40 }}>🔒</div><b style={{ fontSize: 18 }}>यह पेज आपके काम में नहीं है</b>
+        <p style={{ color: '#64748b', margin: '8px 0 14px', lineHeight: 1.5 }}>चाहिए तो मालिक से कहें। वे सेटिंग्स → "किसको क्या दिखे" में चालू कर सकते हैं।</p>
+        <button type="button" onClick={() => nav('/dashboard')} style={{ background: '#0f172a', color: '#fff', border: 0, borderRadius: 10, padding: '12px 18px', fontWeight: 800, cursor: 'pointer' }}>🏠 होम पर जाएँ</button>
+      </section>
+    </div>
+  );
 }
 
 // ── पन्ना बदलते ही ErrorBoundary नया — एक पन्ने का crash दूसरे पर न दिखे ────
@@ -330,7 +348,7 @@ export default function App() {
         <SideDock user={user} />      {/* 🆕 दाईं तरफ़: 📝 फ़ॉर्म + ✨ कुछ भी मदद — हर पेज पर */}
 
         <PageBoundary>
-          <Suspense fallback={<PageLoader />}>
+          <Suspense fallback={<PageLoader />}><PermGate>
             <Routes>
               {/* घर */}
               <Route path="/"              element={<Navigate to="/dashboard" replace />} />
@@ -392,6 +410,8 @@ export default function App() {
               <Route path="/chat"    element={<TeamChat />} />
               <Route path="/meeting" element={<MeetingRoom />} />
               <Route path="/birthdays" element={<BirthdayPage />} />
+              <Route path="/cust-app"  element={<CustAppPage user={user} />} />   {/* 🆕 📱 ग्राहक ऐप: बातें, code, कौन जुड़ा, सूचना, सेटिंग */}
+              <Route path="/visit-form" element={<VisitFormPage user={user} />} />   {/* 🆕 👁️ showroom में आए लोग */}
               <Route path="/ew"        element={<EwPage />} />   {/* 🆕 🛡️ Extended Warranty */}
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
@@ -416,7 +436,7 @@ export default function App() {
               {/* ग़लत पता → dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
-          </Suspense>
+          </PermGate></Suspense>
         </PageBoundary>
 
         <SmartFAB user={user} />
