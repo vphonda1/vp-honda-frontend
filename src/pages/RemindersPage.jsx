@@ -84,6 +84,8 @@ function Reminders({ user }) {
   const [when, setWhen] = useState('now'), [q, setQ] = useState(rid ? '' : focus || ''), [n, setN] = useState(15), [sheet, setSheet] = useState(null), [menu, setMenu] = useState(''), [cf, setCf] = useState(sp.get('f') || '');
   const [more, setMore] = useState(false), [flt, setFlt] = useState({ from: '', to: '', who: 'all', prio: 'all' }), [staff, setStaff] = useState([]);
 
+  // 🆕 "कुछ भी मदद" से: ?new= या ?new=<कर्मचारी> → नया रिमाइंडर लिखने की खिड़की
+  const wantNew = sp.get('new'); useEffect(() => { if (wantNew === null) return; setSp({}, { replace: true }); setSheet({ kind: 'add', to: wantNew }); }, [wantNew, setSp]);
   const load = useCallback(async () => {
     try {
       const d = await apiFetch('/api/reminder-push/list'); setD(d); setErr('');
@@ -294,7 +296,7 @@ function Reminders({ user }) {
       {sheet?.kind === 'msg' && <Suspense fallback={null}><MsgOne who={{ p: ten(sheet.r.customerPhone), n: sheet.r.customerName, veh: sheet.r.vehicle, reg: isRealRegNo(sheet.r.regNo) ? sheet.r.regNo : '' }} start={sheet.start} close={() => setSheet(null)} done={ch => addLog(sheet.r, ch === 'wa' ? 'whatsapp' : ch, 'संदेश भेजा').then(load).catch(() => {})} /></Suspense>}
       {sheet?.kind === 'rc' && <ReceiptSheet r={sheet.rc} note={`✅ ${rs(sheet.rc.amount)} जमा हो गया, रसीद बन गई।`} close={() => setSheet(null)} />}
       {sheet?.kind === 'pdf' && D && <PdfSheet D={D} tab={tab} close={() => setSheet(null)} />}
-      {sheet?.kind === 'add' && <AddSheet staff={staff} close={() => setSheet(null)} save={add} busy={!!busy} />}
+      {sheet?.kind === 'add' && <AddSheet staff={staff} to={sheet.to || ''} close={() => setSheet(null)} save={add} busy={!!busy} />}
     </Page>
   );
 }
@@ -364,8 +366,8 @@ function CallSheet({ r, close, save, busy }) {
   );
 }
 
-function AddSheet({ staff, close, save, busy }) {
-  const [f, setF] = useState({ title: '', notes: '', dueDate: today(), priority: 'normal', customerName: '', phone: '', vehicle: '', regNo: '', assignedTo: '' }), S = k => v => setF({ ...f, [k]: v }), [bad, setBad] = useState(false);
+function AddSheet({ staff, to = '', close, save, busy }) {
+  const [f, setF] = useState({ title: '', notes: '', dueDate: today(), priority: 'normal', customerName: '', phone: '', vehicle: '', regNo: '', assignedTo: to }), S = k => v => setF({ ...f, [k]: v }), [bad, setBad] = useState(false);
   return (
     <Sheet title="➕ नया रिमाइंडर" close={close}>
       <F l="क्या काम है?" need bad={bad && !f.title.trim()} placeholder="जैसे: शर्मा जी को RC देनी है" v={f.title} set={S('title')} />

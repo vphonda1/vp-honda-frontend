@@ -24,11 +24,20 @@ const lateText = r => (r.late === null ? 'तारीख़ तय नहीं
 const me = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}').name || ''; } catch { return ''; } };
 
 export default function PaymentTracker() {
-  const nav = useNavigate(), [sp] = useSearchParams(), owner = isOwner();
+  const nav = useNavigate(), [sp, setSp] = useSearchParams(), owner = isOwner();
   const [d, setD] = useState(null), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [q, setQ] = useState(sp.get('q') || ''), [show, setShow] = useState('live'), [n, setN] = useState(20), [sheet, setSheet] = useState(null);
   const load = useCallback(() => apiFetch('/api/home/payments').then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setN(20); }, [q, show]);
+  // 🆕 "कुछ भी मदद" और खोज से: ?pay=<खाता>&amt=5000 → जमा करने की खिड़की, ?new=1 → नया बाक़ी. पता पहले साफ़, फिर खिड़की (Back पर दोबारा न खुले)
+  const payId = sp.get('pay'), wantNew = sp.get('new') !== null, qIn = sp.get('q');
+  useEffect(() => { if (qIn !== null) setQ(qIn); }, [qIn]);
+  useEffect(() => {
+    if (wantNew) { setSp({}, { replace: true }); setSheet({ k: 'new' }); return; }
+    if (!payId || !d) return;
+    const r = d.rows.find(x => x.id === payId), amt = Math.round(Number(sp.get('amt')) || 0); setSp({}, { replace: true });
+    if (!r) setMsg('यह खाता अब नहीं मिला। नीचे नाम से खोजें।'); else if (r.left > 0) setSheet({ k: 'pay', r, amt }); else { setMsg(`✅ ${r.name} का कुछ बाक़ी नहीं, पूरा हिसाब चुक गया है।`); setShow('paid'); setQ(r.ph || r.name); }
+  }, [payId, wantNew, d, sp, setSp]);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase(), k = t.replace(/\D/g, '');
     return (d?.rows || []).filter(r => (show === 'live' ? r.left > 0 : show === 'paid' ? !(r.left > 0) : r.left > 0 && r.b === show) && (!t || `${r.name} ${r.veh}`.toLowerCase().includes(t) || (k.length > 3 && r.ph.includes(k))));
@@ -81,7 +90,7 @@ export default function PaymentTracker() {
           {list.length > n && <button type="button" onClick={() => setN(n + 40)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', padding: 13, marginTop: 8 }}>और दिखाएँ ({list.length - n} बाक़ी)</button>}
         </div>
       </>}
-      {sheet?.k === 'pay' && <Pay r={sheet.r} close={() => setSheet(null)} saved={saved} />}
+      {sheet?.k === 'pay' && <Pay r={sheet.r} amt={sheet.amt} close={() => setSheet(null)} saved={saved} />}
       {sheet?.k === 'date' && <Due r={sheet.r} close={() => setSheet(null)} saved={saved} />}
       {sheet?.k === 'more' && <Book r={sheet.r} owner={owner} close={() => setSheet(null)} saved={saved} bill={x => setSheet({ k: 'rc', ...x })} />}
       {sheet?.k === 'rc' && <ReceiptSheet r={sheet.rc} id={sheet.id} entry={sheet.entry} note={sheet.note} made={load} close={() => setSheet(null)} />}
@@ -94,8 +103,8 @@ const useRun = () => { const [err, setErr] = useState(''), [busy, setBusy] = use
 const Save = ({ busy, onClick, children }) => <button type="button" onClick={onClick} disabled={busy} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳ सेव हो रहा है…' : children}</button>;
 const who = r => ({ customerName: r.name, phone: r.ph, ...(r.cid ? { customerId: r.cid } : {}) }), sd = r => `/api/service-data/${encodeURIComponent(r.id)}`;
 
-function Pay({ r, close, saved }) {
-  const [formId] = useState(newId), [f, setF] = useState({ amount: String(r.emi ? Math.min(r.emi.a, r.left) : r.left), date: today(), mode: 'cash', note: '', type: r.emi ? 'emi' : /down/i.test(r.note || '') ? 'downpayment' : 'other' }), S = k => v => setF(x => ({ ...x, [k]: v })), { err, setErr, busy, run } = useRun(), got = num(f.amount), rest = Math.max(0, r.left - got);
+function Pay({ r, amt = 0, close, saved }) {
+  const [formId] = useState(newId), [f, setF] = useState({ amount: String(amt > 0 ? amt : r.emi ? Math.min(r.emi.a, r.left) : r.left), date: today(), mode: 'cash', note: '', type: r.emi ? 'emi' : /down/i.test(r.note || '') ? 'downpayment' : 'other' }), S = k => v => setF(x => ({ ...x, [k]: v })), { err, setErr, busy, run } = useRun(), got = num(f.amount), rest = Math.max(0, r.left - got);
   const go = () => {
     if (!(got > 0)) return setErr('कितना पैसा मिला, लिखें।');
     if (got > r.left) return setErr(`${rs(r.left)} ही बाक़ी है, इससे ज़्यादा नहीं लिख सकते।`);
