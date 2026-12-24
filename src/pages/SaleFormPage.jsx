@@ -20,7 +20,7 @@ const REL_HI = Object.fromEntries(Object.entries(REL_EN).map(([h, e]) => [e.toLo
 const empty = () => ({
   formId: newId(), stockId: '', sNoAuto: true, invoiceDate: today(), insDate: today(), insSame: true,
   vehicleModel: '', variant: '', vehicleColor: '', engineNo: '', chassisNo: '', mfgDate: '', keyNo: '', batteryNo: '', price: '', insurance: '', rto: '',
-  customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '',
+  customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '', nomineePhone: '', email: '',
   pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [],
 });
 const up = s => String(s || '').toUpperCase();
@@ -42,7 +42,7 @@ const fromRecord = c => {
   const ph = String(c.phone || '').match(/\d{10}/g) || [], z = v => (Number(v) ? String(v) : '');
   return { ...empty(), _id: c._id, formId: '', sNoAuto: false, ...Object.fromEntries(['invoiceDate', 'vehicleModel', 'variant', 'vehicleColor', 'engineNo', 'chassisNo', 'mfgDate', 'keyNo', 'batteryNo', 'customerName', 'fatherName', 'address', 'district', 'pinCode', 'dob', 'aadhar', 'pan', 'sNo', 'registrationNo', 'gift', 'dueDate'].map(k => [k, String(c[k] ?? '')])),
     ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew'].map(k => [k, z(c[k])])),
-    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', ...nomSplit(c.nomineeName),
+    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', ...nomSplit(c.nomineeName),
     pay: !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()) ? 'CASH' : 'FIN', financeCompany: /^cash$/i.test(String(c.financeCompany || '').trim()) ? '' : c.financeCompany || '' };
 };
 
@@ -98,6 +98,8 @@ export default function SaleFormPage({ user }) {
     if (!f.customerName.trim()) return stop('customerName', 'ग्राहक का नाम भरें।');
     if (!/^\d{10}$/.test(f.phone.replace(/\D/g, ''))) return stop('phone', 'मोबाइल नंबर 10 अंकों का भरें।');
     if (f.phone2 && !/^\d{10}$/.test(f.phone2.replace(/\D/g, ''))) return stop('phone2', 'दूसरा मोबाइल भी 10 अंकों का हो, या ख़ाली छोड़ें।');
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(f.email.trim())) return stop('email', 'ईमेल पता सही लिखें, जैसे ram@gmail.com');
+    if (f.nomineePhone && !/^\d{10}$/.test(f.nomineePhone)) return stop('nomineePhone', 'नॉमिनी का मोबाइल 10 अंकों का हो, या ख़ाली छोड़ें।');
     if (f.pay === 'FIN' && !f.financeCompany) return stop('financeCompany', 'फ़ाइनेंस कंपनी चुनें।');
     if (num(f.dueAmount) > 0 && !f.dueDate) return stop('dueDate', 'बाक़ी पैसा कब देगा, तारीख़ भरें — उसी दिन याद आएगी।');
     setBusy(true);
@@ -167,6 +169,7 @@ export default function SaleFormPage({ user }) {
           <F name="phone" l="मोबाइल" need type="tel" inputMode="numeric" maxLength={14} v={f.phone} set={S('phone')} bad={bad === 'phone'} />
           <F name="phone2" l="दूसरा मोबाइल" type="tel" inputMode="numeric" maxLength={14} v={f.phone2} set={S('phone2')} bad={bad === 'phone2'} />
         </div>
+        <F name="email" l="ईमेल" type="email" inputMode="email" autoCapitalize="none" placeholder="ram@gmail.com" v={f.email} set={v => set({ email: v.trim() })} bad={bad === 'email'} hint="सर्विस, बीमा और त्योहार के संदेश इसी पर मुफ़्त जाएँगे" />
         <F l="पता" v={f.address} set={S('address')} />
         <div style={grid2}>
           <F l="ज़िला" v={f.district} set={v => set({ district: up(v) })} list="vp-dist" /><F l="पिन कोड" inputMode="numeric" maxLength={6} v={f.pinCode} set={S('pinCode')} />
@@ -175,6 +178,7 @@ export default function SaleFormPage({ user }) {
         <F l="PAN" maxLength={12} v={f.pan} set={v => set({ pan: up(v) })} />
         <F l="नॉमिनी का नाम" v={f.nomName} set={S('nomName')} />
         <div style={grid2}><Pick l="नॉमिनी से रिश्ता" v={f.nomRel} set={S('nomRel')} options={RELATIONS} /><F l="नॉमिनी की जन्म तारीख़" type="date" max={today()} v={f.nomDob} set={S('nomDob')} /></div>
+        <F name="nomineePhone" l="नॉमिनी का मोबाइल" type="tel" inputMode="numeric" maxLength={10} v={f.nomineePhone} set={v => set({ nomineePhone: v.replace(/\D/g, '') })} bad={bad === 'nomineePhone'} />
         <datalist id="vp-dist">{(op?.districts || []).map(c => <option key={c} value={c} />)}</datalist>
       </Section>
 

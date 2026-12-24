@@ -96,15 +96,16 @@ const Save = ({ busy, onClick, children }) => <button type="button" onClick={onC
 const plus = n => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
 
 function Fresh({ who, staff, close, done }) {
-  const [f, setF] = useState({ name: '', phone: '', purpose: 'Purchase', interestedModel: '', budget: '', source: 'Walk-in', handledBy: who, notes: '', nextFollowUp: '' }), S = k => v => setF(x => ({ ...x, [k]: v })), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ name: '', phone: '', email: '', purpose: 'Purchase', interestedModel: '', budget: '', source: 'Walk-in', handledBy: who, notes: '', nextFollowUp: '' }), S = k => v => setF(x => ({ ...x, [k]: v })), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const go = async () => {
-    if (!f.name.trim()) return setErr('नाम भरें।'); if (f.phone && f.phone.length !== 10) return setErr('मोबाइल 10 अंकों का भरें।');
+    if (!f.name.trim()) return setErr('नाम भरें।'); if (f.phone && f.phone.length !== 10) return setErr('मोबाइल 10 अंकों का भरें।'); if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(f.email)) return setErr('ईमेल पता सही लिखें, या ख़ाली छोड़ें।');
     setBusy(true); setErr(''); const r = await saveOne('visitors', { ...f, name: f.name.trim(), stage: 'new', converted: false, visitTime: new Date().toISOString(), followUps: [] }).catch(() => ({}));
     if (r.saved || r.queued) return done(`✅ ${f.name.trim()} की इंक्वायरी जुड़ गई`); setErr('सेव नहीं हुआ, फिर कोशिश करें।'); setBusy(false); return undefined;
   };
   return (
     <BottomSheet title="➕ नई इंक्वायरी" close={close}>
       <div style={grid2}><F l="नाम" need v={f.name} set={S('name')} /><F l="मोबाइल" type="tel" inputMode="numeric" maxLength={10} v={f.phone} set={v => S('phone')(v.replace(/\D/g, ''))} /></div>
+      <F l="ईमेल" type="email" inputMode="email" autoCapitalize="none" v={f.email} set={v => S('email')(v.trim())} />
       <Pills v={f.purpose} set={S('purpose')} options={WHY} />
       <div style={grid2}><F l="कौन सी गाड़ी" placeholder="जैसे Shine 100" v={f.interestedModel} set={S('interestedModel')} /><F l="बजट (₹)" inputMode="numeric" v={f.budget} set={v => S('budget')(v.replace(/\D/g, ''))} /></div>
       <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>कहाँ से</div><Pills v={f.source} set={S('source')} options={FROM.map(x => [x, FROM_HI[x] || x])} />

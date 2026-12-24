@@ -5,7 +5,7 @@
 // 🆕 पहले यहाँ सर्विस की 7 तारीख़ें हाथ से भरनी पड़ती थीं और फ़ोन की पुरानी copy दिखती थी. अब सब सर्वर के उसी हिसाब से आता है
 //    जिससे Dashboard, रिमाइंडर और RTO पेज चलते हैं: GET /api/home/customer/:id (utils/pageData.js)
 // ════════════════════════════════════════════════════════════════════════════
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
 import { isOwner } from '../utils/owner';
@@ -16,10 +16,12 @@ import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
 import DobSheet from '../components/DobSheet';
 
+const MsgOne = lazy(() => import('../components/MsgOne'));       // 🆕 ✉️
+
 const AMBER = '#b45309';
 const nth = n => (n ? `${nthName(n)} सर्विस` : 'सर्विस'), rs = v => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const FOOT = '\n\n📍 V P HONDA, नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल\n📞 9713394738';
-const TALK = { called: 'बात हुई', promised: 'आने का वादा', no_answer: 'फ़ोन नहीं उठाया', busy: 'व्यस्त थे', later: 'बाद में कहा', not_int: 'रुचि नहीं', whatsapp: 'WhatsApp भेजा', done: 'काम पूरा हुआ' };
+const TALK = { called: 'बात हुई', promised: 'आने का वादा', no_answer: 'फ़ोन नहीं उठाया', busy: 'व्यस्त थे', later: 'बाद में कहा', not_int: 'रुचि नहीं', whatsapp: 'WhatsApp भेजा', email: 'ईमेल भेजा', sms: 'SMS भेजा', done: 'काम पूरा हुआ' };
 const act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 };
 const first = n => { const w = String(n || '').trim().split(/\s+/)[0] || ''; return w.charAt(0) + w.slice(1).toLowerCase(); };
 const waOf = d => {
@@ -43,6 +45,7 @@ export default function CustomerServiceProfile() {
   const own2 = owner && d.kind === 'service' && /^[0-9a-f]{24}$/i.test(d.id);
   const undo = async x => { if (!window.confirm(`${fmt(x.d)} की सर्विस हटाएँ?${x.no ? `\nbill ${x.no} भी हटेगा और parts stock में वापस आएँगे।` : ''}`)) return; try { await apiPost('/api/entry/service/undo', { key: d.sdKey, id: x.id }); await saved('🗑️ सर्विस हट गई'); } catch (e) { setErr(e.message); } };
   const c = d.car, s = d.svc, p = tel(d.phones[0]), key = d.sdKey || c.reg || (c.chassis.replace(/\D/g, '').length >= 6 ? `TEMP-${c.chassis.replace(/\D/g, '').slice(-6)}` : '');
+  const nomin = d.kind === 'sale' && /^[0-9a-f]{24}$/i.test(d.id) ? (d.nominee ? { name: String(d.nominee).replace(/\s*[(\d].*$/, '') } : null) : null;
   const owe = d.dues.reduce((t, x) => t + x.left, 0) + (d.sdDue?.left || 0), find = c.reg || p || d.name, out = d.kind === 'service', noIns = !out && !d.ins.done && !d.ins.start && (!d.rto || d.rto.stage === 'noins');
   const insT = noIns ? ['अभी नहीं हुआ', BAD] : d.ins.left === null ? (out ? ['पता नहीं', ''] : ['तारीख़ नहीं भरी', AMBER]) : d.ins.left < 0 ? [`${-d.ins.left} दिन पहले ख़त्म`, BAD] : d.ins.left <= 30 ? [`${d.ins.left} दिन बाक़ी`, AMBER] : ['चालू', GOOD];
   const rtoT = !d.rto ? null : d.rto.done ? ['हो गया', GOOD] : d.rto.stage === 'noins' ? ['बीमे के बाद होगा', AMBER] : d.rto.left !== null && d.rto.left < 0 ? [`${-d.rto.left} दिन से पेनल्टी`, BAD] : ['बाक़ी', AMBER];
@@ -59,6 +62,7 @@ export default function CustomerServiceProfile() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, marginRight: 56 }}>
         <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
         <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
+        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}
       </div>
 
       <Grid min={128}>
@@ -111,6 +115,12 @@ export default function CustomerServiceProfile() {
         <div style={{ fontSize: 13.5 }}>{d.docs.n ? `${d.docs.n} काग़ज़ रखे हैं।` : 'अभी कोई काग़ज़ नहीं रखा।'}{!out && d.docs.miss.length > 0 && <> बाक़ी: <b style={{ color: AMBER }}>{d.docs.miss.join(', ')}</b></>}</div>
       </section>}
 
+      {/* 🆕 📇 ईमेल और नॉमिनी का मोबाइल */}
+      {(p || nomin) && d.email !== undefined && <section style={card}><Top>📇 संपर्क</Top>
+        {p && <Reach icon="📧" l="ईमेल" v={d.email} type="email" edit={!d.email || owner} save={v => apiPost('/api/msg/contact', { p, email: v })} done={saved} />}
+        {nomin && <Reach icon="👪" l={`नॉमिनी ${nomin.name}`} v={d.nomPhone} type="tel" edit={!d.nomPhone || owner} save={v => apiPost('/api/msg/contact', { id: d.id, nomPhone: v })} done={saved} />}
+        {d.stop ? <div style={{ ...small, color: BAD, fontWeight: 800, marginTop: 4 }}>🚫 इन्होंने संदेश के लिए मना किया है। अपने-आप कुछ नहीं जाएगा।</div> : null}</section>}
+
       {/* 🎂 ग्राहक और नॉमिनी का जन्मदिन */}
       {d.bday?.length > 0 && <section style={card}><Top right={d.bday.some(b => b.md && !b.jan1) ? <button type="button" onClick={() => nav('/birthdays')} style={{ ...act, padding: '6px 10px' }}>💬 बधाई</button> : null}>🎂 जन्मदिन</Top>
         {d.bday.map(b => <div key={b.w} style={{ display: 'flex', gap: 8, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><span style={{ flex: 1, minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{b.name}</b><span style={small}> · {b.w === 'n' ? b.rel || 'नॉमिनी' : 'ग्राहक'}</span><div style={{ ...small, color: b.md && !b.jan1 && b.n >= 0 && b.n <= 7 ? '#be185d' : C.sub, fontWeight: 700 }}>{!b.md ? 'तारीख़ नहीं भरी' : b.jan1 ? '1 जनवरी (आधार वाली, असली अलग हो सकती है)' : `${fmt(b.d).replace(/ \d{4}$/, '')}${b.n >= -15 && b.n <= 60 ? ` · ${b.n < 0 ? `${-b.n} दिन पहले था` : leftText(b.n)}` : ''}`}</div></span>
@@ -123,11 +133,20 @@ export default function CustomerServiceProfile() {
       <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}{owner && key && !noIns && <button type="button" onClick={() => setSheet('fixins')} style={{ ...act, marginTop: 10 }}>✏️ बीमे की तारीख़ सुधारें</button>}</div></details>
 
       {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
+      {sheet === 'msg' && <Suspense fallback={null}><MsgOne who={{ p, n: d.name, e: d.email, veh: c.model, reg: c.reg, stop: d.stop }} start={{ t: s.last ? 'after' : 'thanks', v: { d: s.last?.date || s.next?.d || '' } }} close={() => setSheet('')} done={() => {}} /></Suspense>}
       {/^dob-/.test(sheet) && <DobSheet x={{ id: d.id, w: sheet.slice(4), name: d.bday.find(b => b.w === sheet.slice(4))?.name || d.name, of: sheet === 'dob-n' ? d.name : '' }} close={() => setSheet('')} done={saved} />}
       {sheet === 'edit' && <EditPerson d={d} close={() => setSheet('')} saved={saved} gone={() => nav('/customers?tab=outside')} />}
       {['ins', 'fixins', 'renew', 'rto', 'old'].includes(sheet) && <Mark kind={sheet} d={d} sdKey={key} close={() => setSheet('')} saved={saved} />}
     </Page>
   );
+}
+
+/** 📧 / 👪 एक पंक्ति: दिखे, न हो तो यहीं भर दें */
+function Reach({ icon, l, v, type, edit, save, done }) {
+  const [on, setOn] = useState(false), [x, setX] = useState(v || ''), [err, setErr] = useState(''), tele = type === 'tel', ok = tele ? /^[6-9]\d{9}$/.test(x) : /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(x);
+  const go = async () => { setErr(''); try { await save(x); setOn(false); await done('✅ सेव हुआ'); } catch (e) { setErr(e.message); } };
+  return <div style={{ borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><span style={small}>{icon} {l}</span><br />{v ? (tele ? <a href={`tel:${v}`} style={{ color: C.blue, fontWeight: 800 }}>{v}</a> : <b>{v}</b>) : <span style={{ color: AMBER, fontWeight: 700 }}>नहीं भरा</span>}</span>{edit && !on && <button type="button" onClick={() => { setX(v || ''); setOn(true); }} aria-label={`${l} भरें`} style={{ ...act, padding: '6px 10px' }}>{v ? '✏️' : '➕ भरें'}</button>}</div>
+    {on && <><div style={{ display: 'flex', gap: 6, marginTop: 5 }}><input autoFocus type={type} inputMode={tele ? 'numeric' : 'email'} autoCapitalize="none" maxLength={tele ? 10 : 80} value={x} onChange={e => setX(tele ? e.target.value.replace(/\D/g, '') : e.target.value.trim())} aria-label={l} placeholder={tele ? '10 अंक' : 'ram@gmail.com'} style={{ flex: 1, minWidth: 0, padding: 10, fontSize: 16, border: `1px solid ${C.line}`, borderRadius: 9, background: '#fff', color: C.ink }} /><button type="button" disabled={!ok} onClick={go} aria-label="सेव करें" style={btn(ok ? C.green : '#94a3b8')}>✅</button><button type="button" onClick={() => setOn(false)} aria-label="रहने दें" style={act}>✕</button></div><Err>{err}</Err></>}</div>;
 }
 
 /** एक छोटा फ़ॉर्म: बीमा हुआ / renew · RTO हुआ · पुरानी सर्विस */

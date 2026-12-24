@@ -21,6 +21,7 @@ import { C, btn, card, chip, fmt, BLUE, ORANGE, GOOD, BAD, small, n0, money, mon
 
 const DashCharts = lazy(() => import('../components/DashCharts'));
 const PnlBook = lazy(() => import('../components/PnlBook'));
+const OnePage = lazy(() => import('../components/OnePage'));      // 🆕 📄 पूरा सार, एक पन्ने की PDF
 
 const RANGES = [['today', 'आज'], ['yesterday', 'कल'], ['week', '7 दिन'], ['month', 'यह महीना'], ['lastmonth', 'पिछला महीना'], ['year', 'यह साल'], ['all', 'अब तक']];
 const OLD = { profit: 'profit', payroll: 'staff', insights: 'sales', vehicles: 'sales', customers: 'cust', parts: 'parts' };      // पुराने ?tab=
@@ -123,6 +124,7 @@ function Cust({ d, x }) {
       <Grid>
         <Stat l="कुल ग्राहक" v={n0(d.total)} to="/customers" />
         <Stat l={`${x.label} नए`} v={d.n} sub={<Delta now={d.n} prev={d.prev} />} to="/customers" />
+        {d.msg && <Stat l="📨 आज संदेश गए" v={d.msg.on ? n0(d.msg.sent) : 'बंद'} sub={d.msg.on ? (d.msg.wa ? `${d.msg.wa} WhatsApp से भेजने हैं` : 'अपने-आप') : 'चालू करने के लिए दबाएँ'} to="/reminders?v=auto" />}
         <Stat l="सर्विस वाली गाड़ियाँ" v={n0(d.cars)} sub={`हमारी बेची ${n0(d.ours)} · बाहर की ${n0(d.cars - d.ours)}`} to="/customers?tab=outside" />
         <Stat l="6 महीने में आईं" v={n0(d.six)} sub={d.cars ? `${share(d.six, d.cars)} गाड़ियाँ चालू ग्राहक` : ''} tone={GOOD} />
         <Stat l="बहुत दिन से नहीं आए" v={n0(d.lapsed)} sub="फ़ोन करें तो लौट सकते हैं" tone={d.lapsed ? '#b45309' : ''} to="/reminders?type=old" />
@@ -130,7 +132,7 @@ function Cust({ d, x }) {
       </Grid>
       <Head right={d.follow.n ? `${d.follow.n} बाक़ी` : ''}>📞 इंक्वायरी: आज फ़ोन करना है</Head>
       {d.follow.top.length ? d.follow.top.map((f, i) => <Line key={i} name={f.name} sub={f.sub} right={fmt(f.d)} phone={f.phone} to="/visitors" />) : <None>आज कोई फ़ॉलो-अप बाक़ी नहीं ✅</None>}
-      <Acts><FullList type="customers" range={x.range} label="📋 नए ग्राहक" /><FullList type="enquiry" range={x.range} label="👁️ इंक्वायरी" /><Go to="/customers?tab=outside">बाहर की गाड़ियाँ →</Go><Go to="/customers">ग्राहक पेज →</Go></Acts>
+      <Acts><FullList type="customers" range={x.range} label="📋 नए ग्राहक" /><FullList type="enquiry" range={x.range} label="👁️ इंक्वायरी" /><Go to="/reminders?v=list">📇 नंबर, ईमेल →</Go><Go to="/reminders?type=call&f=quote">📋 Quotation follow-up →</Go><Go to="/customers?tab=outside">बाहर की गाड़ियाँ →</Go><Go to="/customers">ग्राहक पेज →</Go></Acts>
     </>
   );
 }
@@ -148,7 +150,7 @@ function Money({ d, x }) {
       </Grid>
       {d.in.modes.length > 0 && <><Head>कैसे आया</Head><Bars rows={d.in.modes.map(m => ({ l: m.k, v: m.v }))} val={money} /></>}
       {d.went && <Went d={d.went} x={x} />}
-      {d.sura && <><Head right={`${fmt(d.sura.z)} तक`}>🤝 सुराना से हिसाब</Head><Grid min={124}><Stat l="Statement से" v={money(Math.abs(d.sura.stmt))} sub={d.sura.stmt > 0 ? 'आपको देना' : 'सुराना को देना'} to="/surana" /><Stat l="आपके Ledger से" v={money(Math.abs(d.sura.ledger))} sub={d.sura.ledger > 0 ? 'आपको देना' : 'सुराना को देना'} to="/surana" /><Stat l="गड़बड़ी" v={d.sura.n} sub={`फ़र्क़ ${money(Math.abs(d.sura.diff))}${d.sura.open ? ' · Opening ग़लत' : ''}`} tone={d.sura.n ? BAD : GOOD} to="/surana?tab=bad" /></Grid>{d.sura.top?.slice(0, 4).map((r, i) => <Line key={i} name={r.t} sub={r.why} right={money(r.v)} tone={BAD} to="/surana?tab=bad" />)}</>}
+      {d.sura && <><Head right={`${fmt(d.sura.z)} तक`}>🤝 सुराना से हिसाब</Head><Grid min={124}><Stat l="Statement से" v={money(Math.abs(d.sura.stmt))} sub={d.sura.stmt > 0 ? 'आपको देना' : 'सुराना को देना'} to="/surana" /><Stat l="आपके Ledger से" v={money(Math.abs(d.sura.ledger))} sub={d.sura.ledger > 0 ? 'आपको देना' : 'सुराना को देना'} to="/surana" /><Stat l="गड़बड़ी" v={d.sura.n} sub={`फ़र्क़ ${money(Math.abs(d.sura.diff))}${d.sura.open ? ' · Opening ग़लत' : ''}`} tone={d.sura.n ? BAD : GOOD} to="/surana?tab=bad" />{d.sura.pft && <Stat l="margin में बचा" v={money(d.sura.pft.tot)} sub={`${n0(d.sura.pft.n)} गाड़ियाँ, EW और accessories घटाकर`} tone={d.sura.pft.tot < 0 ? BAD : GOOD} to="/surana?tab=pft" />}</Grid>{d.sura.top?.slice(0, 4).map((r, i) => <Line key={i} name={r.t} sub={r.why} right={money(r.v)} tone={BAD} to="/surana?tab=bad" />)}</>}
       <Head>⏳ सबसे ज़्यादा किससे लेना है</Head>
       {d.due.top.length ? d.due.top.map((r, i) => <Line key={i} name={r.name} sub={r.sub} right={money(r.amt)} tone="#b45309" phone={r.phone} to="/payments" />) : <None>किसी से कुछ बाक़ी नहीं ✅</None>}
       {d.last.length > 0 && <><Head>🧾 आख़िरी रसीदें</Head>{d.last.map((r, i) => <Line key={i} name={r.name} sub={`${r.sub} · ${fmt(r.d)}`} right={money(r.amt)} to="/received-payments" />)}</>}
@@ -307,13 +309,13 @@ const TILES = [
   ['app', '📱', 'ऐप का हाल', App, (d, x) => { const l = d.last.map(z => z.d).filter(Boolean).sort().at(-1); return { v: '✅ चालू', s: l ? `आख़िरी entry ${l === x.today ? 'आज' : fmt(l)}` : '' }; }],
 ];
 
-const PAGES = [['🏍️ Veh Sales', '/veh-dashboard', 1], ['🚚 गाड़ी स्टॉक', '/vehicle-stock'], ['👥 ग्राहक', '/customers'], ['🎫 Job Card', '/job-cards'], ['🔔 Reminders', '/reminders'], ['📦 Parts', '/parts'], ['📄 Invoice', '/invoice-management', 1], ['🤝 सुराना पोर्टल', '/surana', 1], ['🛡️ EW', '/ew'], ['📋 Quotation', '/quotation'], ['🏷️ Price List', '/price-list'], ['💰 Payments', '/payments'], ['🧾 रसीदें', '/received-payments'], ['🚗 RTO', '/rto'], ['📂 काग़ज़', '/documents'], ['👁️ इंक्वायरी', '/visitors'], ['🛵 Pickup-Drop', '/pickup-drop'], ['📅 Calendar', '/calendar'], ['👔 स्टाफ़', '/staff-management'], ['🗓️ हाज़िरी', '/attendance-dashboard', 1], ['💵 वेतन, ख़र्च', '/salary-management', 1], ['🌴 छुट्टी', '/leave'], ['📘 SOP', '/sop'], ['💬 Team Chat', '/chat'], ['🎥 मीटिंग', '/meeting'], ['🎂 जन्मदिन', '/birthdays'], ['📥 इंपोर्ट केंद्र', '/data-import'], ['🩺 Reports', '/reports', 1], ['⚙️ सेटिंग्स', '/reports?tab=set', 1], ['❓ मदद', '/help']];
+const PAGES = [['🏍️ Veh Sales', '/veh-dashboard', 1], ['🚚 गाड़ी स्टॉक', '/vehicle-stock'], ['👥 ग्राहक', '/customers'], ['🎫 Job Card', '/job-cards'], ['🔔 Reminders', '/reminders'], ['📨 ग्राहक संदेश', '/reminders?v=auto', 1], ['📇 नंबर, ईमेल', '/reminders?v=list'], ['📦 Parts', '/parts'], ['📄 Invoice', '/invoice-management', 1], ['🤝 सुराना पोर्टल', '/surana', 1], ['🛡️ EW', '/ew'], ['📋 Quotation', '/quotation'], ['🏷️ Price List', '/price-list'], ['💰 Payments', '/payments'], ['🧾 रसीदें', '/received-payments'], ['🚗 RTO', '/rto'], ['📂 काग़ज़', '/documents'], ['👁️ इंक्वायरी', '/visitors'], ['🛵 Pickup-Drop', '/pickup-drop'], ['📅 Calendar', '/calendar'], ['👔 स्टाफ़', '/staff-management'], ['🗓️ हाज़िरी', '/attendance-dashboard', 1], ['💵 वेतन, ख़र्च', '/salary-management', 1], ['🌴 छुट्टी', '/leave'], ['📘 SOP', '/sop'], ['💬 Team Chat', '/chat'], ['🎥 मीटिंग', '/meeting'], ['🎂 जन्मदिन', '/birthdays'], ['📥 इंपोर्ट केंद्र', '/data-import'], ['🩺 Reports', '/reports', 1], ['⚙️ सेटिंग्स', '/reports?tab=set', 1], ['❓ मदद', '/help']];
 
 export default function Dashboard({ user }) {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), owner = user?.role === 'admin', who = `vp_home_${owner ? 'admin' : user?.staffId || 'x'}`;
   const [range, setRange] = useState(() => { const r = sessionStorage.getItem('vp_home_range'); return r || 'month'; });
   const [x, setX] = useState(() => { const o = store.get(who); return o && o.range === range ? { ...o, stale: true } : null; });
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [more, setMore] = useState(false), [allOpen, setAllOpen] = useState(false), stamp = useRef(null), seq = useRef(0), box = useRef({});
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [more, setMore] = useState(false), [allOpen, setAllOpen] = useState(false), [one, setOne] = useState(false), stamp = useRef(null), seq = useRef(0), box = useRef({});
   const want = sp.get('open') || OLD[sp.get('tab')] || '', open = allOpen ? 'all' : want;
 
   const load = useCallback(async (r = range) => {
@@ -333,6 +335,7 @@ export default function Dashboard({ user }) {
     window.addEventListener('vp-saved', again);
     return () => { stop(); clearTimeout(t); window.removeEventListener('vp-saved', again); };
   }, [load]);
+  useEffect(() => { if (owner && sp.get('saar') !== null) setOne(true); }, [owner, sp]);      // 🆕 menu / सहायक से ?saar=1
   // पुराने link (?tab=profit) और menu से आए तो वही हिस्सा सामने
   useEffect(() => { if (!want || !x || allOpen) return undefined; const t = setTimeout(() => box.current[want]?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); return () => clearTimeout(t); }, [want, !!x, allOpen]);
 
@@ -351,12 +354,14 @@ export default function Dashboard({ user }) {
             <div><h1 style={{ margin: 0, fontSize: 18.5, fontWeight: 900 }}>VP Honda का पूरा हाल</h1><div style={{ fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span>{x ? `${x.name || user?.name || ''} · ${fmt(x.today)}` : user?.name}</span><button type="button" onClick={() => load()} disabled={busy} aria-label="हिसाब ताज़ा करें" style={{ ...btn('rgba(255,255,255,.16)', '#fff', 'rgba(255,255,255,.4)'), padding: '4px 9px', fontSize: 12.5 }}>{busy ? 'ताज़ा हो रहा है…' : `🔄 ${x ? clock(x.at) : 'फिर से'}`}</button></div></div>
           </div>
           {x?.say && !x.stale && <p style={{ margin: '10px 0 0', fontSize: 15.5, fontWeight: 700, lineHeight: 1.5 }}>{x.say}</p>}
+          {owner && <button type="button" onClick={() => setOne(true)} style={{ ...btn('#fff', C.navy, '#fff'), width: '100%', padding: '11px 12px', marginTop: 10, fontSize: 15.5 }}>📄 पूरा सार एक पन्ने पर (PDF)</button>}
           <div style={{ display: 'flex', gap: 7, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             {al.length > 0 && <button type="button" onClick={() => document.getElementById('dhyan')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} style={{ ...btn('#fff', '#991b1b', '#fff'), padding: '8px 12px' }}>⚠️ {al.length} पर ध्यान दें</button>}
             {[['sale', '＋ बिक्री'], ['service', '＋ सर्विस'], ['parts', '＋ Parts']].map(([k, l]) => <button key={k} type="button" onClick={() => openForm(k)} style={{ ...btn('rgba(255,255,255,.16)', '#fff', 'rgba(255,255,255,.4)'), padding: '8px 12px' }}>{l}</button>)}
           </div>
         </header>
 
+        {one && <Suspense fallback={null}><OnePage close={() => { setOne(false); if (sp.get('saar') !== null) { const n = new URLSearchParams(sp); n.delete('saar'); setSp(n, { replace: true }); } }} /></Suspense>}
         {err && <div role="alert" style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#991b1b', fontWeight: 700 }}>⚠️ {err}{x ? ' — नीचे पिछला हिसाब है।' : ''} <button type="button" onClick={() => load()} style={{ ...btn('#fff', '#991b1b', '#fecaca'), padding: '5px 10px', marginLeft: 6 }}>फिर कोशिश</button></div>}
         {x?.stale && !err && <div style={{ ...card, background: '#eff6ff', borderColor: '#bfdbfe', padding: '8px 12px', fontSize: 13.5 }}>यह पिछली बार का हिसाब है ({fmt(new Date(x.at + 330 * 60000).toISOString().slice(0, 10))}, {clock(x.at)})। नया आ रहा है…</div>}
         {x?.miss?.length > 0 && <div style={{ ...card, background: '#fffbeb', borderColor: '#fcd34d', padding: '8px 12px', fontSize: 13.5 }}>इनका हिसाब अभी नहीं आया: {x.miss.join(', ')}। थोड़ी देर में 🔄 दबाएँ।</div>}

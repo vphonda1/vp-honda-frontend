@@ -1,5 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 // RemindersPage.jsx — 🔔 रिमाइंडर 🆕 नया रूप      /reminders  ?type=service|insurance-renewal|insurance|payment|call|parts|old  ·  ?rid=…
+//                     📨 ग्राहक संदेश 🆕          /reminders?v=send|auto|tpl|list|log   (components/MsgCenter.jsx)
 // ════════════════════════════════════════════════════════════════════════════
 // पूरी सूची server बनाकर देता है (GET /api/reminder-push/list) — वही हिसाब जिससे फ़ोन पर notification जाती है, इसलिए गिनती एक ही रहती है.
 // पहले यह पेज 7 जगह से सारा data खींचकर फ़ोन में जोड़ता था: धीमा, और bill में गाड़ी नंबर न हो तो हो चुकी सर्विस भी "बाक़ी" दिखाता था.
@@ -7,7 +8,7 @@
 //   संदेश: utils/reminderText.js
 // एक कार्ड = एक ग्राहक, अंदर उसके सारे काम.
 // ════════════════════════════════════════════════════════════════════════════
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, apiFetch, apiPost } from '../utils/apiConfig';
 import { changedInterval } from '../utils/pollControl';
@@ -19,13 +20,19 @@ import { reminderSets, reminderHtml, reminderPdf, WHEN as PDF_WHEN } from '../ut
 import { saveFile } from '../utils/taxInvoice';
 import ReminderHealth from '../components/ReminderHealth';
 import ReminderPushButton from '../components/ReminderPushButton';
+import MsgTabs, { VIEWS } from '../components/MsgTabs';
+
+const MsgCenter = lazy(() => import('../components/MsgCenter')), MsgOne = lazy(() => import('../components/MsgOne'));       // 🆕 📨
 
 const CACHE = 'vpRemCache';
 const TYPES = {
   service: { icon: '🔧', label: 'सर्विस', c: '#c2410c' }, 'insurance-renewal': { icon: '🛡️', label: 'बीमा', c: '#b91c1c' }, insurance: { icon: '🚗', label: 'RTO', c: '#7c3aed' }, payment: { icon: '💳', label: 'पैसे', c: '#15803d' },
   followup: { icon: '📞', label: 'Call', c: '#0369a1' }, booking: { icon: '📅', label: 'बुकिंग', c: '#0f766e' }, manual: { icon: '📌', label: 'काम', c: '#6d28d9' },
 };
-const CALL = [['called', '✅ बात हुई'], ['promised', '🤝 आने का वादा'], ['no_answer', '📵 नहीं उठाया'], ['busy', '🔴 व्यस्त थे'], ['later', '⏰ बाद में कहा'], ['not_int', '❌ रुचि नहीं'], ['whatsapp', '💬 WhatsApp भेजा'], ['done', '✅ पूरा हुआ']];
+const CALL = [['called', '✅ बात हुई'], ['promised', '🤝 आने का वादा'], ['no_answer', '📵 नहीं उठाया'], ['busy', '🔴 व्यस्त थे'], ['later', '⏰ बाद में कहा'], ['not_int', '❌ रुचि नहीं'], ['whatsapp', '💬 WhatsApp भेजा'], ['done', '✅ पूरा हुआ'], ['email', '📧 ईमेल भेजा'], ['sms', '📱 SMS भेजा']];
+// 🆕 Call वाले काम किस-किस तरह के: Quotation और सर्विस के बाद वाला follow-up यहीं
+const CF = [['', 'सब'], ['quote', '📋 Quotation'], ['after', '⭐ सर्विस के बाद'], ['lead', '👤 Showroom'], ['work', '📌 बाक़ी काम']], cfOf = r => (r.source === 'quote' ? 'quote' : r.after ? 'after' : r.source === 'lead' ? 'lead' : 'work');
+const HEAT = { Hot: ['🔥 पक्का मन है', '#b91c1c'], Warm: ['🙂 सोच रहे हैं', '#b45309'], Cold: ['❄️ अभी मन नहीं', '#0369a1'] };
 const callName = k => CALL.find(c => c[0] === k)?.[1] || k;
 const isCall = r => ['followup', 'booking', 'manual'].includes(r.type) || r.source === 'manual' || r.source === 'lead';
 const TABS = [['all', '📋 सब'], ['service', '🔧 सर्विस'], ['insurance-renewal', '🛡️ बीमा'], ['insurance', '🚗 RTO'], ['payment', '💳 पैसे'], ['call', '📞 Call / काम'], ['parts', '🔩 Parts'], ['old', '😴 पुराने ग्राहक'], ['done', '✅ पूरे / टाले']];
@@ -36,7 +43,7 @@ const ten = p => String(p || '').replace(/\D/g, '').slice(-10);
 const km = n => `${Number(n).toLocaleString('en-IN')} KM`;
 const nth = n => (n ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}` : '');
 const addDays = n => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
-const small = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13, minHeight: 38 };
+const small = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13, minHeight: 38 }, sm9 = { ...small, padding: '8px 8px' };
 
 /** नीचे से खुलने वाली खिड़की. फ़ोन का Back पहले इसे बंद करता है, पेज नहीं */
 function Sheet({ title, close, children }) {
@@ -78,15 +85,19 @@ function Facts({ r, names }) {
   return <div style={{ fontSize: 13.5, margin: '6px 0 2px' }}>{L.map(([a, b, col], i) => <div key={i} style={{ display: 'flex', gap: 8, padding: '1.5px 0' }}>{a && <span style={{ color: C.sub, minWidth: 98, flexShrink: 0 }}>{a}</span>}<span style={{ fontWeight: 700, color: col || C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{b}</span></div>)}</div>;
 }
 
-const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.need === 'ins' ? 'बीमा कराना है' : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? 'पैसा बाक़ी' : String(r.title || '').replace(/^(📅|📞|👤|📌)\s*/u, ''));
+const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.need === 'ins' ? 'बीमा कराना है' : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? 'पैसा बाक़ी' : String(r.title || '').replace(/^(📅|📞|👤|📌|📋|⭐)\s*/u, ''));
 
-export default function RemindersPage({ user }) {
+export default function RemindersPage(p) {
+  const [sp] = useSearchParams(), v = sp.get('v');
+  return v && VIEWS.some(x => x[0] === v) ? <Suspense fallback={null}><MsgCenter v={v} owner={p.user?.role === 'admin'} /></Suspense> : <Reminders {...p} />;
+}
+function Reminders({ user }) {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), rid = sp.get('rid'), focus = sp.get('focus');
   const owner = user?.role === 'admin', me = user?.name || '', myId = String(user?.staffId || user?.id || '');
   const tab = TABS.some(t => t[0] === sp.get('type')) ? sp.get('type') : 'all';
   const [D, setD] = useState(() => { try { const c = JSON.parse(localStorage.getItem(CACHE) || 'null'); return c?.today === today() ? c : null; } catch { return null; } });
   const [err, setErr] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState('');
-  const [when, setWhen] = useState('now'), [q, setQ] = useState(rid ? '' : focus || ''), [n, setN] = useState(15), [sheet, setSheet] = useState(null), [menu, setMenu] = useState('');
+  const [when, setWhen] = useState('now'), [q, setQ] = useState(rid ? '' : focus || ''), [n, setN] = useState(15), [sheet, setSheet] = useState(null), [menu, setMenu] = useState(''), [cf, setCf] = useState(sp.get('f') || '');
   const [more, setMore] = useState(false), [flt, setFlt] = useState({ from: '', to: '', who: 'all', prio: 'all' }), [staff, setStaff] = useState([]);
 
   const load = useCallback(async () => {
@@ -100,7 +111,7 @@ export default function RemindersPage({ user }) {
   useEffect(() => { if ((more || sheet?.kind === 'add') && !staff.length) apiFetch('/api/staff').then(l => setStaff((Array.isArray(l) ? l : []).filter(s => s.active !== false))).catch(() => {}); }, [more, sheet, staff.length]);
   const tabRef = useRef(null); useEffect(() => { const e = tabRef.current; if (e?.parentElement) e.parentElement.scrollTo({ left: e.offsetLeft - 60 }); }, [tab, !!D]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = t => { setMsg(t); setTimeout(() => setMsg(''), 4500); };
-  const setTab = t => { const p = new URLSearchParams(sp); ['rid', 'focus', 'phone'].forEach(k => p.delete(k)); if (t === 'all') p.delete('type'); else p.set('type', t); setSp(p, { replace: true }); setN(15); setMenu(''); };
+  const setTab = t => { const p = new URLSearchParams(sp); ['rid', 'focus', 'phone', 'f'].forEach(k => p.delete(k)); setCf(''); if (t === 'all') p.delete('type'); else p.set('type', t); setSp(p, { replace: true }); setN(15); setMenu(''); };
 
   const all = D?.reminders || [], names = D?.names || {}, log = D?.log || {}, need = D?.need || { parts: [] };
   const live = useMemo(() => all.filter(r => !r.closed && !r.snoozed && !r.lapsed), [all]);
@@ -108,9 +119,9 @@ export default function RemindersPage({ user }) {
   const whoSees = r => (flt.who === 'all' ? true : flt.who === 'me' ? String(r.assignedTo || '') === myId : String(r.assignedTo || '') === flt.who);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), base = all.filter(r => (s ? !r.closed || tab === 'done' : inTab(r, tab)));
-    return base.filter(r => (s ? [r.customerName, r.customerPhone, r.vehicle, r.regNo, r.title].some(v => String(v || '').toLowerCase().includes(s)) : tab === 'old' || tab === 'done' || inWhen(r.daysRemaining, when)))
+    return base.filter(r => (s ? [r.customerName, r.customerPhone, r.vehicle, r.regNo, r.title].some(v => String(v || '').toLowerCase().includes(s)) : tab === 'old' || tab === 'done' || inWhen(r.daysRemaining, when)) && (tab !== 'call' || !cf || cfOf(r) === cf))
       .filter(r => (!flt.from || r.dueDate >= flt.from) && (!flt.to || (r.dueDate && r.dueDate <= flt.to)) && whoSees(r) && (flt.prio === 'all' || r.priority === flt.prio));
-  }, [all, tab, when, q, flt, myId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, tab, when, q, flt, myId, cf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // एक कार्ड = एक ग्राहक. क्रम: आज → कल → हाल में निकले → आने वाले → पुराने
   const groups = useMemo(() => {
@@ -133,6 +144,7 @@ export default function RemindersPage({ user }) {
 
   const later = (r, date) => act(r, async () => {
     if (r.source === 'lead') await track('visitors', r.leadId, { nextFollowUp: date });
+    else if (r.source === 'quote') await apiPost('/api/msg/quote', { id: r.quoteId, next: date, later: true });
     else if (r.source === 'booking') await track('appointments', r.bookingId, { date });
     else if (r.source === 'manual') await put(`/api/reminders/${r.mongoId}/snooze`, { until: date }, 'PATCH');
     else if (r.source === 'tracker') await put(`/api/payment-tracker/${r.trackerId}`, { dueDate: date }, 'PATCH');
@@ -145,6 +157,7 @@ export default function RemindersPage({ user }) {
   const done = (r, f) => act(r, async () => {
     let note = f.note || '';
     if (r.source === 'lead') await track('visitors', r.leadId, { nextFollowUp: '', followUps: [...(r.leadFollowUps || []), { date: new Date().toISOString(), note: note || 'call हुई', by: me, outcome: 'contacted' }] });
+    else if (r.source === 'quote') { await apiPost('/api/msg/quote', { id: r.quoteId, status: 'called', note }); await addLog(r, 'called', note || 'बात हुई'); }
     else if (r.source === 'booking') await track('appointments', r.bookingId, { status: 'done' });
     else if (r.source === 'manual') await put(`/api/reminders/${r.mongoId}/complete`, { by: me }, 'PATCH');
     else if (r.type === 'service') { await apiPost(`${sd(r)}/visit`, { date: f.date, km: f.km, n: f.n, note, who: who(r) }); note = `सर्विस हुई${f.km ? ` · ${km(f.km)}` : ''}${note ? ` · ${note}` : ''}`; }
@@ -165,13 +178,15 @@ export default function RemindersPage({ user }) {
     if (r.source === 'lead') await track('visitors', r.leadId, { nextFollowUp: f.next || '', followUps: [...(r.leadFollowUps || []), { date: new Date().toISOString(), note: `${callName(f.status)}${f.note ? ` · ${f.note}` : ''}`, by: me, outcome: f.status }] });
     else {
       await addLog(r, f.status, f.note, f.next || null);
+      if (r.source === 'quote') await apiPost('/api/msg/quote', { id: r.quoteId, status: f.status, note: f.note, next: f.next });
       if (f.next && r.source === 'manual') await put(`/api/reminders/${r.mongoId}/snooze`, { until: f.next }, 'PATCH');
       else if (f.next && r.source === 'tracker') await put(`/api/payment-tracker/${r.trackerId}`, { dueDate: f.next }, 'PATCH');
       else if (f.next && r.source === 'auto') await state(r, { snoozeUntil: f.next, reason: 'अगली call की तारीख़ तय' });
     }
     setSheet(null);
   }, f.next ? `✅ दर्ज हुआ · ${fmt(f.next)} को फिर याद आएगी` : '✅ बातचीत दर्ज हुई');
-  const wa = r => { window.open(`https://wa.me/91${ten(r.customerPhone)}?text=${encodeURIComponent(waText(r))}`, '_blank', 'noopener'); addLog(r, 'whatsapp', 'WhatsApp संदेश').then(load).catch(() => {}); };
+  const wa = r => { window.open(`https://wa.me/91${ten(r.customerPhone)}?text=${encodeURIComponent(waText(r))}`, '_blank', 'noopener'); addLog(r, 'whatsapp', 'WhatsApp संदेश').then(load).catch(() => {}); import('../utils/msgText').then(({ msgOf }) => { const m = msgOf(r); if (m.k) apiPost('/api/msg/one', { p: ten(r.customerPhone), n: r.customerName, t: m.t, ch: 'wa', k: m.k }).catch(() => {}); }); };      // m.k: "अपने-आप" वाला वही संदेश फिर न जाए
+  const letter = r => import('../utils/msgText').then(({ msgOf }) => setSheet({ kind: 'msg', r, start: msgOf(r) }));
   const fixDate = (r, date) => act(r, async () => { if (r.type === 'payment') { if (r.trackerId) await put(`/api/payment-tracker/${r.trackerId}`, { dueDate: date }, 'PATCH'); if (r.source === 'auto') await put(sd(r), { ...who(r), paymentDueDate: date }); } else await put(sd(r), { ...who(r), insuranceStartDate: date, insuranceRenewed: false }); setSheet(null); }, '✅ तारीख़ सेव हुई');
   const add = f => act({ id: 'add' }, async () => { const s = staff.find(x => String(x.staffId ?? x._id) === f.assignedTo); await apiPost('/api/reminders', { ...f, type: 'manual', assignedToName: s?.name || '', createdBy: me }); setSheet(null); }, '✅ नया रिमाइंडर जुड़ गया');
   const tidy = async () => {
@@ -194,6 +209,7 @@ export default function RemindersPage({ user }) {
           {!r.closed && <Due d={r.daysRemaining} />}
         </div>
         <Facts r={r} names={names} />
+        {r.source === 'quote' && HEAT[r.heat] && <div style={{ fontSize: 13, fontWeight: 800, color: HEAT[r.heat][1] }}>{HEAT[r.heat][0]}</div>}
         {last && <div style={{ fontSize: 13, background: C.soft, borderRadius: 9, padding: '6px 9px', margin: '5px 0' }}>{callName(last.status)} · {fmt(String(last.date).slice(0, 10))}{last.by ? ` · ${last.by}` : ''}{last.note && last.note !== '—' && last.status !== 'whatsapp' ? <div style={{ color: C.sub }}>“{last.note}”</div> : null}{logs.length > 1 && <button onClick={() => setSheet({ kind: 'log', r })} style={{ ...linkBtn, display: 'block', fontSize: 13 }}>पूरी बातचीत ({logs.length})</button>}</div>}
         {r.closed || r.snoozed ? (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, margin: '6px 0 4px' }}><b style={{ color: r.closed ? C.green : C.amber }}>{r.closed ? `✅ ${r.stateInfo?.reason || 'पूरा हुआ'}` : `⏰ ${r.stateInfo?.reason || 'टाला हुआ'}`}</b><button disabled={off} onClick={() => reopen(r)} style={small}>↩️ वापस चालू करें</button></div>
@@ -205,9 +221,10 @@ export default function RemindersPage({ user }) {
               <button disabled={off} onClick={() => setSheet({ kind: 'done', r })} style={btn(C.green)}>✅ हो गया</button>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-              <button onClick={() => setSheet({ kind: 'call', r })} style={small}>📝 क्या बात हुई</button>
-              {!r.lapsed && <button onClick={() => setSheet({ kind: 'later', r })} style={small}>⏰ बाद में</button>}
-              <button aria-expanded={open} onClick={() => setMenu(open ? '' : r.id)} style={small}>⋯ और</button>
+              <button onClick={() => setSheet({ kind: 'call', r })} style={sm9}>📝 क्या बात हुई</button>
+              {ten(r.customerPhone).length === 10 && <button onClick={() => letter(r)} aria-label="ईमेल या SMS भेजें" style={sm9}>📧 ईमेल</button>}
+              {!r.lapsed && <button onClick={() => setSheet({ kind: 'later', r })} style={sm9}>⏰ बाद में</button>}
+              <button aria-expanded={open} onClick={() => setMenu(open ? '' : r.id)} style={sm9}>⋯ और</button>
             </div>
             {open && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', background: C.soft, borderRadius: 10, padding: 8, marginBottom: 6 }}>
               {r.type === 'service' && r.source === 'auto' && <button onClick={() => nav(`/service-form?q=${encodeURIComponent(isRealRegNo(r.regNo) ? r.regNo : ten(r.customerPhone))}`)} style={small}>🧾 सर्विस फ़ॉर्म (parts, bill)</button>}
@@ -216,6 +233,8 @@ export default function RemindersPage({ user }) {
               {r.type === 'payment' && <button onClick={() => nav('/payments')} style={small}>💳 Payments पेज</button>}
               {r.type === 'insurance' && <button onClick={() => nav('/rto')} style={small}>🚗 RTO पेज</button>}
               {r.source === 'lead' && <button onClick={() => nav('/visitors')} style={small}>👤 पूछताछ खोलें</button>}
+              {r.source === 'quote' && <button onClick={() => nav('/quotation')} style={small}>📋 Quotation पेज</button>}
+              {r.source === 'quote' && <button onClick={() => window.confirm(`${r.customerName} को अब याद न दिलाएँ? Quotation रहेगी, बस "❄️ अभी मन नहीं" हो जाएगी।`) && act(r, () => apiPost('/api/msg/quote', { id: r.quoteId, status: 'not_int' }), '🚫 अब याद नहीं आएगी')} style={{ ...small, color: C.red }}>🚫 अब याद न दिलाएँ</button>}
               {r.source === 'booking' && <button onClick={() => nav('/calendar')} style={small}>📅 Calendar</button>}
               {r.customerId && <button onClick={() => nav(`/customer-profile/${r.customerId}`)} style={small}>👤 ग्राहक का पन्ना</button>}
               {r.source === 'auto' && <button onClick={() => wrong(r)} style={{ ...small, color: C.red }}>🚫 ग़लत है, बंद करें</button>}
@@ -237,6 +256,7 @@ export default function RemindersPage({ user }) {
       {msg && <div role="status" style={{ position: 'fixed', left: 10, right: 10, bottom: 84, zIndex: 9995, background: msg.startsWith('❌') ? '#b91c1c' : C.ink, color: '#fff', borderRadius: 12, padding: '12px 14px', fontWeight: 800, fontSize: 14.5, textAlign: 'center', maxWidth: 560, margin: '0 auto' }}>{msg}</div>}
       {err && <Err>{D ? `ताज़ा सूची नहीं आई (${err})। नीचे पिछली बार वाली दिख रही है।` : err}</Err>}
 
+      <MsgTabs owner={owner} />
       <div style={{ background: C.ink, borderRadius: 14, padding: '10px 10px 1px', marginBottom: 10 }}><ReminderHealth /></div>
 
       {rid && D && <div style={{ ...card, borderColor: '#fbbf24', background: '#fffbeb' }}>
@@ -266,6 +286,8 @@ export default function RemindersPage({ user }) {
           <label style={{ fontSize: 13, fontWeight: 800 }}>कितना ज़रूरी<select value={flt.prio} onChange={e => setFlt({ ...flt, prio: e.target.value })} style={fld}><option value="all">सभी</option>{Object.entries(PRIORITY).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select></label>
         </div>{fltOn && <button onClick={() => setFlt({ from: '', to: '', who: 'all', prio: 'all' })} style={{ ...linkBtn, marginTop: 6 }}>छँटाई हटाएँ</button>}</div>}
 
+        {tab === 'call' && !q && D && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{CF.map(([k, l]) => <button key={k} aria-pressed={cf === k} onClick={() => { setCf(k); setN(15); }} style={{ ...chip(cf === k), padding: '7px 11px' }}>{l} <span style={{ opacity: .75 }}>{all.filter(r => inTab(r, 'call') && (!k || cfOf(r) === k)).length}</span></button>)}</div>}
+        {tab === 'call' && ['quote', 'after'].includes(cf) && <div style={{ fontSize: 13.5, color: C.sub, margin: '0 2px 8px' }}>{cf === 'quote' ? 'Quotation के 2 दिन बाद नाम यहाँ आ जाता है। बात करके "📝 क्या बात हुई" में अगली तारीख़ डालें, उस दिन फिर याद आएगी। गाड़ी ले लें तो नाम अपने-आप हट जाता है।' : 'सर्विस के 2 दिन बाद नाम यहाँ आता है: गाड़ी ठीक चल रही है या नहीं, पूछ लें। बात दर्ज करते ही हट जाता है।'}</div>}
         {tab === 'old' && <div style={{ fontSize: 13.5, color: C.sub, margin: '0 2px 8px' }}>इनकी सर्विस का समय 60 दिन से ज़्यादा पहले निकल चुका है। notification नहीं आती; ख़ाली समय में call या WhatsApp करके वापस बुलाएँ।</div>}
         {!D && !err && <div style={{ ...card, textAlign: 'center', padding: 30, color: C.sub }}>⏳ सूची बन रही है…</div>}
         {D && !groups.length && <div style={{ ...card, textAlign: 'center', padding: 26 }}><div style={{ fontSize: 30 }}>🎉</div><b>{q ? 'इस नाम या नंबर का कोई रिमाइंडर नहीं' : 'यहाँ कोई काम बाक़ी नहीं'}</b></div>}
@@ -286,6 +308,7 @@ export default function RemindersPage({ user }) {
       {sheet?.kind === 'later' && <Sheet title="⏰ कब फिर याद दिलाएँ?" close={() => setSheet(null)}><DayPick pick={d => { setSheet(null); later(sheet.r, d); }} days={[1, 2, 3, 7, 15, 30]} /></Sheet>}
       {sheet?.kind === 'date' && <Sheet title={sheet.r.type === 'payment' ? '✏️ पैसा कब देंगे?' : '✏️ बीमा किस तारीख़ से शुरू हुआ?'} close={() => setSheet(null)}><DateOnly v={sheet.r.type === 'payment' ? sheet.r.dueDate : sheet.r.insuranceStartDate} save={d => fixDate(sheet.r, d)} /></Sheet>}
       {sheet?.kind === 'log' && <Sheet title={`📝 ${sheet.r.customerName}`} close={() => setSheet(null)}>{[...(log[sheet.r.id] || [])].reverse().map((l, i) => <div key={i} style={{ borderTop: i ? `1px dashed ${C.line}` : 'none', padding: '8px 0', fontSize: 14 }}><b>{callName(l.status)}</b> <span style={{ color: C.sub }}>· {fmt(String(l.date).slice(0, 10))}{l.by ? ` · ${l.by}` : ''}</span>{l.note && l.note !== '—' && <div>{l.note}</div>}{l.nextCallDate && <div style={{ color: C.amber }}>अगली बात: {fmt(String(l.nextCallDate).slice(0, 10))}</div>}</div>)}</Sheet>}
+      {sheet?.kind === 'msg' && <Suspense fallback={null}><MsgOne who={{ p: ten(sheet.r.customerPhone), n: sheet.r.customerName, veh: sheet.r.vehicle, reg: isRealRegNo(sheet.r.regNo) ? sheet.r.regNo : '' }} start={sheet.start} close={() => setSheet(null)} done={ch => addLog(sheet.r, ch === 'wa' ? 'whatsapp' : ch, 'संदेश भेजा').then(load).catch(() => {})} /></Suspense>}
       {sheet?.kind === 'pdf' && D && <PdfSheet D={D} tab={tab} close={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet staff={staff} close={() => setSheet(null)} save={add} busy={!!busy} />}
     </Page>

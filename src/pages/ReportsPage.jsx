@@ -158,7 +158,7 @@ const SETS = [
   ['notif', '🔔', 'इस फ़ोन पर रिमाइंडर', () => 'चालू / बंद और असली जाँच', Notif],
   ['login', '🔑', 'login और password', s => (s.mail ? 'OTP ईमेल पर जाती है' : 'OTP ईमेल अभी चालू नहीं'), Login],
 ];
-const MORE = [['💵 वेतन, बढ़ोतरी, किराया, PF', '/salary-management'], ['📘 SOP में पद और लक्ष्य', '/sop?tab=settings'], ['👔 स्टाफ़: जोड़ना, हटाना, पद', '/staff-management'], ['🏷️ गाड़ियों के दाम', '/price-list'], ['🔩 parts की कम-से-कम गिनती', '/parts?tab=list'], ['📥 Excel और PDF import', '/data-import']];
+const MORE = [['💵 वेतन, बढ़ोतरी, किराया, PF', '/salary-management'], ['📘 SOP में पद और लक्ष्य', '/sop?tab=settings'], ['👔 स्टाफ़: जोड़ना, हटाना, पद', '/staff-management'], ['🏷️ गाड़ियों के दाम', '/price-list'], ['🔩 parts की कम-से-कम गिनती', '/parts?tab=list'], ['📨 ग्राहक के संदेश: अपने-आप, SMS, ईमेल', '/reminders?v=auto'], ['📥 Excel और PDF import', '/data-import']];
 function Settings({ open, setOpen }) {
   const nav = useNavigate(), [s, setS] = useState(null), [err, setErr] = useState(''), at = useRef({});
   useEffect(() => { apiFetch('/api/home/settings').then(setS).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं।' : e.message)); }, []);

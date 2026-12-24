@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // आज किसका है, आगे किसका है, साल का chart, और एक दबाव से WhatsApp पर नाम वाला संदेश.
 // "भेजी" सबको दिखता है, ताकि दो लोग एक ही ग्राहक को दो बार न भेजें.
-// server: /api/birthdays (backend utils/birthday.js). नॉमिनी का फ़ोन नहीं होता, इसलिए उनकी बधाई ग्राहक के नंबर पर.
+// server: /api/birthdays (backend utils/birthday.js). 🆕 नॉमिनी का अपना मोबाइल भरा हो तो बधाई सीधे उन्हें, नहीं तो ग्राहक के नंबर पर.
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -44,7 +44,7 @@ export default function BirthdayPage() {
     <article style={{ ...card, borderLeft: `5px solid ${r.at ? GOOD : r.n === 0 ? '#be185d' : r.n < 0 ? ORANGE : C.line}` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         <button type="button" onClick={() => nav(r.to)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', font: 'inherit', color: C.ink, cursor: 'pointer', minWidth: 0 }}><b style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{nice(r.name)}</b>
-          <div style={small}>{r.of ? `👤 ${r.rel || 'नॉमिनी'} · ग्राहक ${nice(r.of)}` : ['ग्राहक', r.veh].filter(Boolean).join(' · ')}</div></button>
+          <div style={small}>{r.of ? `👤 ${r.rel || 'नॉमिनी'} · ग्राहक ${nice(r.of)}${r.own ? ' · 📱 अपना नंबर' : ''}` : ['ग्राहक', r.veh].filter(Boolean).join(' · ')}</div></button>
         <div style={{ textAlign: 'right', whiteSpace: 'nowrap', flexShrink: 0 }}><b style={{ color: r.jan1 ? C.sub : r.n === 0 ? '#be185d' : r.n < 0 ? BAD : C.ink }}>{r.jan1 ? '1 जनवरी' : r.n === 0 ? 'आज 🎂' : day(r.md)}</b><div style={small}>{[!r.jan1 && r.n !== 0 && r.n <= 60 ? (r.n < 0 ? `${-r.n} दिन पहले` : leftText(r.n)) : '', !r.jan1 && r.age > 0 && r.age < 100 ? `${r.age} साल` : ''].filter(Boolean).join(' · ')}</div></div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9, alignItems: 'center' }}>
@@ -58,7 +58,7 @@ export default function BirthdayPage() {
     </article>); };
 
   return (
-    <Page icon="🎂" title="जन्मदिन" sub="ग्राहक और नॉमिनी को WhatsApp पर बधाई" color="#be185d" right={<>{d.owner && <button type="button" onClick={() => setSheet('msg')} style={topBtn}>✏️ संदेश</button>}<button type="button" onClick={() => printList(show.length && tab === 'mon' ? show : real.filter(r => r.md.startsWith(M)).sort((a, b) => a.md.localeCompare(b.md)), ML[+M - 1])} style={topBtn}>🖨️ {ML[+M - 1]} की सूची</button></>}>
+    <Page icon="🎂" title="जन्मदिन" sub="ग्राहक और नॉमिनी को WhatsApp पर बधाई" color="#be185d" right={<>{d.owner && <button type="button" onClick={() => nav('/reminders?v=auto')} style={topBtn}>⚡ अपने-आप भेजें</button>}{d.owner && <button type="button" onClick={() => setSheet('msg')} style={topBtn}>✏️ संदेश</button>}<button type="button" onClick={() => printList(show.length && tab === 'mon' ? show : real.filter(r => r.md.startsWith(M)).sort((a, b) => a.md.localeCompare(b.md)), ML[+M - 1])} style={topBtn}>🖨️ {ML[+M - 1]} की सूची</button></>}>
       <Err>{err}</Err>{msg && <div role="status" style={{ fontWeight: 800, marginBottom: 8, color: GOOD }}>{msg}</div>}
       <div style={{ marginRight: 56 }}><Grid min={86}>
         <Stat l="आज" v={todays.length} sub={todays.length ? (left.length ? `${left.length} को भेजनी है` : 'सबको भेज दी ✅') : 'किसी का नहीं'} tone={left.length ? '#be185d' : ''} onClick={() => go('now')} />
@@ -102,7 +102,7 @@ function Words({ m, close, done }) {
   return (
     <BottomSheet title="✏️ बधाई का संदेश" close={close}>
       <div style={{ ...small, marginBottom: 10 }}>{'{नाम}, {ग्राहक} और {रिश्ता}'} की जगह अपने-आप सही नाम आ जाता है। नीचे दुकान का पता और नंबर ख़ुद जुड़ता है।</div>
-      {Box('cust', 'ग्राहक के जन्मदिन पर')}{Box('nom', 'नॉमिनी के जन्मदिन पर (ग्राहक के नंबर पर जाता है)')}{Box('jan1', 'नए साल पर')}
+      {Box('cust', 'ग्राहक के जन्मदिन पर')}{Box('nom', 'नॉमिनी के जन्मदिन पर (जब नॉमिनी का अपना नंबर न हो)')}{Box('jan1', 'नए साल पर')}
       <F l="ऑफ़र जोड़ें (वैकल्पिक)" placeholder="जैसे: इस हफ़्ते सर्विस पर 10% छूट" v={f.offer} set={S('offer')} hint="ख़ाली छोड़ें तो नहीं जाएगा" />
       <div style={{ ...small, fontWeight: 800 }}>ऐसा दिखेगा:</div><pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 13.5, background: '#dcfce7', borderRadius: 12, padding: 11, margin: '4px 0 12px' }}>{wishText({ name: 'Ramesh Kumar' }, { ...m, ...f })}</pre>
       <Err>{err}</Err><button type="button" onClick={save} disabled={busy} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳…' : '✅ सेव करें'}</button>

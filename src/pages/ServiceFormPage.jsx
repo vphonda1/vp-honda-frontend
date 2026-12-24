@@ -13,7 +13,7 @@ import { WORK, NTH } from '../utils/serviceWork';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId } from '../components/EntryKit';
 
 const D = draft('vpServiceDraft');
-const empty = () => ({ formId: newId(), veh: null, name: '', phone: '', model: '', regNo: '', chassisNo: '', saleDate: '', date: today(), km: '', n: 1, type: 'FREE', work: [], note: '', mechanic: '', parts: [], labour: '', mode: 'CASH', due: '', dueDate: '', job: null });
+const empty = () => ({ formId: newId(), veh: null, name: '', phone: '', email: '', model: '', regNo: '', chassisNo: '', saleDate: '', date: today(), km: '', n: 1, type: 'FREE', work: [], note: '', mechanic: '', parts: [], labour: '', mode: 'CASH', due: '', dueDate: '', job: null });
 const up = s => String(s || '').toUpperCase();
 // पार्ट का हिसाब — जॉब कार्ड वाला ही (दाम − 5% छूट + GST)
 const lineTotal = p => p.unitPrice * p.quantity * (1 - p.discount / 100) * (1 + p.gstRate / 100);
@@ -59,7 +59,7 @@ export default function ServiceFormPage({ user }) {
     })();
   }, [jobId]);      // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = v => { const n = v.next > 7 ? 0 : v.next; setErr(''); setBad(''); set({ veh: v, name: v.name, phone: v.phone, model: v.model, regNo: v.regNo, chassisNo: v.chassisNo, saleDate: v.saleDate, n, type: n >= 1 && n <= 3 ? 'FREE' : 'PAID' }); setQ(''); };
+  const pick = v => { const n = v.next > 7 ? 0 : v.next; setErr(''); setBad(''); set({ veh: v, name: v.name, phone: v.phone, email: v.email || '', model: v.model, regNo: v.regNo, chassisNo: v.chassisNo, saleDate: v.saleDate, n, type: n >= 1 && n <= 3 ? 'FREE' : 'PAID' }); setQ(''); };
   const fresh = () => { D.clear(); setF(empty()); setDone(null); setErr(''); setBad(''); setQ(''); setHits(null); loadRecent(); goTop(); };
 
   const v = f.veh, partsSum = f.parts.reduce((s, p) => s + lineTotal(p), 0), total = Math.round((partsSum + num(f.labour)) * 100) / 100;
@@ -71,6 +71,7 @@ export default function ServiceFormPage({ user }) {
     if (!f.name.trim()) return stop('name', 'ग्राहक का नाम भरें।');
     if (!/\d{10}$/.test(String(f.phone).replace(/\D/g, ''))) return stop('phone', 'मोबाइल नंबर 10 अंकों का भरें।');
     if (!f.model.trim()) return stop('model', 'गाड़ी का मॉडल भरें।');
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(f.email)) return stop('email', 'ईमेल पता सही लिखें, या ख़ाली छोड़ें।');
     if (!(num(f.km) > 0)) return stop('km', 'गाड़ी कितने KM चली है, भरें।');
     if (num(f.due) > total) return stop('due', `बाक़ी, कुल ${rs(total)} से ज़्यादा नहीं हो सकता।`);
     if (num(f.due) > 0 && !f.dueDate) return stop('dueDate', 'बाक़ी पैसा कब देगा, तारीख़ भरें।');
@@ -156,6 +157,7 @@ export default function ServiceFormPage({ user }) {
               <F name="phone" l="मोबाइल" need type="tel" inputMode="numeric" maxLength={14} v={f.phone} set={S('phone')} bad={bad === 'phone'} />
               {(!v.regNo || v.isNew) && <F name="regNo" l="गाड़ी नंबर" need={v.isNew} placeholder="MP04AB1234" v={f.regNo} set={x => set({ regNo: up(x) })} bad={bad === 'regNo'} hint={v.isNew ? '' : 'नंबर आ गया हो तो भरें — RTO और ग्राहक में भी जुड़ेगा'} />}
             </div>
+            <F name="email" l="ईमेल" type="email" inputMode="email" autoCapitalize="none" placeholder={v.email ? '' : 'हो तो भरें, सर्विस की याद इसी पर जाएगी'} v={f.email} set={x => set({ email: x.trim() })} bad={bad === 'email'} />
             {v.isNew && <div style={grid2}><F l="चेसिस (नंबर न हो तो)" placeholder="आख़िरी 6 अंक" v={f.chassisNo} set={x => set({ chassisNo: up(x) })} /><F l="कब ख़रीदी" type="date" max={today()} v={f.saleDate} set={S('saleDate')} /></div>}
           </>
         )}
