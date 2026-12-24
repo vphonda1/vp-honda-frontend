@@ -65,6 +65,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
     { label:'Calendar',        path:'/calendar',             show: isStaff, icon:'📅' },
     { label:'जन्मदिन',          path:'/birthdays',            show: isStaff, icon:'🎂' },   // 🆕 ग्राहक और नॉमिनी
+    { label:'EW (warranty)',   path:'/ew',                   show: isStaff, icon:'🛡️' },   // 🆕
     { label:'मीटिंग (वीडियो)',   path:'/meeting',              show: isStaff, icon:'🎥' },   // 🆕
     { label:'Team Chat',       path:'/chat',                 show: isStaff, icon:'💬' },
     { label:'Payments',        path:'/payments',             show: isStaff, icon:'💰' },
