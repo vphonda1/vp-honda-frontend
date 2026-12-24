@@ -50,7 +50,7 @@ export function Car({ d, go, n }) {
   </>;
 }
 
-const SAY = { service: 'दिन चुनें, हम समय पक्का करके बताएँगे', issue: 'आवाज़, ब्रेक, स्टार्ट, कुछ भी', complaint: 'सीधे मालिक तक जाती है', feedback: 'सर्विस या showroom कैसा लगा', video: 'गाड़ी दिखाकर बात करें', ride: 'चलाकर देखें, फिर लें', paper: 'बिल, बीमा या RC की कॉपी' };
+const SAY = { service: 'दिन चुनें, हम समय पक्का करके बताएँगे', issue: 'आवाज़, ब्रेक, स्टार्ट, कुछ भी', part: 'जो चाहिए लिख दें, आते ही बताएँगे', complaint: 'सीधे मालिक तक जाती है', feedback: 'सर्विस या showroom कैसा लगा', video: 'गाड़ी दिखाकर बात करें', ride: 'चलाकर देखें, फिर लें', paper: 'बिल, बीमा या RC की कॉपी' };
 export function Services({ d, go }) { return <><h1 style={{ marginTop: 16 }}>हम क्या कर सकते हैं?</h1><div style={{ display: 'grid', gap: 10, marginTop: 12 }}>{d.shop.kinds.map(x => <button key={x.k} type="button" className="tile" onClick={() => go(x.k === 'chat' ? 'talk' : `ask/${x.k}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 0 }}><i>{x.i}</i><span>{x.t}<span className="s" style={{ display: 'block', fontWeight: 400 }}>{SAY[x.k] || 'लिखकर पूछें'}</span></span></button>)}</div></>; }
 
 /** 🏪 showroom का परिचय (login से पहले भी यही) */
