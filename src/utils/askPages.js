@@ -7,6 +7,7 @@
 // "खोलो / open / पेज" लिखा हो तो सीधे खुलता है; अकेला नाम लिखा हो तो आँकड़ा और खोलने का बटन.
 // ════════════════════════════════════════════════════════════════════════════
 import { normalize } from './helpKnowledge';
+import { pageOk } from './perms';      // 🆕 🔐
 
 const L = [
   ['/dashboard', '🏠', 'Dashboard', 'dashboard | डैशबोर्ड | home | होम | home page | मुख्य पेज | main page | घर', { rep: 'summary', more: [['📄 पूरे ऐप का सार (एक पन्ना)', '/dashboard?saar=1'], ['💹 मुनाफ़ा', '/dashboard?open=profit'], ['📄 आज के काम', '/reminders?v=day']] }],
@@ -24,6 +25,10 @@ const L = [
   ['/parts-form', '🔩', 'Parts की entry (stock में जोड़ना)', 'parts | पार्ट्स | पार्ट | part | parts entry | parts form | पार्ट्स फ़ॉर्म | माल | सामान', { form: 1, name: 'parts form | पार्ट्स फ़ॉर्म | parts entry | नया पार्ट | नए पार्ट्स | new part' }],
   ['/accessory-form', '🎁', 'Accessories की entry', 'accessories | accessory | एक्सेसरीज | helmet | हेलमेट | leg guard | matty | मैटी', { form: 1, name: 'accessories form | accessory form | accessories entry | नई accessories' }],
   ['/reminders?type=service', '🔧', 'सर्विस: किसकी बाक़ी है', 'सर्विस | service | servicing | सर्विस ड्यू | service due', { rep: 'servicedue', more: [['✍️ सर्विस दर्ज करें', '/service-form'], ['🎫 जॉब कार्ड', '/job-cards'], ['किसने एक भी नहीं कराई', '?किसने एक भी सर्विस नहीं कराई']] }],
+  ['/cust-app', '📱', 'ग्राहक ऐप के संदेश', 'ग्राहक ऐप | customer app | कस्टमर ऐप | ग्राहकों के संदेश | ग्राहक की चैट | app link | ऐप का लिंक | ग्राहक की शिकायत | शिकायतें', { more: [['👥 कौन-कौन जुड़ा', '/cust-app?tab=who'], ['📢 सबको सूचना भेजें', '/cust-app?tab=news']] }],
+  ['/visit-form', '👁️', 'Showroom में आए लोग लिखना', 'visitor | visitors | विज़िटर | विजिटर | नया विज़िटर | showroom में आया | विज़िटर फ़ॉर्म | visitor form', { form: 1 }],
+  ['/reports?tab=set&open=perms', '🔐', 'किसको क्या दिखे (हक़)', 'permission | permissions | परमिशन | हक़ | किसको क्या दिखे | स्टाफ़ को क्या दिखे | access | authorization', { own: 1 }],
+  ['/reports?tab=set&open=cust', '📱', 'ग्राहक ऐप की सेटिंग', 'ग्राहक ऐप सेटिंग | customer app setting | whatsapp group link | ग्रुप लिंक | परिचय', { own: 1 }],
   ['/job-cards', '🎫', 'जॉब कार्ड / वर्कशॉप', 'job card | job cards | जॉब कार्ड | jobcard | वर्कशॉप | workshop', { rep: 'jobcard', status: 'open', more: [['➕ नया जॉब कार्ड', '/job-cards?new='], ['✍️ सर्विस दर्ज करें', '/service-form']] }],
   ['/job-cards?new=', '🎫', 'नया जॉब कार्ड', 'job card | जॉब कार्ड | jobcard', { form: 1 }],
   ['/parts', '📦', 'Parts का stock', 'parts | पार्ट्स | पार्ट | part | spare parts | स्पेयर पार्ट्स | parts stock | inventory | इन्वेंटरी', { rep: 'parts', more: [['➕ Parts की entry', '/parts-form'], ['🔩 Parts ख़रीद', '/parts?tab=buy'], ['🛒 मँगाने की सूची', '/reminders?type=parts'], ['सबसे ज़्यादा कौन सा लगा', '?इस महीने सबसे ज़्यादा कौन सा पार्ट लगा']] }],
@@ -110,7 +115,7 @@ export function pageOf(text, owner = true) {
 export function findPages(text, owner = true, max = 5) {
   const ws = normalize(text).split(' ').filter(w => w.length > 1 && !SKIP.has(w) && !OPEN.has(w) && !HOW.has(w)); if (!ws.length) return [];
   const out = []; for (const p of PAGES) {
-    if (p.own && !owner) continue; const bag = uniq([...p.ws.flat(), ...p.nm.flat(), ...normalize(p.name).split(' ')]); let s = 0;
+    if ((p.own && !owner) || !pageOk(p.link)) continue; const bag = uniq([...p.ws.flat(), ...p.nm.flat(), ...normalize(p.name).split(' ')]); let s = 0;
     for (const w of ws) { if (bag.includes(w)) s += 3; else if (bag.some(b => b.startsWith(w))) s += 2; else if (w.length > 3 && bag.some(b => b.length > 3 && b.includes(w))) s += 1; }
     if (s >= 2 && ws.some(w => bag.some(b => b.startsWith(w)))) out.push([s / ws.length + (p.ws[0]?.join(' ') === ws.join(' ') ? 1 : 0) - (p.form ? 0.2 : 0), p]);
   }

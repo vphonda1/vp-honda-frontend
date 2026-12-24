@@ -8,6 +8,7 @@
 // ⚠️ PIN/password कहीं सेव नहीं होता — सिर्फ़ token.
 // ════════════════════════════════════════════════════════════════════════════
 import { api } from './apiConfig';
+import { savePerms } from './perms';      // 🆕 🔐
 
 const KEY = 'vpAssistToken';
 
@@ -22,6 +23,7 @@ export function getAssistSession() {
 export function saveAssistSession(data) {
   const s = { token: data.token, tier: data.tier, name: data.name, allowed: data.allowed || [], at: Date.now() };
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+  if (data.perms || s.tier === 'owner') savePerms(data.perms || null);
   return s;
 }
 
@@ -45,6 +47,7 @@ export function wrongRole(role) {
 
 export function clearAssistSession() {
   try { localStorage.removeItem(KEY); } catch {}
+  savePerms(null);
 }
 
 /**

@@ -9,6 +9,7 @@
 import { api } from './apiConfig';
 import { getAssistSession, saveAssistSession, devId } from './assistantSession';
 import { unlockAs, purgePrivate } from './apiGuard';
+import { savePerms } from './perms';
 
 const mySession = () => { try { return JSON.parse(localStorage.getItem('vpSession') || 'null'); } catch { return null; } };
 
@@ -56,7 +57,7 @@ export async function checkSession() {
   if (!u?.role) return '';
   try {
     const d = await authPost('/me', { role: u.role, endpoint: await pushEndpoint() });
-    if (d.ok && d.role === u.role) { if (d.renew) saveAssistSession(d.renew); if (d.otp) window.dispatchEvent(new Event('vp-otp')); return ''; }
+    if (d.ok && d.role === u.role) { if (d.renew) saveAssistSession(d.renew); savePerms(d.role === 'staff' ? d.perms || null : null); if (d.otp) window.dispatchEvent(new Event('vp-otp')); return ''; }
     if (d.closed) purgePrivate(true, true);          // काम छोड़ चुके का फ़ोन — data साफ़
     return d.ok || d.canLogin ? 'out' : '';
   } catch { return ''; }                       // internet / सर्वर बंद → काम चलता रहे

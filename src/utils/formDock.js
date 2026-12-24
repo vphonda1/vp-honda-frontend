@@ -4,6 +4,7 @@ export const FORMS = [
   { key: 'sale',    path: '/sale-form',      icon: '🏍️', label: 'गाड़ी की बिक्री',  sub: 'नया ग्राहक, RTO, स्टॉक' },
   { key: 'service', path: '/service-form',   icon: '🔧', label: 'गाड़ी की सर्विस',  sub: 'सर्विस, पार्ट्स, bill' },
   { key: 'parts',   path: '/parts-form',     icon: '🔩', label: 'Parts की entry', sub: 'Part No डालें, मात्रा भरें, stock में जुड़ जाएगा' },
+  { key: 'visit',   path: '/visit-form',     icon: '👁️', label: 'Showroom में आए लोग', sub: 'नाम, नंबर, साथ वाले, स्वागत का WhatsApp' },
   { key: 'acc',     path: '/accessory-form', icon: '🎁', label: 'Accessories की entry', sub: 'Helmet, Leg guard, Matty…' },
 ];
 /** openForm('parts') या openForm('sale', 'id=…') */

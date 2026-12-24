@@ -43,3 +43,5 @@ export function msgOf(r) {
   if (r.after) return { t: 'after', v: { ...v, d: r.after } };
   return { t: 'notice', v };
 }
+/** 🆕 दूसरा नंबर किसका है, शब्दों में: { who, whoN, rel } */
+export const whoSay = y => (!y.who ? 'पता नहीं' : y.who === 'self' ? 'ख़ुद का' : y.who === 'bad' ? 'ग़लत नंबर' : `${y.who === 'nom' ? 'नॉमिनी' : y.who === 'fam' ? 'परिवार' : 'कोई और'}${y.whoN || y.rel ? `: ${[nice(y.whoN), y.rel && `(${y.rel})`].filter(Boolean).join(' ')}` : ''}`);
