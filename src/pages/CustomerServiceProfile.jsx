@@ -46,7 +46,9 @@ export default function CustomerServiceProfile() {
   const owe = d.dues.reduce((t, x) => t + x.left, 0) + (d.sdDue?.left || 0), find = c.reg || p || d.name, out = d.kind === 'service', noIns = !out && !d.ins.done && !d.ins.start && (!d.rto || d.rto.stage === 'noins');
   const insT = noIns ? ['अभी नहीं हुआ', BAD] : d.ins.left === null ? (out ? ['पता नहीं', ''] : ['तारीख़ नहीं भरी', AMBER]) : d.ins.left < 0 ? [`${-d.ins.left} दिन पहले ख़त्म`, BAD] : d.ins.left <= 30 ? [`${d.ins.left} दिन बाक़ी`, AMBER] : ['चालू', GOOD];
   const rtoT = !d.rto ? null : d.rto.done ? ['हो गया', GOOD] : d.rto.stage === 'noins' ? ['बीमे के बाद होगा', AMBER] : d.rto.left !== null && d.rto.left < 0 ? [`${-d.rto.left} दिन से पेनल्टी`, BAD] : ['बाक़ी', AMBER];
-  const facts = [['पिता / पति', d.father], ['पता', d.address], ['जन्म', /^\d{4}-/.test(d.dob) ? fmt(d.dob) : d.dob], ['आधार', d.aadhar], ['PAN', d.pan], ['नॉमिनी', d.nominee], ['बिक्री नंबर', d.sNo], ['चेसिस', c.chassis], ['इंजन', c.engine], ['चाबी', c.key], ['बैटरी', c.battery], ['फ़ाइनेंस', c.fin], ['दाम', c.price ? rs(c.price) : '']].filter(x => String(x[1] || '').trim());
+  // 🆕 🛡️ Extended Warranty: आ गई / आनी है / नहीं ली (pages/EwPage.jsx वाला ही हिसाब)
+  const E = d.ew, e0 = E?.list[0], ewT = !E ? null : e0 ? [e0.st === 'sug' ? 'शायद आ गई' : E.list.length > 1 ? `${E.list.length} policy` : e0.plan === 3 ? '3 साल वाली' : '1 साल वाली', e0.st === 'sug' ? AMBER : GOOD, e0.st === 'sug' ? 'नंबर पक्का करना है' : `${e0.no}${e0.till ? `, क़रीब ${fmt(e0.till)} तक` : ''}`, `/ew?q=${encodeURIComponent(e0.no)}`] : ['policy आनी है', E.days > 10 ? BAD : AMBER, `${E.days} दिन हुए${E.amt ? `, ${rs(E.amt)} ले चुके` : ''}`, '/ew?tab=wait'];
+  const facts = [['EW policy', E?.list.filter(x => x.st !== 'sug').map(x => x.no).join(', ')], ['पिता / पति', d.father], ['पता', d.address], ['जन्म', /^\d{4}-/.test(d.dob) ? fmt(d.dob) : d.dob], ['आधार', d.aadhar], ['PAN', d.pan], ['नॉमिनी', d.nominee], ['बिक्री नंबर', d.sNo], ['चेसिस', c.chassis], ['इंजन', c.engine], ['चाबी', c.key], ['बैटरी', c.battery], ['फ़ाइनेंस', c.fin], ['दाम', c.price ? rs(c.price) : '']].filter(x => String(x[1] || '').trim());
 
   return (
     <Page icon="👤" title={d.name} sub={[c.model, c.variant && !c.model.includes(c.variant) ? c.variant : '', c.color, c.reg || 'नंबर अभी नहीं'].filter(Boolean).join(' · ')} color="#0369a1"
@@ -62,6 +64,7 @@ export default function CustomerServiceProfile() {
       <Grid min={128}>
         <Stat l="🛡️ बीमा" v={<span style={{ fontSize: 17 }}>{insT[0]}</span>} tone={insT[1]} sub={d.ins.end && !noIns ? `${fmt(d.ins.end)} तक` : c.sold ? `बिकी ${fmt(c.sold)}` : out ? 'बाहर की गाड़ी' : ''} />
         {rtoT && <Stat l="🚗 RTO" v={<span style={{ fontSize: 17 }}>{rtoT[0]}</span>} tone={rtoT[1]} sub={d.rto.done ? (d.rto.date ? fmt(d.rto.date) : c.reg) : d.rto.deadline ? `आख़िरी दिन ${fmt(d.rto.deadline)}` : ''} />}
+        {!out && ewT && <Stat l="🛡️ EW" v={<span style={{ fontSize: 17 }}>{ewT[0]}</span>} tone={ewT[1]} sub={ewT[2]} onClick={() => nav(ewT[3])} />}
         <Stat l="🔧 सर्विस" v={`${s.n} बार`} tone={!s.n && c.sold && s.next && s.next.d < d.today ? BAD : ''} sub={s.last ? `आख़िरी ${fmt(s.last.date)}` : 'अभी एक भी नहीं'} />
         {d.seeDue && <Stat l="💳 बाक़ी पैसा" v={rs(owe)} tone={owe ? BAD : GOOD} sub={owe ? 'लेना है' : 'कुछ बाक़ी नहीं'} />}
       </Grid>
