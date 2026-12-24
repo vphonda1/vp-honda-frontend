@@ -491,8 +491,8 @@ export const IMPORTERS = [
     },
   },
   {
-    // 🆕 🤝 Ledger sheet (या सुराना का Statement ही चुन लिया हो) → सुराना मिलान पेज अपने-आप ताज़ा
-    key: 'surana', title: '🤝 सुराना मिलान (Ledger / Statement)', page: '/surana',
+    // 🆕 🤝 Ledger sheet (या सुराना का Statement ही चुन लिया हो) → सुराना पोर्टल पेज अपने-आप ताज़ा
+    key: 'surana', title: '🤝 सुराना पोर्टल (Ledger / Statement)', page: '/surana',
     detect: (XLSX, wb) => {
       const x = readBook(XLSX, wb); if (!x) return { ok: false, error: 'Ledger sheet या सुराना का Statement नहीं मिला' };
       const d = v => v.split('-').reverse().join('-');

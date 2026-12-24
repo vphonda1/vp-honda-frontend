@@ -51,6 +51,8 @@ export async function open({ from = '', to = '' } = {}) {
   const [L, S] = await Promise.all([rowsOf(led.id), fullStmt(st)]); out.R = analyze(L, S.sheets, { from, to }); out.R.rows = L; out.old = S.from;
   return out;
 }
+/** 🆕 पोर्टल के लिए: सुराना से ख़रीदा माल, बिकी गाड़ियाँ, स्टॉक. न आए तो पोर्टल बाक़ी सब दिखाता है */
+export const extra = () => apiFetch('/api/surana/extra');
 export const compare = async (oldId, newId) => { const [o, n] = await Promise.all([rowsOf(oldId), rowsOf(newId)]); return diffStatements(o, n); };
 
 /** गड़बड़ी: who 'sur' = सुराना से ठीक कराना है, 'me' = अपने Ledger में देखना है. v = इससे बकाया कितना बदलता है */
