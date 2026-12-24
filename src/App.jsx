@@ -92,6 +92,7 @@ const RtoPage                    = lazy(() => import('./pages/RtoPage'));       
 const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));            // 🆕 🎥
 const BirthdayPage               = lazy(() => import('./pages/BirthdayPage'));           // 🆕 🎂
+const EwPage                     = lazy(() => import('./pages/EwPage'));                   // 🆕 🛡️ EW: कौन सी policy किसकी
 const SuranaPage                 = lazy(() => import('./pages/SuranaPage'));               // 🆕 🤝 सुराना का Statement ↔ अपना Ledger
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
@@ -380,6 +381,7 @@ export default function App() {
               <Route path="/chat"    element={<TeamChat />} />
               <Route path="/meeting" element={<MeetingRoom />} />
               <Route path="/birthdays" element={<BirthdayPage />} />
+              <Route path="/ew"        element={<EwPage />} />   {/* 🆕 🛡️ Extended Warranty */}
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
               <Route path="/surana"          element={<AdminOnly user={user}><SuranaPage /></AdminOnly>} />   {/* 🆕 🤝 सुराना मिलान */}
