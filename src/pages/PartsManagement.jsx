@@ -58,7 +58,7 @@ export default function PartsManagement({ user }) {
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, #1d4ed8)`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ paddingRight: 54 }}><h1 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>📦 पार्ट्स इन्वेंटरी</h1><div style={{ fontSize: 12, opacity: .9 }}>आया तो +, bill बना तो −. फ़ॉर्म, जॉब कार्ड, PDF, Excel सब यहीं जुड़ते हैं</div></div>
           <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-            <button onClick={() => openForm('parts')} style={topBtn}>🔩 Parts आया / निकला</button>
+            <button onClick={() => openForm('parts')} style={topBtn}>🔩 Parts की entry</button>
             <button onClick={() => openForm('acc')} style={topBtn}>🎁 Accessories</button>
             <button onClick={() => nav('/data-import')} style={topBtn}>📥 Excel / PDF से लाएँ</button>
             {!isAdmin && <button onClick={async () => { if (await checkOwner(prompt('Admin Password:'))) setIsAdmin(true); }} style={topBtn}>🔒 मालिक</button>}
