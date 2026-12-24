@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import { openForm } from '../utils/formDock';
 import { C, btn, card, chip, fld, rs, fmt } from './EntryKit';
+import SuranaNote from './SuranaNote';
 import { IN, OUT, n0, monName, H, Tile, small, link } from './Inventory';
 
 const K = {
@@ -128,7 +129,7 @@ function Loose({ list, items, reload }) {
 function Sheet({ d, open, who }) {
   const [q, setQ] = useState(''), [sheet, setSheet] = useState(''), [year, setYear] = useState(''), [n, setN] = useState(60);
   const years = useMemo(() => [...new Set(d.rows.map(r => r.d.slice(0, 4)))], [d]), sheets = useMemo(() => [...new Set(d.rows.map(r => r.sheet || 'ऐप से'))], [d]);
-  const list = useMemo(() => { const t = q.trim().toUpperCase(), k = t.replace(/[^A-Z0-9]/g, ''); return d.rows.filter(r => (!year || r.d.startsWith(year)) && (!sheet || (r.sheet || 'ऐप से') === sheet) && (!t || r.name.toUpperCase().includes(t) || (k && (r.code + r.as).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(k)) || r.remark.toUpperCase().includes(t) || r.supplier.includes(t) || r.bill === q.trim())); }, [d, q, sheet, year]);
+  const list = useMemo(() => { const t = q.trim().toUpperCase(), k = t.replace(/[^A-Z0-9]/g, ''); return d.rows.filter(r => (!year || r.d.startsWith(year)) && (!sheet || (r.sheet || 'ऐप से') === sheet) && (!t || r.name.toUpperCase().includes(t) || (k && (r.code + r.as).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(k)) || r.remark.toUpperCase().includes(t) || r.supplier.includes(t) || r.bill === q.trim() || (t.length > 3 && r.sb?.[0].includes(t)))); }, [d, q, sheet, year]);
   useEffect(() => { setN(60); }, [q, sheet, year]);
   const mon = useMemo(() => { const m = {}; list.forEach(r => { const e = m[r.d.slice(0, 7)] = m[r.d.slice(0, 7)] || { n: 0, q: 0, t: 0 }; e.n++; e.q += r.qty; e.t += r.total || 0; }); return m; }, [list]);
   const th = { padding: '7px 6px', textAlign: 'right', fontSize: 12, fontWeight: 800, color: C.sub, whiteSpace: 'nowrap', background: C.bg }, td = { padding: '7px 6px', textAlign: 'right', fontSize: 13, whiteSpace: 'nowrap', borderTop: `1px solid ${C.line}` }, first = { position: 'sticky', left: 0, textAlign: 'left', background: '#fff', minWidth: 118, maxWidth: window.innerWidth < 600 ? 138 : 260, whiteSpace: 'normal', overflowWrap: 'anywhere', zIndex: 1 };
@@ -151,7 +152,7 @@ function Sheet({ d, open, who }) {
               <td style={{ ...td, ...first }}><button type="button" onClick={() => r.part && open(r.part)} style={{ ...link, color: C.ink, fontWeight: 700 }}>{r.name || r.code}<span style={{ ...small, display: 'block', fontFamily: 'monospace', fontWeight: 500 }}>{r.code || (r.as ? `= ${r.as}` : '')}</span></button></td>
               <td style={td}>{`${r.d.slice(8)}-${r.d.slice(5, 7)}-${r.d.slice(2, 4)}`}</td><td style={{ ...td, fontWeight: 800 }}>{n0(r.qty)}</td>{o && <td style={{ ...td, fontWeight: 800 }}>{m2(Math.round(r.total))}</td>}<td style={td}>{m2(r.mrp)}</td>
               {o && <><td style={td}>{m2(r.unit)}</td><td style={td}>{m2(r.disc)}</td><td style={td}>{m2(r.taxable)}</td><td style={td}>{m2(r.gst)}</td></>}<td style={td}>{r.hsn}</td>
-              <td style={td}>{r.app ? <b style={{ color: '#166534' }}>ऐप से</b> : r.sheet}</td><td style={td}>{r.supplier}{r.bill ? ` #${r.bill}` : ''}</td><td style={td}>{r.remark}</td></tr>];
+              <td style={td}>{r.app ? <b style={{ color: '#166534' }}>ऐप से</b> : r.sheet}</td><td style={td}>{r.supplier}{r.bill ? ` #${r.bill}` : ''}{r.sb && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: r.sb[1] === 'none' ? C.red : ['year', 'diff'].includes(r.sb[1]) ? '#b45309' : C.sub }}>{r.sb[1] === 'none' ? 'bill नहीं मिला' : r.sb[1] === 'later' ? 'Statement के बाद का' : `${r.sb[0]}${{ year: ' (साल ग़लत)', diff: ' (रक़म अलग)', late: ' (तारीख़ अलग)' }[r.sb[1]] || ''}`}</span>}</td><td style={td}>{r.remark}</td></tr>];
           })}</tbody>
         </table>
       </div>
@@ -172,6 +173,7 @@ export default function BuyBook({ kind, open, from = '', pick }) {
       {err && <p role="alert" style={{ color: C.red }}>{err}</p>}
       {!d && !err && <p style={small}>⏳ आ रहा है…</p>}
       {d && !d.rows.length && <section style={card}><b>अभी कोई ख़रीद नहीं आई।</b><p style={small}>📥 इंपोर्ट केंद्र में Excel चुनें और "{k.icon} {k.name} ख़रीद" पर टिक रखें।</p></section>}
+      {(!who || who === 'SURANA') && <SuranaNote dept={kind} name={k.name} />}
       {d && d.rows.length > 0 && <>
         <Who d={all} who={who} pick={pick} nav={nav} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8, marginBottom: 10 }}>
