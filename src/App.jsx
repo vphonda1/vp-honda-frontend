@@ -109,6 +109,7 @@ const StockFormPage              = lazy(() => import('./pages/StockFormPage')); 
 const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
 const PdfImportPill              = lazy(() => import('./components/PdfImportPill'));   // 🆕 🧾 PDF import की पट्टी (सिर्फ़ import चलने पर load)
 const CustAppPage                = lazy(() => import('./pages/CustAppPage'));   // 🆕 📱 ग्राहक ऐप के संदेश
+const DemandFormPage             = lazy(() => import('./pages/DemandFormPage'));  // 🆕 📝 ग्राहक को कौन सा part चाहिए
 const VisitFormPage              = lazy(() => import('./pages/VisitFormPage'));   // 🆕 👁️ showroom में आए लोग
 const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
 const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
@@ -428,6 +429,7 @@ export default function App() {
               <Route path="/help" element={<HelpSupportPage user={user} />} />
               <Route path="/sale-form"    element={<SaleFormPage user={user} />} />      {/* दाईं तरफ़ के 📝 बटन से भी */}
               <Route path="/service-form" element={<ServiceFormPage user={user} />} />
+              <Route path="/demand-form"    element={<DemandFormPage user={user} />} />   {/* 🆕 📝 Part की डिमांड */}
               <Route path="/parts-form"     element={<StockFormPage key="parts" user={user} kind="parts" />} />
               <Route path="/accessory-form" element={<StockFormPage key="acc" user={user} kind="acc" />} />
               <Route path="/leave" element={<LeavePage user={user} />} />   {/* 🆕 🌴 छुट्टी — आवेदन, मंज़ूरी, रिकॉर्ड */}
