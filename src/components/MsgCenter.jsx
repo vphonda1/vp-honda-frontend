@@ -1,15 +1,15 @@
 // ════════════════════════════════════════════════════════════════════════════
-// components/MsgCenter.jsx — 📨 रिमाइंडर पेज के अंदर ग्राहक संदेश 🆕      /reminders?v=send|auto|tpl|list|log
+// components/MsgCenter.jsx — 📨 रिमाइंडर पेज के अंदर ग्राहक संदेश 🆕      /reminders?v=day|send|auto|tpl|list|log
 // ════════════════════════════════════════════════════════════════════════════
 // हर हिस्सा अलग से उतरता है (lazy), ताकि रोज़ वाला रिमाइंडर पेज भारी न हो.
-//   MsgSend  📣 सबको भेजें      MsgAuto  ⚡ अपने-आप      MsgTpl  📝 Template      ContactBook  📇 नंबर, ईमेल      MsgLog  📜 भेजे हुए
+//   DayPlan  📄 आज के काम      MsgSend  📣 सबको भेजें      MsgAuto  ⚡ अपने-आप      MsgTpl  📝 Template      ContactBook  📇 नंबर, ईमेल      MsgLog  📜 भेजे हुए
 // ════════════════════════════════════════════════════════════════════════════
 import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Page, C, card } from './EntryKit';
 import MsgTabs, { VIEWS } from './MsgTabs';
 
-const PART = { send: lazy(() => import('./MsgSend')), auto: lazy(() => import('./MsgAuto')), tpl: lazy(() => import('./MsgTpl')), list: lazy(() => import('./ContactBook')), log: lazy(() => import('./MsgLog')) };
+const PART = { day: lazy(() => import('./DayPlan')), send: lazy(() => import('./MsgSend')), auto: lazy(() => import('./MsgAuto')), tpl: lazy(() => import('./MsgTpl')), list: lazy(() => import('./ContactBook')), log: lazy(() => import('./MsgLog')) };
 export default function MsgCenter({ v, owner }) {
   const [sp] = useSearchParams(), x = VIEWS.find(z => z[0] === v), Part = PART[v], pre = v === 'send' && sp.get('t') ? { t: sp.get('t'), g: (sp.get('g') || '').split(',').filter(Boolean), v: {} } : null;
   return (
