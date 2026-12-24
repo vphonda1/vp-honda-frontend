@@ -42,6 +42,8 @@ export const SHEET_KINDS = {
       { key: 'batteryNo', label: 'Battery नंबर',  syn: ['batyno', 'btyno', 'batteryno', 'betterno', 'betteryno', 'battery'] },
       { key: 'challanDate', label: 'चालान / आने की तारीख़', syn: ['date', 'challandate', 'receiveddate'] },
       { key: 'price',     label: 'Ex-Showroom दाम', syn: ['exsh', 'exshowroom', 'price', 'cost'] },
+      { key: 'margin',    label: 'Margin',         syn: ['margine', 'margin'] },                       // 🆕 सुराना पोर्टल → 💰 कमाई
+      { key: 'challanNo', label: 'चालान नंबर',     syn: ['challanno', 'chalanno', 'chno', 'dcno'] },
       { key: 'remark',    label: 'टिप्पणी (Return/Refund)', syn: ['costname', 'remark', 'remarks', 'status', 'note', 'notes'] },
     ],
   },
@@ -83,8 +85,11 @@ export function readSheet(XLSX, wb, sheet, kind, overrideMap) {
   const sig = `${kind}:` + headers.map(normH).join('|');
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(MAP_KEY) || '{}')[sig] || null; } catch {}
-  const map = overrideMap || saved || autoMap(headers, fields);
   const body = aoa.slice(hr + 1).filter(r => r.some(c => String(c ?? '').trim() !== ''));
+  const auto = autoMap(headers, fields);
+  // 🆕 चालान नंबर का कॉलम भी "S No" ही लिखा है: जिस S No में ज़्यादातर 5 अंक हों वही चालान नंबर
+  if (kind === 'stock' && auto.challanNo === undefined) { const i = headers.findIndex((h, k) => /^(sno|srno|no)$/.test(normH(h)) && body.length > 5 && body.filter(r => /^\d{5}$/.test(String(r[k] ?? '').trim())).length > body.length * 0.5); if (i >= 0) auto.challanNo = i; }
+  const map = overrideMap || (saved ? { ...(kind === 'stock' ? Object.fromEntries(['margin', 'challanNo'].filter(k => auto[k] !== undefined && saved[k] === undefined).map(k => [k, auto[k]])) : {}), ...saved } : auto);
   const has = (k) => map[k] !== undefined && map[k] !== '';
   const get = (r, k) => (has(k) ? r[map[k]] : '');
 
@@ -107,7 +112,7 @@ export function readSheet(XLSX, wb, sheet, kind, overrideMap) {
         model: String(get(r, 'model') ?? '').trim(), variant: String(get(r, 'variant') ?? '').trim(),
         color: String(get(r, 'color') ?? '').trim(), keyNo: String(get(r, 'keyNo') ?? '').trim(),
         batteryNo: String(get(r, 'batteryNo') ?? '').trim(), challanDate: xlDate(get(r, 'challanDate')),
-        price: get(r, 'price'), remark: String(get(r, 'remark') ?? '').trim(),
+        price: get(r, 'price'), margin: get(r, 'margin'), challanNo: String(get(r, 'challanNo') ?? '').trim(), remark: String(get(r, 'remark') ?? '').trim(),
       };
     }).filter(r => cleanCh(r.chassisNo).length >= 5 && /[A-Za-z]/.test(r.model));   // मॉडल न हो = महीने का जोड़
   }

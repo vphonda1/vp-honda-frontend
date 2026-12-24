@@ -5,8 +5,8 @@ import { htmlToPdf } from './domPdf';
 import { CAT, inr, dmy, acctShort } from './suranaMatch';
 import { modeOf, rowOf, build } from './suranaPortal';
 
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), n2 = v => (v ? Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : ''), today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const CSS = 'body{margin:0;background:#fff;color:#111;font:12px/1.45 Arial,"Noto Sans Devanagari",sans-serif}.pg{width:734px;margin:0 auto;padding:26px 0}h1{font-size:19px;margin:0;color:#1e1b4b}.sub{font-size:12px;color:#475569;margin:3px 0 12px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 14px}td,th{border:1px solid #cbd5e1;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e2e8f0}.cat td{background:#1e1b4b;color:#fff;font-weight:700;font-size:13px;border-color:#1e1b4b}.r{text-align:right}.bad{color:#b91c1c;font-weight:700}.tot td{background:#f1f5f9;font-weight:700}@media print{tr{break-inside:avoid}}';
+export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), n2 = v => (v ? Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : ''), today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+export const CSS = 'body{margin:0;background:#fff;color:#111;font:12px/1.45 Arial,"Noto Sans Devanagari",sans-serif}.pg{width:734px;margin:0 auto;padding:26px 0}h1{font-size:19px;margin:0;color:#1e1b4b}.sub{font-size:12px;color:#475569;margin:3px 0 12px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 14px}td,th{border:1px solid #cbd5e1;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e2e8f0}.cat td{background:#1e1b4b;color:#fff;font-weight:700;font-size:13px;border-color:#1e1b4b}.r{text-align:right}.bad{color:#b91c1c;font-weight:700}.tot td{background:#f1f5f9;font-weight:700}@media print{tr{break-inside:avoid}}';
 const two = (l, n) => l.reduce((o, x, i) => (i % n ? o.at(-1).push(x) : o.push([x]), o), []);
 /** H = { a, z, stmt, ledger, diff }, rows = utils/suranaPortal.js rowOf(), to = 'sur' (सुराना को भेजनी है) | 'me' (अपने लिए) | '' (दोनों) */
 export function html(H, rows, title, to = '') {
@@ -23,7 +23,11 @@ const KIND = { veh: 'Gaadi', parts: 'Parts', acc: 'Accessories', ew: 'EW', disc:
 export async function pdf(H, rows, title, to) { const n = nameOf(rows, to); return new File([await htmlToPdf(html(H, rows, title, to), n, { foot: `V P HONDA   |   Surana Match${H.z ? ` ${dmy(H.z)}` : ''}` })], `${n}.pdf`, { type: 'application/pdf' }); }
 const put = (f, n) => { const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = n; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
 export async function sharePdf(H, rows, title, to) {
-  const f = await pdf(H, rows, title, to); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Surana मिलान' }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
+  return sendFile(await pdf(H, rows, title, to));
+}
+/** फ़ोन पर सीधे WhatsApp में, laptop पर download */
+export async function sendFile(f) {
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Surana मिलान' }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
   put(f, f.name); return '📄 PDF उतर गई';
 }
 /** हर sheet में: गड़बड़ी, हर entry, तारीख़-वार, दाम */
