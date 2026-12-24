@@ -6,8 +6,8 @@ const HI = /[\u0900-\u097F]/;
 /** "RAMESH KUMAR" → "Ramesh Kumar" */
 export const nice = s => (HI.test(s || '') ? String(s).trim() : String(s || '').trim().toLowerCase().replace(/(^|[\s.])([a-z])/g, (_, a, b) => a + b.toUpperCase()));
 export const wishText = (r, m, kind) => {
-  const t = kind === 'jan1' ? m.jan1 : r.of ? m.nom : m.cust;
-  return `${t.replace(/\{नाम\}/g, nice(r.name)).replace(/\{ग्राहक\}/g, nice(r.of || r.name)).replace(/\{रिश्ता\}/g, r.say || 'आपके परिवार से')}${m.offer ? `\n\n🎁 ${m.offer}` : ''}${m.foot || ''}`;
+  const t = kind === 'jan1' ? m.jan1 : r.of && !r.own ? m.nom : m.cust;                                   // 🆕 r.own: नॉमिनी का अपना नंबर है, संदेश सीधे उन्हें
+  return `${t.replace(/\{नाम\}/g, nice(r.name)).replace(/\{ग्राहक\}/g, nice((!r.own && r.of) || r.name)).replace(/\{रिश्ता\}/g, r.say || 'आपके परिवार से')}${m.offer ? `\n\n🎁 ${m.offer}` : ''}${m.foot || ''}`;
 };
 export const waLink = (ph, text) => `https://wa.me/${ph ? `91${ph}` : ''}?text=${encodeURIComponent(text)}`;
 

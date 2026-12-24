@@ -56,7 +56,11 @@ export async function htmlToPdf(html, title = '', { foot = '' } = {}) {
         const base = x.top + up, text = x.text.replace(/ +$/, ''); if (!text) continue;
         if (line) ops.push({ y: base + 1.4, b: base + 2.3, z: 1, rect: [x.left, base + 1.4, x.right - x.left, 0.9], col });
         if (x.plain) ops.push({ y: x.top, b: x.bottom, z: 3, x: x.left, base, text: x.text, w: x.right - x.left, size, bold, col });
-        else { const w = x.right - x.left, h = x.bottom - x.top, n = image(`${font}|${text}|${s.color}|${under}`, () => { const [c, g] = canvasOf(w * 5, h * 5, under); g.scale(5, 5); g.fillStyle = s.color; g.font = font; g.fillText(text, 0, up); return c; }); ops.push({ y: x.top, b: x.bottom, z: 2, img: n, rect: [x.left, x.top, w, h] }); }
+        else {
+          // 🆕 "बिकीं" की बिंदी और "कुल" का उ अपने डिब्बे से ज़रा बाहर निकलते हैं: उतनी जगह तस्वीर में जोड़ो, वरना कट जाते हैं
+          const w = x.right - x.left, h = x.bottom - x.top, ink = pen.measureText(text), out = v => (v > .05 ? Math.min(size * .35, v + .3) : 0), pl = out(ink.actualBoundingBoxLeft || 0), pr = out((ink.actualBoundingBoxRight || 0) - w), pt = out((ink.actualBoundingBoxAscent || 0) - up), pb = out((ink.actualBoundingBoxDescent || 0) - (h - up));
+          const n = image(`${font}|${text}|${s.color}|${under}`, () => { const [c, g] = canvasOf((w + pl + pr) * 5, (h + pt + pb) * 5, under); g.scale(5, 5); g.fillStyle = s.color; g.font = font; g.fillText(text, pl, up + pt); return c; }); ops.push({ y: x.top, b: x.bottom, z: 2, img: n, rect: [x.left - pl, x.top - pt, w + pl + pr, h + pt + pb] });
+        }
       }
     }
 

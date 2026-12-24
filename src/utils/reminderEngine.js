@@ -265,6 +265,15 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
       break;
     }
 
+    // ── 3b. 🆕 ⭐ सर्विस के बाद हाल-चाल: सर्विस के 2 दिन बाद एक call, 10 दिन तक सूची में ──
+    if (opts.book && data.lastVisit?.date) {
+      const dr = left(plus(istDay(data.lastVisit.date), 2)), fid = `aft-${istDay(data.lastVisit.date).replace(/-/g, '')}-${regNo}`, last = (followUps[fid] || []).at(-1);
+      if (dr <= 1 && dr >= -8 && !(last && !['no_answer', 'busy', 'later'].includes(last.status))) add({
+        id:fid, type:'followup', serviceType:null, after:istDay(data.lastVisit.date), title:'⭐ सर्विस के बाद हाल-चाल', description:`${fmtDate(asDate(istDay(data.lastVisit.date)))} को सर्विस हुई थी। गाड़ी ठीक चल रही है, पूछ लें`,
+        daysRemaining:dr, status:'warning', dueDate:asDate(plus(istDay(data.lastVisit.date), 2)), notifiable:dr === 0,
+      });
+    }
+
     // ── 4. SERVICE — एक गाड़ी का सिर्फ़ एक (सबसे अगला) service reminder ──
     //    ⚠️ पहले notificationScheduler अलग से "Free Service" वाले reminder भी
     //    बनाता था, इसलिए एक ही ग्राहक को "2nd Service" और "2nd Free Service"
@@ -371,6 +380,20 @@ export function buildReminders(sdMap, custs = [], followUps = {}, manual = [], l
       priority:autoPriority('followup', dr), notifiable:true, needsDate:false,
       customerId:'', customerName:L.name || 'Lead', customerPhone:L.phone || '', vehicle:L.interestedModel || '', regNo:'',
       leadFollowUps:L.followUps || [], closed:false, snoozed:false, stateInfo:null, lastCallStatus:null, callCount:(L.followUps || []).length,
+    });
+  });
+
+  // ── 6b. 🆕 📋 Quotation वाले: तय की हुई तारीख़ पर, न हो तो quotation के 2 दिन बाद. गाड़ी ले ली तो नहीं ──
+  const bought = opts.bought || {};
+  (opts.quotes || []).forEach(q => {
+    const made = istDay(q.date || q.createdAt), ph = ten(q.mobile || q.phone); if (!made || (ph && bought[ph] >= made)) return;
+    const calls = (q.followUpDates || []).map(istDay).filter(Boolean).sort(), lastCall = calls.at(-1) || '', fix = istDay(q.followupDate), ds = fix && fix > lastCall ? fix : calls.length || fix ? '' : plus(made, 2); if (!ds) return;
+    const dr = left(ds); if (dr > 30 || dr < -30) return;
+    out.push({
+      id:`quo-${q._id}`, quoteId:String(q._id), source:'quote', type:'followup', serviceType:null, stateKey:'', title:'📋 Quotation वाले को call', heat:q.status || '',
+      description:`${q.quotationNo || 'Quotation'} · ${fmtDate(asDate(made))}${q.finalAmount || q.total ? ` · ₹${Number(q.finalAmount || q.total).toLocaleString('en-IN')}` : ''}${calls.length ? ` · ${calls.length} बार बात हुई` : ''}`,
+      daysRemaining:dr, status: dr <= 0 ? 'critical' : 'warning', dueDate:asDate(ds), priority: q.status === 'Hot' && dr <= 0 ? 'high' : autoPriority('followup', dr), notifiable:true, needsDate:false,
+      customerId:'', customerName:q.customerName || 'Quotation', customerPhone:q.mobile || q.phone || '', vehicle:q.model || q.vehicleModel || '', regNo:'', closed:false, snoozed:false, stateInfo:null, lastCallStatus:null, callCount:calls.length,
     });
   });
 

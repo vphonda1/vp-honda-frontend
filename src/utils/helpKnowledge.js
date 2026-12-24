@@ -90,6 +90,7 @@ const SYNONYM_GROUPS = [
   ['स्टॉक', 'stock', 'चालान', 'challan', 'चलान', 'इन्वेंटरी', 'inventory', 'उपलब्ध'],
   ['चैट', 'chat', 'संदेश', 'मैसेज', 'message', 'msg', 'बातचीत'],
   ['मीटिंग', 'meeting', 'वीडियो', 'video', 'कॉल', 'call'],
+  ['एसएमएस', 'sms', 'ईमेल', 'email', 'मेल', 'mail', 'emails', 'gmail', 'brevo', 'fast2sms', 'डीएलटी', 'dlt'], ['टेम्पलेट', 'टेम्प्लेट', 'template', 'templates', 'टेंपलेट', 'टेम्पलेट्स'], ['त्योहार', 'त्यौहार', 'festival', 'दिवाली', 'diwali', 'होली', 'holi', 'ऑफर', 'offer', 'ऑफ़र'], ['ऑटोमेटिक', 'automatic', 'ऑटो', 'auto', 'अपने-आप'],
   ['पिकअप', 'pickup', 'ड्रॉप', 'drop', 'लाना', 'छोड़ना'],
   ['ढूंढना', 'ढूंढें', 'खोज', 'खोजें', 'खोजना', 'search', 'find', 'dhundh', 'dhundhna', 'khoj'],
   ['बदलना', 'बदलें', 'सुधार', 'edit', 'एडिट', 'change', 'update', 'अपडेट', 'badalna', 'badle', 'badlo', 'बदले', 'बदलो'],
@@ -534,6 +535,7 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
     before: [],
     steps: [
       { t: 'डैशबोर्ड देखें: सबसे ऊपर आज का हाल', d: ['एक वाक्य में: कितनी गाड़ी बिकी, कितनी सर्विस हुई, कितने पैसे आए, कितने स्टाफ़ आए।'] },
+      { t: '"📄 पूरा सार एक पन्ने पर (PDF)" (सिर्फ़ मालिक)', d: ['एक ही A4 पन्ने पर: कितनी गाड़ियाँ बिकीं और ख़रीदीं, EW, सर्विस, parts, कमाई, ख़र्च, मुनाफ़ा या घाटा, कौन सी गाड़ी और कौन सी सर्विस सबसे ज़्यादा, सब chart के साथ।', 'ऊपर से समय चुनें: शुरू से, कोई साल, या कोई महीना। फिर "📄 PDF भेजें या उतारें"।'] },
       { t: 'विभाग के डिब्बे देखें', d: ['हर डिब्बे में बड़ा आँकड़ा, पिछली बार से फ़र्क़ और पिछले 12 महीने का छोटा ग्राफ़ है।'] },
       { t: '"📊 पूरा ऐप एक नज़र में"', d: ['बिक्री, सर्विस, मुनाफ़ा, कमाई, ख़र्च, parts, पैसा, स्टाफ़ और आगे आने वाले काम के सारे ग्राफ़ यहीं खुले मिलते हैं। किसी ग्राफ़ के नाम पर दबाएँ तो उसका पूरा ब्योरा खुलेगा।'] },
       { t: '"⚠️ अभी ध्यान दें" देखें', d: ['सबसे ज़रूरी काम ऊपर (आज ही), फिर इस हफ़्ते के। दबाएँ तो सीधे उसी काम के पेज पर पहुँचेंगे।'] },
@@ -611,6 +613,34 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
     link: '/meeting',
   },
   {
+    key: 'messages', icon: '📨', title: 'ग्राहकों को SMS, ईमेल, WhatsApp संदेश: सबको एक साथ या अपने-आप',
+    intro: 'रिमाइंडर पेज के ऊपर वाली पट्टी में सब है: सबको भेजें, अपने-आप, Template, नंबर-ईमेल की सूची और भेजे हुए।',
+    before: ['अपने-आप वाले संदेश शुरू में बंद हैं। मालिक चालू करें तभी जाते हैं।', 'ईमेल के लिए Render में Brevo की key और SMS के लिए Fast2SMS की key और DLT की मंज़ूरी चाहिए। WhatsApp बिना किसी तैयारी के चलता है।'],
+    steps: [
+      { t: 'एक ग्राहक को', d: ['रिमाइंडर के कार्ड पर "📧 ईमेल", या ग्राहक के पन्ने पर "✉️ संदेश भेजें"। तैयार संदेश चुनें, फिर WhatsApp, ईमेल या SMS।'] },
+      { t: 'त्योहार या ऑफ़र, सबको एक साथ', d: ['रिमाइंडर → "📣 सबको भेजें" (मालिक)। किसे, क्या और कब चुनें।', 'जिनका ईमेल नहीं, उनकी WhatsApp सूची बनती है: एक बटन दबाएँ, एक को भेजें, अगला नाम सामने।'] },
+      { t: 'अपने-आप भेजना', d: ['रिमाइंडर → "⚡ अपने-आप" (मालिक)। सर्विस, बीमा, उधारी, जन्मदिन, Quotation, त्योहार… जो चाहिए उसका बटन चालू करें, फिर ऊपर वाला बड़ा बटन।'] },
+      { t: 'रोकना', d: ['बड़ा बटन बंद करते ही सब रुक जाता है। किसी एक को "✋ रोकें", किसी ग्राहक को हमेशा के लिए सूची में "🚫"।'] },
+      { t: 'संदेश के शब्द', d: ['"📝 Template" में 23 तैयार संदेश हैं। मालिक ✏️ से बदल सकते हैं, ✨ से AI से लिखवा सकते हैं या अपना नया जोड़ सकते हैं।'] },
+      { t: 'नंबर और ईमेल की सूची', d: ['"📇 नंबर, ईमेल": गाड़ी वाले, सर्विस वाले, Quotation वाले, Showroom आए, उधारी और नॉमिनी, सब अलग-अलग। ईमेल यहीं भरें, मालिक Excel भी उतार सकते हैं।'] },
+      { t: 'किसे क्या गया', d: ['"📜 भेजे हुए": हर संदेश, गया या नहीं, और नहीं गया तो क्यों।'] },
+    ],
+    tips: ['सुबह 10 से शाम 8 के बीच ही जाते हैं, वही संदेश दोबारा नहीं जाता।', 'बधाई और ऑफ़र के ईमेल में "अब न भेजें" का link रहता है। ग्राहक दबाए तो उसे अपने-आप कुछ नहीं जाता।', 'SMS में DLT पर मंज़ूर शब्द ही जा सकते हैं, एक अक्षर बदलने पर भी नई मंज़ूरी चाहिए।'],
+    link: '/reminders?v=tpl',
+  },
+  {
+    key: 'followup', icon: '📞', title: 'Quotation वाले और सर्विस के बाद वाले ग्राहक का follow-up',
+    intro: 'Quotation के 2 दिन बाद और सर्विस के 2 दिन बाद ग्राहक का नाम अपने-आप call की सूची में आ जाता है।',
+    before: [],
+    steps: [
+      { t: 'सूची खोलें', d: ['रिमाइंडर → "📞 Call / काम" → "📋 Quotation" या "⭐ सर्विस के बाद"।'] },
+      { t: 'बात करें', d: ['"📞 Call" या "💬 WhatsApp"। संदेश तैयार मिलता है।'] },
+      { t: 'नतीजा लिखें', d: ['"📝 क्या बात हुई": आने का वादा, नहीं उठाया, रुचि नहीं… और अगली तारीख़। उस दिन नाम फिर आएगा।'] },
+    ],
+    tips: ['Quotation वाला गाड़ी ले ले तो नाम अपने-आप हट जाता है।', 'सर्विस वाले से एक बार बात दर्ज होते ही वह सूची से हट जाता है।'],
+    link: '/reminders?type=call&f=quote',
+  },
+  {
     key: 'birthday', icon: '🎂', title: 'ग्राहक और नॉमिनी के जन्मदिन, WhatsApp पर बधाई',
     intro: 'आज, कल और पूरे साल के जन्मदिन एक पेज पर। एक दबाव से नाम वाला बधाई संदेश WhatsApp में तैयार खुलता है।',
     before: [],
@@ -621,7 +651,7 @@ key: 'reminders', icon: '🔔', title: 'रिमाइंडर: सर्व�
       { t: 'असली जन्मदिन भरें', d: ['जिनकी तारीख़ 1 जनवरी या ख़ाली है, उनके आगे ✏️ से असली तारीख़ भरें। bill की DOB नहीं बदलती।'] },
       { t: 'संदेश बदलें', d: ['मालिक "✏️ संदेश" से शब्द बदल सकते हैं या कोई ऑफ़र जोड़ सकते हैं।'] },
     ],
-    tips: ['आधार में सिर्फ़ साल हो तो तारीख़ 1 जनवरी छपती है, इसलिए उन्हें अलग रखा है और उनके लिए नए साल का संदेश है।', 'नॉमिनी का फ़ोन हमारे पास नहीं होता, इसलिए उनकी बधाई ग्राहक के नंबर पर जाती है।'],
+    tips: ['आधार में सिर्फ़ साल हो तो तारीख़ 1 जनवरी छपती है, इसलिए उन्हें अलग रखा है और उनके लिए नए साल का संदेश है।', 'नॉमिनी का अपना मोबाइल भरा हो तो बधाई सीधे उन्हें जाती है, नहीं तो ग्राहक के नंबर पर।'],
     link: '/birthdays',
   },
   {
@@ -772,6 +802,7 @@ export const FAQS = [
   { q: 'सारी सेटिंग्स कहाँ हैं?', a: 'मेनू में ⚙️ Manage → "सारी सेटिंग्स"। हाज़िरी, GPS, छुट्टी, स्टाफ़ का popup, लक्ष्य, सर्विस की याद, मुहर और login, सब एक जगह। (सिर्फ़ मालिक)', guide: 'settings', link: '/reports?tab=set' },
   { q: 'स्टाफ़ को popup में क्या दिखे, यह कैसे बदलें?', a: 'सारी सेटिंग्स → "👋 स्टाफ़ का popup" → पद चुनें → जो दिखाना हो उस पर टिक लगाएँ। वहीं से सबके लिए संदेश भी लिख सकते हैं।', guide: 'settings', link: '/reports?tab=set&open=popup' },
   { q: 'bill किस तारीख़ में गिना जाता है?', a: 'जिस दिन सर्विस हुई या invoice कटा, उसी दिन में। जिस दिन bill Excel या ऐप में चढ़ाया, उस दिन में नहीं। असली तारीख़ Excel की Record sheet से आती है। bill पर छपी तारीख़ नहीं बदलती।', guide: 'invoices', link: '/invoice-management' },
+  { q: 'पूरे ऐप का सार (summary) एक पन्ने की PDF में कैसे निकालें?', a: 'Dashboard पर सबसे ऊपर "📄 पूरा सार एक पन्ने पर (PDF)" दबाएँ। बिकी और ख़रीदी गाड़ियाँ, EW, सर्विस, parts, कमाई, ख़र्च, मुनाफ़ा या घाटा और महीने-वार हिसाब, सब एक ही पन्ने पर chart के साथ मिलेगा। शुरू से, किसी साल या किसी महीने का भी बनता है। (सिर्फ़ मालिक)', guide: 'dashboard', link: '/dashboard?saar=1' },
   { q: 'Dashboard पर एक साथ सब कुछ कैसे देखें?', a: 'Dashboard में नीचे "▼ सारे विभाग एक साथ खोलें" दबाएँ। हर विभाग का पूरा ब्योरा एक ही पन्ने पर खुल जाएगा।', guide: 'dashboard', link: '/dashboard' },
   { q: 'रिमाइंडर की PDF या table वाली सूची कैसे निकालें?', a: 'रिमाइंडर पन्ने पर ऊपर "📄 PDF" दबाएँ। सर्विस, बीमा, RTO, पैसे, call और parts की अलग-अलग table बनेगी: नाम, फ़ोन, गाड़ी, तारीख़, कितने दिन, और लिखने की जगह। नाम से या तारीख़ से क्रम चुन सकते हैं।', guide: 'reminders', link: '/reminders' },
   { q: 'Price List में फ़ोन पर सारे दाम कैसे देखें?', a: 'Price List खोलें और ऊपर "📇 सारे दाम एक साथ" चुनें। हर गाड़ी के आठों दाम एक डिब्बे में दिखेंगे, दाएँ-बाएँ खिसकाना नहीं पड़ेगा।', guide: 'price-list', link: '/price-list' },
@@ -785,6 +816,14 @@ export const FAQS = [
   { q: 'सर्विस का मुनाफ़ा कैसे गिना जाता है?', a: 'सर्विस bill की रक़म से GST हटाई, फिर उसमें लगे parts की ख़रीद लागत घटाई। लेबर, धुलाई और consumable की कोई ख़रीद नहीं, इसलिए वे पूरे मुनाफ़े में। मैकेनिक का वेतन, किराया और बिजली इसमें नहीं घटते, वे P&L में हैं।', guide: 'veh-sales' },
   { q: 'बाहर की गाड़ियों के ग्राहक (जो हमारे यहाँ से नहीं बिके) कहाँ हैं?', a: 'ग्राहक पेज → "🔧 बाहर की गाड़ियाँ"। सर्विस फ़ॉर्म या जॉब कार्ड में भरते ही वहाँ आ जाती हैं, अलग से जोड़ना नहीं पड़ता।', guide: 'customers' },
   { q: 'ग्राहकों के जन्मदिन कहाँ दिखते हैं?', a: '🎂 जन्मदिन पेज पर (मेनू → ⚡ Smart)। आज वाले Dashboard, Calendar और स्टाफ़ के popup में भी आते हैं। 💬 दबाने से बधाई का संदेश WhatsApp में तैयार खुलता है।', guide: 'birthday' },
+  { q: 'त्योहार की बधाई या ऑफ़र सब ग्राहकों को एक साथ कैसे भेजें?', a: 'रिमाइंडर → "📣 सबको भेजें"। लोग चुनें (गाड़ी ली, सर्विस वाले, Quotation…), "त्योहार की बधाई" या "ऑफ़र" चुनें और लगाएँ। जिनका ईमेल है उन्हें ईमेल जाता है, बाक़ी की WhatsApp सूची बनती है। हर त्योहार पर अपने-आप भेजना हो तो "⚡ अपने-आप" में उस त्योहार का बटन चालू करें।', guide: 'messages', link: '/reminders?v=send' },
+  { q: 'अपने-आप जाने वाले संदेश कैसे बंद करें या रोकें?', a: 'रिमाइंडर → "⚡ अपने-आप" → सबसे ऊपर का बटन बंद करें, उसी पल सब रुक जाता है। सिर्फ़ एक तरह का रोकना हो तो उसी का बटन बंद करें। एक आदमी का रोकना हो तो "✋ रोकें"। भेजी जा रही सूची में "⏸️ रोकें" और "⛔ बंद करें" हैं।', guide: 'messages', link: '/reminders?v=auto' },
+  { q: 'ग्राहक को SMS या ईमेल नहीं जा रहा, क्यों? DLT क्या है?', a: 'रिमाइंडर → "⚡ अपने-आप" में ऊपर "रास्ते" खोलें, वहीं लिखा है क्या बाक़ी है। ईमेल के लिए Render में BREVO_API_KEY और EMAIL_FROM चाहिए। SMS के लिए FAST2SMS_API_KEY, DLT का Entity ID और हर SMS का मंज़ूर Template ID। DLT सरकार का नियम है: दुकान और SMS के शब्द पहले दर्ज कराने पड़ते हैं। तब तक WhatsApp से भेजें।', guide: 'messages', link: '/reminders?v=auto' },
+  { q: 'क्या एक ही Brevo और Fast2SMS key दो ऐप में चल सकती है?', a: 'हाँ। वही key दोनों ऐप के Render Environment में डाल दें। बस हद साझा रहती है: Brevo के मुफ़्त 300 ईमेल रोज़ दोनों ऐप मिलाकर हैं (login का OTP भी इसी में), और Fast2SMS का पैसा एक ही wallet से कटता है।', guide: 'messages', link: '/reminders?v=auto' },
+  { q: 'सब ग्राहकों के मोबाइल नंबर और ईमेल की सूची कहाँ है?', a: 'रिमाइंडर → "📇 नंबर, ईमेल"। गाड़ी वाले, सर्विस वाले, Quotation वाले, Showroom आए, उधारी और नॉमिनी, सबकी सूची अलग-अलग है। एक नंबर एक ही बार गिना जाता है। मालिक "⬇️ Excel" से उतार सकते हैं।', guide: 'messages', link: '/reminders?v=list' },
+  { q: 'ग्राहक का ईमेल या नॉमिनी का मोबाइल कहाँ भरें?', a: 'नई बिक्री और सर्विस के फ़ॉर्म में ईमेल का खाना है, बिक्री फ़ॉर्म में नॉमिनी का मोबाइल भी। पुराने ग्राहक का: उसके पन्ने पर "📇 संपर्क", या रिमाइंडर → "📇 नंबर, ईमेल"। Excel में ईमेल नहीं है, इसलिए इंपोर्ट से नहीं आता।', guide: 'messages', link: '/reminders?v=list' },
+  { q: 'Quotation वाले ग्राहकों का follow-up कहाँ है?', a: 'रिमाइंडर → "📞 Call / काम" → "📋 Quotation"। Quotation के 2 दिन बाद नाम आ जाता है, या जो तारीख़ आपने भरी हो उस दिन। सर्विस के बाद वाले "⭐ सर्विस के बाद" में हैं।', guide: 'followup', link: '/reminders?type=call&f=quote' },
+  { q: 'संदेश का template कैसे बदलें या नया कैसे बनाएँ?', a: 'रिमाइंडर → "📝 Template"। मालिक ✏️ से शब्द बदलें या "➕ नया template" दबाएँ। "✨ लिखवाएँ" से AI लिख देता है। SMS के शब्द बदलने पर DLT की नई मंज़ूरी लेनी पड़ती है।', guide: 'messages', link: '/reminders?v=tpl' },
   { q: 'नॉमिनी का जन्मदिन कहाँ से आता है?', a: 'बिक्री फ़ॉर्म या Excel के Nominee वाले ख़ाने से, जहाँ नाम और रिश्ते के साथ जन्म तारीख़ लिखी होती है।', guide: 'birthday' },
   { q: 'इतने सारे ग्राहकों का जन्मदिन 1 जनवरी क्यों है?', a: 'आधार में सिर्फ़ साल लिखा हो तो तारीख़ 1 जनवरी छपती है। यह असली जन्मदिन अक्सर नहीं होता, इसलिए ऐप इन्हें अलग रखता है। असली तारीख़ पता चले तो ✏️ से भर दें।', guide: 'birthday' },
   { q: 'Google Meet का link कहाँ से लाएँ?', a: 'meet.google.com खोलें → New meeting → "Create a meeting for later" → link copy करके ऐप के 🎥 मीटिंग पेज पर चिपका दें। एक ही बार करना है।', guide: 'meeting' },
@@ -878,8 +917,8 @@ const PATH_GUIDES = [
   ['/data-import', ['import-center', 'invoices']], ['/invoice', ['invoices', 'import-center']], ['/rto', ['rto']], ['/sop', ['sop']],
   ['/attendance-dashboard', ['attendance-dashboard', 'attendance']],
   ['/payments', ['payment-tracker', 'receipt']], ['/received-payments', ['receipt', 'payment-tracker']],
-  ['/documents', ['documents']], ['/reminders', ['reminders', 'notifications']], ['/visitors', ['enquiry']],
-  ['/quotation', ['quotation', 'price-list']], ['/price-list', ['price-list', 'quotation']],
+  ['/documents', ['documents']], ['/reminders', ['reminders', 'messages', 'followup', 'notifications']], ['/visitors', ['enquiry']],
+  ['/quotation', ['quotation', 'followup', 'price-list']], ['/price-list', ['price-list', 'quotation']],
   ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
   ['/chat', ['chat', 'meeting']], ['/meeting', ['meeting', 'chat']], ['/birthdays', ['birthday', 'customers']], ['/pickup-drop', ['pickup']],
@@ -898,7 +937,13 @@ function guidesForPath(path) {
  *   searchHelp('जॉब कार्ड कैसे बनाएँ', '/dashboard')
  *     → [{ kind:'step', guide:'jobcard', step:0, score, title, text, next, link, guideTitle, icon }, …]
  */
+/** 📄 🆕 "पूरे ऐप का सार PDF में", "summary एक पन्ने पर", "dashboard की PDF" → Dashboard का एक पन्ने वाला सार */
+const onePage = q => { const t = ` ${normalize(q)} `, has = l => l.split('|').some(w => t.includes(` ${w} `)); return (has('सार|सारांश|समरी|summary|sumary|samri|saar') && has('pdf|पीडीएफ|पन्ना|पन्ने|पेज|page|पूरा|पूरे|पूरी|pura|poora|शीट|sheet')) || (has('डैशबोर्ड|dashboard') && has('pdf|पीडीएफ')) || (/ (एक|1|ek) (ही |hi )?(पन्ने|पेज|page) /.test(t) && has('पूरा|पूरे|सारा|सारे|सब|हिसाब|हाल|pura|sab|hisab')); };
 export function searchHelp(q, path = '') {
+  const l = findHelp(q, path); if (!onePage(q)) return l;
+  const i = FAQS.findIndex(f => f.link === '/dashboard?saar=1'); return [toAnswer({ kind: 'faq', faq: i }, 99), ...l.filter(a => a.guide !== 'dashboard')].slice(0, 3);
+}
+function findHelp(q, path) {
   const words = [...new Set(tokenize(q))].filter(w => !/^\d+$/.test(w) && !['कैसे', 'kaise', 'kese', 'kaisa', 'how'].includes(w));
   if (!words.length) return [];
   const groups = words.map(expand);
@@ -1241,9 +1286,11 @@ export function parseReportQuestion(q) {
   else if (has(['देना', 'dena']) && has(['किसको', 'किसे', 'कितना', 'कुल', 'kisko', 'kitna', 'kul']) && !has(['बाकी', 'बाक़ी', 'pending', 'ग्राहक', 'customer'])) type = 'salary';
   // "आज कौन आया" = हाज़िरी; "सबसे ज़्यादा सेल किसकी" = leaderboard
   const whoCame = has(['कौन', 'kaun']) && has(['आया', 'आए', 'आई', 'aaya', 'aya', 'aaye']);
-  const topSeller = has(['सबसे', 'sabse', 'top']) && has(['सेल', 'sale', 'बिक्री', 'ज्यादा', 'ज़्यादा', 'zyada']);
+  const whichVeh = / (कौन सी|कौन सा|कौनसी|कौनसा|किस|kaun si|kaunsi|konsi) (गाडी|गाडियां|मॉडल|बाइक|model|gadi|gaadi|bike) /.test(` ${raw} `) && has(['बिकी', 'बिका', 'बिकती', 'बेची', 'बिक', 'biki', 'bikti', 'bika']);      // 🆕 "कौन सी गाड़ी सबसे ज़्यादा बिकी" = मॉडल, स्टाफ़ नहीं
+  const topSeller = !whichVeh && has(['सबसे', 'sabse', 'top']) && has(['सेल', 'sale', 'बिक्री', 'ज्यादा', 'ज़्यादा', 'zyada']);
   const visitorsCame = has(['लोग', 'log', 'विजिटर', 'visitor', 'visitors', 'शोरूम', 'showroom']) && has(['आए', 'आये', 'आया', 'aaye', 'aye', 'aaya']);
   if (type) { /* ऊपर पहचान लिया */ }
+  else if (whichVeh) type = 'sales';
   else if (visitorsCame) type = 'enquiry';
   else if (whoCame || topSeller || leave || late || has(['present'])) type = 'staff';
   const svcWord = has(['सर्विस', 'service', 'servis', 'सर्विसिंग']);
@@ -1281,7 +1328,7 @@ export function parseReportQuestion(q) {
   else if (has(['आज', 'aaj', 'today', 'abhi', 'अभी'])) range = 'today';
   else if (raw.includes('अब तक') || raw.includes('ab tak') || has(['abtak', 'कुल', 'total'])) range = 'all';
 
-  if (svcAsk && !range) range = 'all';
+  if ((svcAsk || (whichVeh && type === 'sales')) && !range) range = 'all';
   const explicitRange = !!range;
   // डिफ़ॉल्ट range — हर type का अपना
   if (!range && type) {
@@ -1319,7 +1366,7 @@ export function parseReportQuestion(q) {
   if (has(['रकम', 'राशि', 'रुपये', 'रुपए', 'amount', 'पैसा', 'पैसे'])) ask.push('amount');
 
   const mine = ['reminders', 'salary', 'staff'].includes(type) && has(['मेरे', 'मेरा', 'मेरी', 'mere', 'mera', 'meri', 'my']);
-  const force = mine || !!svcAsk || words.some(w => FORCE_WORDS.has(w)) || raw.includes('अब तक');
+  const force = mine || !!svcAsk || (whichVeh && type === 'sales') || words.some(w => FORCE_WORDS.has(w)) || raw.includes('अब तक');
   return { type, range, status, force, ask, model, color, explicitRange, part, no, mine };
 }
 
@@ -1334,7 +1381,7 @@ export function parseReportQuestion(q) {
  */
 export function routeQuestion(q, path = '') {
   const data = parseDataQuestion(q);
-  if (data.howto) return { route: 'guide', data };
+  if (data.howto || onePage(q)) return { route: 'guide', data };
   const report = parseReportQuestion(q);
   const hasId = !!(data.digits || data.regNo);
 
@@ -1424,7 +1471,7 @@ const CHIPS = {
   '/payments':         [['किसका पैसा बाक़ी है', 'pending'], ['डिफ़ॉल्टर लिस्ट', 'pending'], ['पेमेंट कैसे जोड़ें', null], ['आज कितना पैसा आया', 'payments']],
   '/received-payments':[['आज कितना पैसा आया', 'payments'], ['इस महीने की वसूली', 'payments'], ['रसीद कैसे बनाएँ', null]],
   '/documents':        [['किसके दस्तावेज़ अधूरे', 'docs'], ['दस्तावेज़ कैसे जोड़ें', null], ['बीमा कैसे भेजें', null]],
-  '/reminders':        [['आज के रिमाइंडर', 'reminders'], ['notification का हाल', 'reminders'], ['इस महीने बीमा ख़त्म', 'insurance'], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue'], ['RTO किसका बाक़ी', 'rto'], ['notification कैसे चालू करें', null]],
+  '/reminders':        [['आज के रिमाइंडर', 'reminders'], ['त्योहार का संदेश सबको कैसे भेजें', null], ['अपने-आप संदेश कैसे रोकें', null], ['notification का हाल', 'reminders'], ['इस महीने बीमा ख़त्म', 'insurance'], ['अगले हफ़्ते सर्विस ड्यू', 'servicedue'], ['RTO किसका बाक़ी', 'rto'], ['notification कैसे चालू करें', null]],
   '/visitors':         [['आज कितनी इंक्वायरी', 'enquiry'], ['फ़ॉलो-अप बाक़ी', 'enquiry'], ['नया lead कैसे जोड़ें', null]],
   '/staff-management': [['आज कौन आया', 'staff'], ['मेरी हाज़िरी', null], ['मेरी सैलरी', 'salary'], ['इस महीने सबसे ज़्यादा सेल किसकी', 'staff'], ['हाज़िरी कैसे लगाएँ', null], ['इंसेंटिव कैसे जोड़ें', null]],
   '/salary-management':[['किसको कितना वेतन देना है', 'salary'], ['इस महीने का ख़र्च', 'expense'], ['कुल किराया कितना देना है', 'salary'], ['सैलरी स्लिप कैसे बनाएँ', null], ['HRA और PF कैसे भरें', null], ['Form 130 कैसे निकालें', null]],
@@ -1434,7 +1481,7 @@ const CHIPS = {
   '/birthdays':        [['आज किसका जन्मदिन है', 'birthday'], ['इस महीने किसके जन्मदिन हैं', 'birthday']],
   '/surana':           [['सुराना को कितना देना है', 'surana'], ['सुराना का Statement कैसे मिलाएँ', null], ['सुराना ने कौन सा पैसा नहीं चढ़ाया', 'surana'], ['EW की छूट सुराना ने पूरी दी या नहीं', null]],
   '/price-list':       [['Price List कैसे import करें', null], ['कोटेशन कैसे बनाएँ', null]],
-  '/quotation':        [['कोटेशन कैसे बनाएँ', null], ['Price List कैसे import करें', null]],
+  '/quotation':        [['कोटेशन कैसे बनाएँ', null], ['Quotation वालों का follow-up कहाँ है', null], ['Price List कैसे import करें', null]],
   '/parts':            [['कौन से पार्ट ख़त्म हैं', 'parts'], ['इस महीने सबसे ज़्यादा कौन सा पार्ट लगा', 'parts'], ['ब्रेक शू कितने बचे', 'parts'], ['पार्ट का स्टॉक कैसे भरें', null]],
 };
 const DEFAULT_CHIPS = [['आज का हाल', 'summary'], ['आज कितनी गाड़ियाँ बिकीं', 'sales'], ['किसका पैसा बाक़ी है', 'pending'], ['किसको कितना वेतन देना है', 'profit'], ['RTO किसका बाक़ी', 'rto'], ['जॉब कार्ड कैसे बनाएँ', null], ['रसीद कैसे बनाएँ', null]];

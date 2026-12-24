@@ -26,8 +26,8 @@ export async function sharePdf(H, rows, title, to) {
   return sendFile(await pdf(H, rows, title, to));
 }
 /** फ़ोन पर सीधे WhatsApp में, laptop पर download */
-export async function sendFile(f) {
-  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Surana मिलान' }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
+export async function sendFile(f, title = 'Surana मिलान') {
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
   put(f, f.name); return '📄 PDF उतर गई';
 }
 /** हर sheet में: गड़बड़ी, हर entry, तारीख़-वार, दाम */
