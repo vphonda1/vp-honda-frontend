@@ -1,9 +1,9 @@
 // ════════════════════════════════════════════════════════════════════════════
-// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|buy|acc|list|moves|vehicles   ?q=   ?part=   ?from=RAJ
-//   📊 डैशबोर्ड · 🔩 Parts ख़रीद · 🎁 Accessories · 📦 stock सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx, BuyBook.jsx)
+// PartsManagement.jsx — 📦 पार्ट्स इन्वेंटरी   (/parts)      ?tab=board|demand|photo|buy|acc|list|moves|vehicles   ?q=   ?part=   ?from=RAJ
+//   📊 डैशबोर्ड · 📝 डिमांड 🆕 · 🏍️ तस्वीर से code 🆕 · 🔩 Parts ख़रीद · 🎁 Accessories · 📦 stock सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx, BuyBook.jsx)
 // ऐप में stock की एक ही संख्या है — फ़ॉर्म, जॉब कार्ड, PDF, Excel, बिक्री सब यही बदलते हैं और यहीं दिखता है.
 // ════════════════════════════════════════════════════════════════════════════
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiPost, apiPut, apiDelete } from '../utils/apiConfig';
 import { openForm } from '../utils/formDock';
@@ -12,10 +12,12 @@ import { checkOwner } from '../utils/authClient';   // 🔐 password सर्�
 import { C, btn, card, chip, fld, topBtn, Err } from '../components/EntryKit';
 import { useInventory, InvBoard, InvMoves, VehicleBook, PartSheet, StateTag, stateOf } from '../components/Inventory';
 import BuyBook from '../components/BuyBook';
+import DemandBook, { useDemand } from '../components/DemandBook';      // 🆕 📝
 import SuranaNote from '../components/SuranaNote';
 
 const CATS = ['Engine', 'Electrical', 'Filters', 'Consumables', 'Brakes', 'Suspension', 'Bearings', 'Tyres', 'Body Parts', 'Hardware', 'Transmission', 'Accessory', 'Other'];
-const TABS = [['board', '📊 डैशबोर्ड'], ['buy', '🔩 Parts ख़रीद'], ['acc', '🎁 Accessories'], ['list', '📦 stock सूची'], ['moves', '🔄 आना-जाना'], ['vehicles', '🏍️ गाड़ी-वार सर्विस']];
+const PartFinder = lazy(() => import('../components/PartFinder'));      // 🆕 🏍️ गाड़ी की तस्वीर पर दबाओ, part code मिले
+const TABS = [['board', '📊 डैशबोर्ड'], ['demand', '📝 डिमांड'], ['photo', '🏍️ तस्वीर से code'], ['buy', '🔩 Parts ख़रीद'], ['acc', '🎁 Accessories'], ['list', '📦 stock सूची'], ['moves', '🔄 आना-जाना'], ['vehicles', '🏍️ गाड़ी-वार सर्विस']];
 const SHOW = [['all', 'सब'], ['out', '✖ ख़त्म'], ['low', '⚠ कम'], ['est', '≈ गिनना बाक़ी'], ['acc', '🎁 Accessories']];
 const PER = 25;
 const blank = { partNo: '', description: '', hsnCode: '', category: '', mrp: '', unitPrice: '', stock: '' };
@@ -24,6 +26,7 @@ const small = { fontSize: 12, color: C.sub };
 export default function PartsManagement({ user }) {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), { data, err, load } = useInventory();
   const tab = TABS.some(t => t[0] === sp.get('tab')) ? sp.get('tab') : 'board';
+  const dem = useDemand(tab === 'board' || tab === 'demand');
   const [q, setQ] = useState(sp.get('q') || ''), [cat, setCat] = useState('All'), [show, setShow] = useState(sp.get('show') || 'all'), [page, setPage] = useState(1);
   const [form, setForm] = useState(null), [msg, setMsg] = useState(''), [open, setOpen] = useState(sp.get('part') || ''), [dir, setDir] = useState('');
   const [isAdmin, setIsAdmin] = useState(user?.role === 'admin');
@@ -59,6 +62,7 @@ export default function PartsManagement({ user }) {
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, #1d4ed8)`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ paddingRight: 54 }}><h1 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>📦 पार्ट्स इन्वेंटरी</h1><div style={{ fontSize: 12, opacity: .9 }}>आया तो +, bill बना तो −. फ़ॉर्म, जॉब कार्ड, PDF, Excel सब यहीं जुड़ते हैं</div></div>
           <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+            <button onClick={() => openForm('demand')} style={topBtn}>📝 डिमांड लिखें</button>
             <button onClick={() => openForm('parts')} style={topBtn}>🔩 Parts की entry</button>
             <button onClick={() => openForm('acc')} style={topBtn}>🎁 Accessories</button>
             <button onClick={() => nav('/data-import')} style={topBtn}>📥 Excel / PDF से लाएँ</button>
@@ -71,10 +75,12 @@ export default function PartsManagement({ user }) {
         </div>
         <Err>{err && `Parts नहीं आए — ${err}`}</Err>
         {msg && <div role="status" style={{ ...card, padding: '9px 11px', fontWeight: 700, fontSize: 13.5, display: 'flex' }}><span style={{ flex: 1 }}>{msg}</span><button onClick={() => setMsg('')} aria-label="हटाएँ" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>✕</button></div>}
-        {!data && !err && <p style={small}>⏳ आ रहा है…</p>}
+        {!data && !err && !['demand', 'photo'].includes(tab) && <p style={small}>⏳ आ रहा है…</p>}
+        {tab === 'demand' && <DemandBook {...dem} />}
+        {tab === 'photo' && <Suspense fallback={<p style={small}>⏳ आ रहा है…</p>}><PartFinder owner={isAdmin} /></Suspense>}
 
         {tab === 'board' && <SuranaNote dept="parts,acc" name="Parts और Accessories" tab="parts" />}
-        {data && tab === 'board' && (data.parts.length || data.recent.length ? <InvBoard data={data} open={setOpen} show={showFrom} />
+        {data && tab === 'board' && (data.parts.length || data.recent.length ? <InvBoard data={data} dem={dem.d} toDemand={v => go('demand', v ? { v } : {})} open={setOpen} show={showFrom} />
           : <section style={card}><b>अभी कोई part नहीं है।</b><p style={small}>इंपोर्ट केंद्र में Veh_Details Excel चुनें — Parts, Accessories और bill एक साथ आ जाएँगे और list अपने-आप बनेगी।</p><button onClick={() => nav('/data-import')} style={btn(C.green)}>📥 इंपोर्ट केंद्र खोलें</button></section>)}
         {(tab === 'buy' || tab === 'acc') && <BuyBook key={tab} kind={tab === 'acc' ? 'acc' : 'parts'} open={setOpen} from={sp.get('from') || ''} pick={f => go(tab, f ? { from: f } : {})} />}
         {tab === 'moves' && <InvMoves key={dir} start={dir} />}

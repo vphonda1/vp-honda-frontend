@@ -5,6 +5,8 @@
 // 🆕 पहले यहाँ सर्विस की 7 तारीख़ें हाथ से भरनी पड़ती थीं और फ़ोन की पुरानी copy दिखती थी. अब सब सर्वर के उसी हिसाब से आता है
 //    जिससे Dashboard, रिमाइंडर और RTO पेज चलते हैं: GET /api/home/customer/:id (utils/pageData.js)
 // ════════════════════════════════════════════════════════════════════════════
+import { ST } from '../utils/demandDoc';      // 🆕 📝
+import { openForm } from '../utils/formDock';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
@@ -64,6 +66,7 @@ export default function CustomerServiceProfile() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, marginRight: 56 }}>
         <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
         <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
+        <button type="button" onClick={() => openForm('demand', new URLSearchParams({ ...(d.kind === 'sale' ? { cid: d.id } : {}), n: d.name, p: p || '', model: c.model || '', reg: c.reg || '', ch: c.chassis || '' }).toString())} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🔩 Part चाहिए</button>
         {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}
       </div>
 
@@ -79,6 +82,8 @@ export default function CustomerServiceProfile() {
         {!noIns && d.ins.left !== null && d.ins.left <= 45 && key && <button type="button" onClick={() => setSheet('renew')} style={{ ...btn('#1d4ed8'), flex: '1 1 150px' }}>🛡️ बीमा renew हुआ</button>}
         {d.rto && !d.rto.done && d.rto.stage !== 'noins' && <button type="button" onClick={() => setSheet('rto')} style={{ ...btn('#7c3aed'), flex: '1 1 150px' }}>🚗 RTO हो गया</button>}
       </div>}
+
+      {d.dem?.length > 0 && <section style={card}><Top right={<button type="button" onClick={() => nav('/parts?tab=demand')} style={{ ...act, padding: '6px 10px' }}>डिमांड सूची</button>}>🔩 इनके माँगे parts</Top>{d.dem.map(x => <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><span style={{ minWidth: 0 }}><b>{x.t}</b>{x.q > 1 ? ` × ${x.q}` : ''}<span style={{ ...small, display: 'block' }}>{[x.code, fmt(x.d)].filter(Boolean).join(' · ')}</span></span><b style={{ color: ST[x.st]?.[1], whiteSpace: 'nowrap' }}>{ST[x.st]?.[0]}</b></div>)}</section>}
 
       {s.next && <section style={{ ...card, borderLeft: `5px solid ${s.next.d < d.today ? BAD : '#0f766e'}` }}>
         <b style={{ fontSize: 15 }}>⏭️ अगली: {nth(s.next.n)}{s.next.kind === 'FREE' ? ' (मुफ़्त)' : ''}</b>

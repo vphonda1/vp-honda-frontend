@@ -105,6 +105,7 @@ function Parts({ d, x }) {
         {d.came.map(c => <Stat key={c.k} l={c.k === 'acc' ? 'Accessories आईं' : 'Parts आए'} v={`${n0(c.q)} नग`} sub={c.v !== undefined ? money(c.v) : ''} to={c.k === 'acc' ? '/parts?tab=acc' : '/parts?tab=buy'} />)}
         <Stat l="ख़त्म" v={d.out} sub={`${n0(d.total)} तरह के parts`} tone={d.out ? BAD : ''} to="/parts?tab=list&show=out" />
         <Stat l="कम बचे" v={d.low} sub="15 दिन से कम चलेंगे" tone={d.low ? '#b45309' : ''} to="/parts?tab=list&show=low" />
+        {d.dem?.n > 0 && <Stat l="📝 ग्राहकों की डिमांड" v={d.dem.n} sub={d.dem.call ? `${d.dem.call} का आ गया, बताना है` : `${d.dem.ask} का मँगाना है`} tone={d.dem.call || d.dem.late ? BAD : '#b45309'} to="/parts?tab=demand" />}
         <Stat l="दुकान में माल" v={money(d.value)} sub="MRP पर" to="/parts" />
       </Grid>
       {d.from?.length > 0 && <><Head right={x.label}>🏪 किससे आया</Head>{d.from.map(f => <Line key={f.k + f.name} name={f.name} sub={`${f.k === 'acc' ? '🎁 Accessories' : '🔩 Parts'} · आख़िरी ${fmt(f.d)}`} right={f.v !== undefined ? <>{money(f.v)}<span style={{ ...small, display: 'block', fontWeight: 500 }}>{n0(f.q)} नग</span></> : `${n0(f.q)} नग`} to={`/parts?tab=${f.k === 'acc' ? 'acc' : 'buy'}&from=${encodeURIComponent(f.name)}`} />)}</>}
