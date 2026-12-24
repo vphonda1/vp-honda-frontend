@@ -10,7 +10,7 @@ import { pageOk } from '../utils/perms';      // 🆕 🔐
 
 const VIEW = {
   sale: lazy(() => import('../pages/SaleFormPage')), service: lazy(() => import('../pages/ServiceFormPage')),
-  visit: lazy(() => import('../pages/VisitFormPage')), parts: lazy(() => import('../pages/StockFormPage')), acc: lazy(() => import('../pages/StockFormPage')),
+  demand: lazy(() => import('../pages/DemandFormPage')), visit: lazy(() => import('../pages/VisitFormPage')), parts: lazy(() => import('../pages/StockFormPage')), acc: lazy(() => import('../pages/StockFormPage')),
 };
 
 export default function FormDock({ user, start, onClose }) {

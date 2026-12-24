@@ -14,7 +14,7 @@ import { small, GOOD, BAD } from './DashKit';
 import SendNow from './ReminderPushButton';
 
 const act = { ...btn('#fff', C.ink, C.line), padding: '7px 11px', fontSize: 13.5, textDecoration: 'none' };
-const GO = { svc: '/reminders?type=service', late: '/reminders?type=service', aft: '/reminders?type=call&f=after', quote: '/reminders?type=call&f=quote', lead: '/visitors', ins: '/reminders?type=insurance-renewal', rto: '/rto', pay: '/payments', book: '/calendar', bday: '/birthdays', kit: '/reminders?type=parts', order: '/parts', stock: '/vehicle-stock', job: '/job-cards', task: '/reminders?type=call&f=work', ok: '/leave' };
+const GO = { svc: '/reminders?type=service', late: '/reminders?type=service', aft: '/reminders?type=call&f=after', quote: '/reminders?type=call&f=quote', lead: '/visitors', ins: '/reminders?type=insurance-renewal', rto: '/rto', pay: '/payments', book: '/calendar', bday: '/birthdays', kit: '/reminders?type=parts', order: '/parts?tab=demand&v=buy', dem: '/parts?tab=demand', stock: '/vehicle-stock', job: '/job-cards', task: '/reminders?type=call&f=work', ok: '/leave' };
 export default function DayPlan() {
   const nav = useNavigate(), [sp] = useSearchParams(), forId = sp.get('for') || '', [who, setWho] = useState(forId), [d, setD] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), pdf = useRef(null), seq = useRef(0);
   useEffect(() => { const my = ++seq.current; pdf.current = null; setErr(''); apiFetch(`/api/home/day${who ? `?for=${encodeURIComponent(who)}` : ''}`).then(x => my === seq.current && setD(x)).catch(e => my === seq.current && setErr(e.status === 404 && !who ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)); }, [who]);
