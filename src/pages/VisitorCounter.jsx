@@ -16,10 +16,11 @@ import { Page, topBtn, Err, F, grid2, today } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, tel, Bars, None, GOOD, BAD, ORANGE } from '../components/DashKit';
 import { Box, Wall } from '../components/DashCharts';
 import BottomSheet from '../components/BottomSheet';
+import { openForm } from '../utils/formDock';
 
 const STAGES = [['new', 'नया', '🆕', '#1d4ed8'], ['contacted', 'बात हुई', '📞', '#0e7490'], ['quoted', 'Quotation दिया', '📄', '#7c3aed'], ['negotiating', 'भाव-ताव', '🤝', '#b45309'], ['won', 'बिक गई', '✅', '#15803d'], ['lost', 'छूट गई', '❌', '#b91c1c']], ST = Object.fromEntries(STAGES.map(s => [s[0], s]));
 const LIVE = ['new', 'contacted', 'quoted', 'negotiating'], LOST = ['दाम ज़्यादा लगा', 'दूसरी company ली', 'दूसरे dealer से ली', 'Finance नहीं हुआ', 'अभी टाल दिया', 'संपर्क नहीं हो रहा', 'अन्य'];
-const WHY = [['Purchase', 'गाड़ी लेनी है'], ['Service', 'सर्विस'], ['Spare Parts', 'Parts'], ['Insurance', 'बीमा'], ['General Inquiry', 'दूसरी बात']], FROM = ['Walk-in', 'Phone', 'WhatsApp', 'जान-पहचान', 'Facebook', 'अन्य'], FROM_HI = { 'Walk-in': 'ख़ुद आए', Phone: 'फ़ोन' };
+const WHY = [['Purchase', 'गाड़ी लेनी है'], ['Service', 'सर्विस'], ['Spare Parts', 'Parts'], ['Insurance', 'बीमा'], ['Look', 'देखने आए'], ['General Inquiry', 'दूसरी बात']], FROM = ['Walk-in', 'Phone', 'WhatsApp', 'जान-पहचान', 'Facebook', 'अन्य'], FROM_HI = { 'Walk-in': 'ख़ुद आए', Phone: 'फ़ोन' };
 const act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 }, sel = { ...fld, marginTop: 0, padding: 8, fontSize: 14 };
 const ist = d => { const t = new Date(d); return Number.isNaN(+t) ? '' : new Date(+t + 330 * 60000).toISOString().slice(0, 10); }, ago = d => Math.max(0, Math.round((Date.parse(today()) - Date.parse(d)) / 864e5));
 const me = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}').name || ''; } catch { return ''; } }, stOf = l => l.stage || (l.converted ? 'won' : 'new'), idOf = l => l.localId || l.id || l._id;
@@ -30,7 +31,7 @@ export default function VisitorCounter() {
   const nav = useNavigate(), owner = isOwner(), who = me(), T = today();
   const [all, setAll] = useState(null), [staff, setStaff] = useState([]), [stage, setStage] = useState('open'), [days, setDays] = useState('all'), [by, setBy] = useState(''), [q, setQ] = useState(''), [open, setOpen] = useState(''), [sheet, setSheet] = useState(null), [msg, setMsg] = useState(''), [n, setN] = useState(20);
   const load = useCallback(() => loadAll('visitors').then(l => { setAll((Array.isArray(l) ? l : []).map(x => ({ ...x, _d: ist(x.visitTime || x.createdAt) }))); return true; }).catch(() => { setAll(a => a || []); return false; }), []);
-  useEffect(() => { load(); apiFetch('/api/staff').then(r => setStaff((Array.isArray(r) ? r : []).filter(s => s.active !== false).map(s => s.name).filter(Boolean))).catch(() => {}); return changedInterval(load); }, [load]);
+  useEffect(() => { load(); apiFetch('/api/staff').then(r => setStaff((Array.isArray(r) ? r : []).filter(s => s.active !== false).map(s => s.name).filter(Boolean))).catch(() => {}); const v = () => { setStage('open'); load(); }; window.addEventListener('vp-visit', v); const off = changedInterval(load); return () => { window.removeEventListener('vp-visit', v); off?.(); }; }, [load]);
   useEffect(() => { setN(20); }, [stage, days, by, q]);
   const L = all || [], late = l => l.nextFollowUp && LIVE.includes(stOf(l)) && l.nextFollowUp < T, dueNow = l => l.nextFollowUp && LIVE.includes(stOf(l)) && l.nextFollowUp <= T;
   const in30 = L.filter(l => l._d && ago(l._d) <= 30), won30 = in30.filter(l => stOf(l) === 'won').length, buy = in30.filter(l => (l.purpose || 'Purchase') === 'Purchase').length;
@@ -46,7 +47,7 @@ export default function VisitorCounter() {
 
   return (
     <Page icon="👁️" title="शोरूम में कौन आया" sub="हर इंक्वायरी का आगे क्या हुआ" color="#7c3aed"
-      right={<><button type="button" onClick={() => setSheet({ k: 'new' })} style={{ ...topBtn, background: '#16a34a' }}>➕ नई इंक्वायरी</button><button type="button" onClick={quick} title="नाम नहीं पूछा, सिर्फ़ गिनती" style={topBtn}>👣 सिर्फ़ गिनती</button></>}>
+      right={<><button type="button" onClick={() => openForm('visit')} style={{ ...topBtn, background: '#16a34a' }}>➕ कौन आया, लिखें</button><button type="button" onClick={quick} title="नाम नहीं पूछा, सिर्फ़ गिनती" style={topBtn}>👣 सिर्फ़ गिनती</button></>}>
       {msg && <div role="status" style={{ fontWeight: 800, marginBottom: 8, color: msg.startsWith('❌ से') ? BAD : GOOD }}>{msg}</div>}
       {!all ? <section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ आ रहा है…</section> : <>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginBottom: 10, marginRight: 56 }}>{tile('आज call', L.filter(dueNow).length, 'due', L.some(dueNow) ? BAD : '')}{tile('चालू', L.filter(l => LIVE.includes(stOf(l))).length, 'open')}{tile('बिक गईं', L.filter(l => stOf(l) === 'won').length, 'won', GOOD)}{tile('छूट गईं', L.filter(l => stOf(l) === 'lost').length, 'lost')}</div>
@@ -75,6 +76,7 @@ export default function VisitorCounter() {
               </div>
               {on && <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 9, paddingTop: 9 }}>
                 {l.notes && <div style={{ fontSize: 13.5, marginBottom: 8 }}>🗣️ {l.notes}</div>}
+                {(l.party || []).length > 0 && <div style={{ fontSize: 13.5, marginBottom: 8 }}>👫 साथ में: {l.party.map((w, i) => <span key={i} style={{ marginRight: 10 }}>{w.name || w.rel}{w.phone && <> <a href={`tel:${w.phone}`} style={{ color: C.blue, fontWeight: 800 }}>{w.phone}</a></>}{w.ok ? ' ✓' : ''}</span>)}</div>}
                 <div style={{ ...small, fontWeight: 800, marginBottom: 4 }}>अब कहाँ तक पहुँची</div><div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>{STAGES.map(([k, t, ic]) => <button key={k} type="button" aria-pressed={k === s[0]} disabled={k === s[0]} onClick={() => move(l, k)} style={{ ...chip(k === s[0]), padding: '6px 9px', fontSize: 12.5 }}>{ic} {t}</button>)}</div>
                 <label style={{ ...small, fontWeight: 800, display: 'block', marginTop: 9 }}>कौन देख रहा है<select value={l.handledBy || ''} onChange={e => save(l, { handledBy: e.target.value }, e.target.value ? `👤 ${e.target.value} को सौंपा` : 'सौंपना हटाया')} style={{ ...sel, marginTop: 3 }}><option value="">किसी को नहीं</option>{[...new Set([l.handledBy, who, ...staff])].filter(Boolean).map(x => <option key={x}>{x}</option>)}</select></label>
                 {(l.followUps || []).length > 0 && <div style={{ marginTop: 9 }}><div style={{ ...small, fontWeight: 800 }}>पिछली बातचीत</div>{[...l.followUps].reverse().map((f, i) => <div key={i} style={{ borderTop: `1px solid ${C.line}`, padding: '5px 0', fontSize: 13 }}><b>{fmt(ist(f.date))}</b> · {(ST[f.outcome] || [])[1] || 'बात हुई'}{f.note && f.note !== '—' ? ` · ${f.note}` : ''}{f.by ? <span style={small}> · {f.by}</span> : ''}</div>)}</div>}
@@ -84,7 +86,6 @@ export default function VisitorCounter() {
         </div>
         {list.length > n && <button type="button" onClick={() => setN(n + 40)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', padding: 13, marginTop: 8 }}>और दिखाएँ ({list.length - n} बाक़ी)</button>}
       </>}
-      {sheet?.k === 'new' && <Fresh who={who} staff={staff} close={() => setSheet(null)} done={t => { setSheet(null); setMsg(t); setStage('open'); load(); }} />}
       {sheet?.k === 'talk' && <Talk l={sheet.l} who={who} close={() => setSheet(null)} save={save} />}
       {sheet?.k === 'lost' && <Lost l={sheet.l} who={who} close={() => setSheet(null)} save={save} />}
     </Page>
@@ -95,26 +96,6 @@ const Pills = ({ v, set, options }) => <div style={{ display: 'flex', flexWrap: 
 const Save = ({ busy, onClick, children }) => <button type="button" onClick={onClick} disabled={busy} style={{ ...btn(C.green), width: '100%', padding: 13, fontSize: 16 }}>{busy ? '⏳…' : children}</button>;
 const plus = n => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
 
-function Fresh({ who, staff, close, done }) {
-  const [f, setF] = useState({ name: '', phone: '', email: '', purpose: 'Purchase', interestedModel: '', budget: '', source: 'Walk-in', handledBy: who, notes: '', nextFollowUp: '' }), S = k => v => setF(x => ({ ...x, [k]: v })), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const go = async () => {
-    if (!f.name.trim()) return setErr('नाम भरें।'); if (f.phone && f.phone.length !== 10) return setErr('मोबाइल 10 अंकों का भरें।'); if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(f.email)) return setErr('ईमेल पता सही लिखें, या ख़ाली छोड़ें।');
-    setBusy(true); setErr(''); const r = await saveOne('visitors', { ...f, name: f.name.trim(), stage: 'new', converted: false, visitTime: new Date().toISOString(), followUps: [] }).catch(() => ({}));
-    if (r.saved || r.queued) return done(`✅ ${f.name.trim()} की इंक्वायरी जुड़ गई`); setErr('सेव नहीं हुआ, फिर कोशिश करें।'); setBusy(false); return undefined;
-  };
-  return (
-    <BottomSheet title="➕ नई इंक्वायरी" close={close}>
-      <div style={grid2}><F l="नाम" need v={f.name} set={S('name')} /><F l="मोबाइल" type="tel" inputMode="numeric" maxLength={10} v={f.phone} set={v => S('phone')(v.replace(/\D/g, ''))} /></div>
-      <F l="ईमेल" type="email" inputMode="email" autoCapitalize="none" v={f.email} set={v => S('email')(v.trim())} />
-      <Pills v={f.purpose} set={S('purpose')} options={WHY} />
-      <div style={grid2}><F l="कौन सी गाड़ी" placeholder="जैसे Shine 100" v={f.interestedModel} set={S('interestedModel')} /><F l="बजट (₹)" inputMode="numeric" v={f.budget} set={v => S('budget')(v.replace(/\D/g, ''))} /></div>
-      <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>कहाँ से</div><Pills v={f.source} set={S('source')} options={FROM.map(x => [x, FROM_HI[x] || x])} />
-      <F l="क्या बात हुई" v={f.notes} set={S('notes')} /><F l="अगली call कब" type="date" min={today()} v={f.nextFollowUp} set={S('nextFollowUp')} /><Pills v={f.nextFollowUp} set={S('nextFollowUp')} options={[[plus(1), 'कल'], [plus(3), '3 दिन बाद'], [plus(7), '7 दिन बाद']]} />
-      <label style={{ fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 10 }}>कौन देखेगा<select value={f.handledBy} onChange={e => S('handledBy')(e.target.value)} style={fld}><option value="">किसी को नहीं</option>{[...new Set([who, ...staff])].filter(Boolean).map(x => <option key={x}>{x}</option>)}</select></label>
-      <Err>{err}</Err><Save busy={busy} onClick={go}>✅ सेव करें</Save>
-    </BottomSheet>
-  );
-}
 function Talk({ l, who, close, save }) {
   const [f, setF] = useState({ note: '', outcome: stOf(l) === 'new' ? 'contacted' : stOf(l), next: '' }), [busy, setBusy] = useState(false);
   const go = () => { setBusy(true); return save(l, { stage: f.outcome, ...(f.outcome === 'won' ? { converted: true, convertedAt: new Date().toISOString() } : {}), nextFollowUp: f.outcome === 'won' ? '' : f.next, followUps: [...(l.followUps || []), { date: new Date().toISOString(), note: f.note || '—', by: who, outcome: f.outcome }] }, f.next ? `✅ दर्ज हुआ, ${fmt(f.next)} को याद आएगी` : '✅ दर्ज हुआ'); };

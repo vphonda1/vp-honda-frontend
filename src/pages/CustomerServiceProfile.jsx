@@ -9,6 +9,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
 import { isOwner } from '../utils/owner';
+import { whoSay } from '../utils/msgText';
 import { NTH, nthName } from '../utils/serviceWork';
 import { Page, topBtn, Err, F, today } from '../components/EntryKit';
 import { C, btn, card, fmt, small, n0, Grid, Stat, None, leftText, tel, GOOD, BAD } from '../components/DashKit';
@@ -16,6 +17,7 @@ import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
 import DobSheet from '../components/DobSheet';
 
+const InviteSheet = lazy(() => import('../components/InviteSheet'));      // 🆕 📱
 const MsgOne = lazy(() => import('../components/MsgOne'));       // 🆕 ✉️
 
 const AMBER = '#b45309';
@@ -58,11 +60,11 @@ export default function CustomerServiceProfile() {
       right={<>{p && <><a href={`tel:${p}`} style={{ ...topBtn, textDecoration: 'none' }}>📞 {p}</a><a href={`https://wa.me/91${p}?text=${encodeURIComponent(waOf(d))}`} target="_blank" rel="noreferrer" style={{ ...topBtn, textDecoration: 'none' }}>💬 WhatsApp</a></>}{owner && d.kind === 'sale' && <button type="button" onClick={() => nav(`/sale-form?id=${d.id}`)} style={topBtn}>✏️ सुधारें</button>}{own2 && <button type="button" onClick={() => setSheet('edit')} style={topBtn}>✏️ सुधारें</button>}</>}>
       <Err>{err}</Err>
       {msg && <div role="status" style={{ ...card, borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 800, color: '#166534' }}>{msg}</div>}
-      {d.phones.length > 1 && <div style={{ fontSize: 13.5, marginBottom: 8 }}>दूसरा नंबर: {d.phones.slice(1).map(x => <a key={x} href={`tel:${x}`} style={{ color: C.blue, fontWeight: 800, marginRight: 10 }}>📞 {x}</a>)}</div>}
+      {d.phones.length > 1 && <div style={{ fontSize: 13.5, marginBottom: 8 }}>दूसरा नंबर: {d.phones.slice(1).map(x => <a key={x} href={`tel:${x}`} style={{ color: C.blue, fontWeight: 800, marginRight: 10 }}>📞 {x}{(() => { const w = (d.two || []).find(z => z.p === x); return w?.who ? ` (${whoSay({ who: w.who, whoN: w.n, rel: w.rel })})` : ''; })()}</a>)}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, marginRight: 56 }}>
         <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
         <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
-        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}
+        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}
       </div>
 
       <Grid min={128}>
@@ -133,6 +135,7 @@ export default function CustomerServiceProfile() {
       <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}{owner && key && !noIns && <button type="button" onClick={() => setSheet('fixins')} style={{ ...act, marginTop: 10 }}>✏️ बीमे की तारीख़ सुधारें</button>}</div></details>
 
       {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
+      {sheet === 'app' && <Suspense fallback={null}><InviteSheet p={p} n={d.name} close={() => setSheet('')} /></Suspense>}
       {sheet === 'msg' && <Suspense fallback={null}><MsgOne who={{ p, n: d.name, e: d.email, veh: c.model, reg: c.reg, stop: d.stop }} start={{ t: s.last ? 'after' : 'thanks', v: { d: s.last?.date || s.next?.d || '' } }} close={() => setSheet('')} done={() => {}} /></Suspense>}
       {/^dob-/.test(sheet) && <DobSheet x={{ id: d.id, w: sheet.slice(4), name: d.bday.find(b => b.w === sheet.slice(4))?.name || d.name, of: sheet === 'dob-n' ? d.name : '' }} close={() => setSheet('')} done={saved} />}
       {sheet === 'edit' && <EditPerson d={d} close={() => setSheet('')} saved={saved} gone={() => nav('/customers?tab=outside')} />}

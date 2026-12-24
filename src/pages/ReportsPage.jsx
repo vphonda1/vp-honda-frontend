@@ -169,7 +169,10 @@ function Remind({ s, saved }) {
 }
 const Notif = () => <div style={{ background: '#0f172a', borderRadius: 12, padding: 8 }}><Suspense fallback={<None>खुल रहा है…</None>}><ReminderHealth /></Suspense></div>;
 const Login = () => <><p style={{ margin: '0 0 9px', lineHeight: 1.55 }}>अपना username, password, ईमेल और फ़ोन बदलें। स्टाफ़ का login स्टाफ़ पेज से ठीक होता है।</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => window.dispatchEvent(new Event('vp-account'))} style={btn(C.navy)}>🔑 मेरा login बदलें</button><a href="/staff-management" style={{ ...btn('#fff', C.ink, C.line), textDecoration: 'none' }}>👔 स्टाफ़ का login</a></div></>;
+const PermsBox = lazy(() => import('../components/PermsBox')), CustSet = lazy(() => import('../components/CustSet')), wait = <None>खुल रहा है…</None>;      // 🆕
 const SETS = [
+  ['perms', '🔐', 'किसको क्या दिखे', s => (s.perms ? `${s.perms.staff.length} कर्मचारी${s.perms.staff.some(x => x.own) ? ` · ${s.perms.staff.filter(x => x.own).map(x => x.name.split(' ')[0]).join(', ')} का अलग` : ' · पद के हिसाब से'}` : 'सर्वर की नई फ़ाइलें चाहिए'), ({ s, saved }) => <Suspense fallback={wait}><PermsBox s={s} saved={saved} /></Suspense>],
+  ['cust', '📱', 'ग्राहक ऐप', () => 'परिचय, group link, बाक़ी पैसे पर क्या छिपे', () => <Suspense fallback={wait}><CustSet /></Suspense>],
   ['att', '🕘', 'हाज़िरी, समय और GPS', s => `${s.att.radius} मीटर · ${s.att.late} के बाद देर · ${s.att.lat ? 'जगह भरी है' : 'जगह नहीं भरी'}`, Att],
   ['leave', '🌴', 'छुट्टी के नियम', s => `${s.leave.manager || 'मैनेजर नहीं'} · बिना मंज़ूरी ₹${s.leave.penalty}`, Leave],
   ['popup', '👋', 'स्टाफ़ का popup और संदेश', s => (s.popup.notice ? `📢 ${s.popup.notice}` : 'किस पद को खुलते ही क्या दिखे'), Popup],
