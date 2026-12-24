@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="hi-IN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>V P HONDA ग्राहक सेवा</title>
+  <meta name="description" content="आपकी Honda की पूरी जानकारी, सर्विस बुकिंग और सीधे V P HONDA से बात" />
+  <meta name="theme-color" content="#c8102e" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="manifest" href="/my/app.webmanifest" />
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="VP Honda सेवा" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="V P HONDA ग्राहक सेवा" />
+  <meta property="og:description" content="आपकी Honda की पूरी जानकारी, सर्विस बुकिंग और सीधे हमसे बात" />
+  <meta property="og:image" content="https://vp-honda-frontend.vercel.app/icons/icon-512x512.png" />
+  <meta name="format-detection" content="telephone=no" />
+  <style>body{margin:0;background:#f4f5f8;font-family:system-ui,sans-serif;color:#17202e}#root:empty::after{content:'V P HONDA खुल रहा है…';display:block;text-align:center;padding-top:40vh;font-size:17px;font-weight:700}</style>
+</head>
+<body>
+  <div id="root"></div>
+  <noscript><p style="padding:40px;text-align:center">इस ऐप के लिए browser में JavaScript चालू करें।</p></noscript>
+  <script>
+    // ऐप की फ़ाइलों के नाम हर upload पर बदलते हैं, इसलिए मुख्य index.html से आज के नाम पढ़कर वही लगाते हैं
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__vpcInstall = e; });
+    if (location.pathname !== '/my/') history.replaceState(null, '', '/my/' + location.search + location.hash);
+    (function load(n) {
+      fetch('/index.html', { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (h) {
+        var d = new DOMParser().parseFromString(h, 'text/html'), s = d.querySelector('script[type="module"][src]'); if (!s) throw 0;
+        d.querySelectorAll('link[rel="modulepreload"]').forEach(function (l) { var k = document.createElement('link'); k.rel = 'modulepreload'; k.href = l.getAttribute('href'); k.crossOrigin = ''; document.head.appendChild(k); });
+        var x = document.createElement('script'); x.type = 'module'; x.crossOrigin = ''; x.src = s.getAttribute('src'); document.body.appendChild(x);
+      }).catch(function () { if (n < 3) setTimeout(function () { load(n + 1); }, 1500); else document.getElementById('root').innerHTML = '<p style="padding:40px 20px;text-align:center;font-size:17px">internet नहीं चल रहा। चालू करके <a href="/my/">दोबारा खोलें</a>।</p>'; });
+    })(0);
+  </script>
+</body>
+</html>

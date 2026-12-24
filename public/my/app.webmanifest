@@ -1,0 +1,18 @@
+{
+  "id": "/my/",
+  "name": "V P HONDA ग्राहक सेवा",
+  "short_name": "VP Honda सेवा",
+  "description": "आपकी Honda, सर्विस और सीधे V P HONDA से बात",
+  "start_url": "/my/",
+  "scope": "/my/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#c8102e",
+  "lang": "hi-IN",
+  "icons": [
+    { "src": "/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
