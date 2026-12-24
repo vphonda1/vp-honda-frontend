@@ -9,6 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
+import ReceiptSheet from '../components/ReceiptSheet';   // 🆕 🧾 डाउन पेमेंट की रसीद
 import VehicleBill from '../components/VehicleBill';   // 🧾 सेव होते ही गाड़ी का Tax Invoice यहीं
 import ItemPick, { Qty } from '../components/ItemPick';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Pick, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId, CopyBtn } from '../components/EntryKit';
@@ -106,7 +107,7 @@ export default function SaleFormPage({ user }) {
     try {
       const { phone2, nomName, nomRel, nomDob, pay, insSame, prefix, ...b } = f;
       const r = await apiPost('/api/entry/sale', { ...b, phone: [f.phone, phone2].filter(Boolean).join('/ '), nomineeName: nomJoin(f), financeCompany: pay === 'CASH' ? 'CASH' : f.financeCompany, disburse: pay === 'CASH' ? 0 : f.disburse, insDate: insSame ? f.invoiceDate : f.insDate });
-      D.clear(); setDone({ ...r, edited: !!f._id }); goTop();
+      D.clear(); setDone({ ...r, edited: !!f._id, got: num(f.downPay), who: { customerId: r.id, customerName: f.customerName, customerPhone: f.phone, vehicleModel: f.vehicleModel, regNo: f.registrationNo || '', receiptDate: f.invoiceDate } }); goTop();
       try { window.dispatchEvent(new Event('dataSync')); } catch { /* */ }
     } catch (e) {
       setErr(e.message); if (e.data?.field) { setBad(e.data.field); goField(e.data.field); }
@@ -248,6 +249,7 @@ function StockPicker({ cars, pick, manual }) {
 
 // ── ✅ सेव के बाद: कहाँ-कहाँ पहुँचा ────────────────────────────────────────────────
 function Done({ d, navigate, fresh, edit }) {
+  const [rc, setRc] = useState(null), [rErr, setRErr] = useState(''), [ask, setAsk] = useState(false), dp = async mode => { setRErr(''); try { setRc(await apiPost('/api/payment-receipts', { formId: `dp-${d.id}-${d.got}`, ...d.who, paymentType: 'downpayment', amount: d.got, paymentMethod: mode, balance: d.done?.due || 0 })); } catch (e) { setRErr(e.message); } };      // 🆕 🧾
   const x = d.done || {};
   const rows = [['✅', 'Vehicle Sales, ग्राहक सूची और Dashboard', d.sNo ? `S No ${d.sNo}` : ''],
     x.stock ? ['✅', 'स्टॉक से हट गई', ''] : ['ℹ️', 'स्टॉक की सूची में यह गाड़ी नहीं मिली', 'स्टॉक की गिनती नहीं बदली'],
@@ -262,6 +264,8 @@ function Done({ d, navigate, fresh, edit }) {
       {rows.map(([i, a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>{i} <b>{a}</b>{b && <div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div>}</div>)}
       {!d.fullChassis && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '8px 10px', fontSize: 13, color: '#854d0e', margin: '6px 0' }}>चेसिस नंबर अभी अधूरा है। Tax Invoice से पहले "सुधारें" में पूरा भरें, या Excel import से अपने-आप आ जाएगा।</div>}
       <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
+      {d.got > 0 && !ask && <button onClick={() => setAsk(true)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }}>🧾 मिले हुए {rs(d.got)} की रसीद (डाउन पेमेंट)</button>}{ask && <div style={{ marginTop: 10 }}><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>{rs(d.got)} कैसे मिले?</div><Seg v="" set={dp} options={[['cash', 'नक़द'], ['upi', 'UPI'], ['neft', 'बैंक'], ['cheque', 'चेक']]} /></div>}{rErr && <div style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13.5, marginTop: 6 }}>⚠️ {rErr}</div>}
+      {rc && <ReceiptSheet r={rc} close={() => setRc(null)} />}
       <div style={{ ...grid2, marginTop: 10 }}>
         <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button>{edit && <button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>}
         <button onClick={() => navigate('/documents')} style={btn('#fff', C.ink, C.line)}>📂 दस्तावेज़ डालें</button>

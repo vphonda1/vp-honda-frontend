@@ -15,7 +15,12 @@ import { StampBox } from '../components/VehicleBill';
 import { C, btn, card, chip, fld, BAD, GOOD, small, None } from '../components/DashKit';
 import { Space, Speed } from '../components/SpaceSpeed';
 
+import SendNow from '../components/ReminderPushButton';
+import { appVer } from '../utils/rightHome';
+
 const ReminderHealth = lazy(() => import('../components/ReminderHealth'));
+// 🆕 ऐप की अपनी ख़राबी और दुकान के बाक़ी काम अलग-अलग: दूसरे वाले ऐप की गड़बड़ी नहीं हैं
+const APP = ['app', 'here'], isApp = x => APP.includes(x.a);
 const LV = { 1: ['ज़रूरी', '#b91c1c', '#fef2f2'], 2: ['ध्यान दें', '#b45309', '#fffbeb'], 3: ['सुझाव', '#1d4ed8', '#eff6ff'] };
 const TABS = [['', '🩺 जाँच'], ['set', '⚙️ सेटिंग्स'], ['tools', '🧰 औज़ार']];
 const clock = ms => new Date(ms).toLocaleTimeString('hi-IN', { hour: 'numeric', minute: '2-digit' });
@@ -58,21 +63,22 @@ function Problem({ x, area, fix, busy, start }) {
     </div>
   );
 }
+const H3 = { fontSize: 16, fontWeight: 900, margin: '14px 0 7px' };
 function Check() {
   const [d, setD] = useState(null), [here, setHere] = useState({ out: [], good: [] }), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [area, setArea] = useState(''), [ok, setOk] = useState(false), [cp, setCp] = useState(false);
   const load = useCallback(async fresh => {
     setBusy(true); setErr(''); const t0 = Date.now();
-    try { const r = await apiFetch(`/api/home/health${fresh ? '?fresh=1' : ''}`), ms = Date.now() - t0; setD(r); setHere(await phoneCheck(r.at, ms)); }
+    try { const r = await apiFetch(`/api/home/health?ver=${appVer()}${fresh ? '&fresh=1' : ''}`), ms = Date.now() - t0; setD(r); setHere(await phoneCheck(r.at, ms)); }
     catch (e) { setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। backend वाली फ़ाइलें GitHub पर डालें और Render का Deploy पूरा होने दें।' : e.message); }
     setBusy(false);
   }, []);
   useEffect(() => { load(false); }, [load]);
   const fix = async what => { setBusy(true); try { const r = await apiPost('/api/home/fix', { what }); setMsg(r.say); await load(true); } catch (e) { setMsg(`⚠️ ${e.message}`); } setBusy(false); };
   const areas = { ...(d?.areas || {}), here: '📱 यह फ़ोन' }, bad = useMemo(() => [...(d?.bad || []), ...here.out].sort((a, b) => a.lv - b.lv), [d, here]), good = [...(d?.good || []), ...here.good];
-  const n = lv => bad.filter(x => x.lv === lv).length, list = area ? bad.filter(x => x.a === area) : bad;
+  const sick = bad.filter(isApp), work = bad.filter(x => !isApp(x)), n = lv => work.filter(x => x.lv === lv).length, sickBig = sick.filter(x => x.lv < 3).length;
   // Claude को भेजने के लिए — ग्राहकों के नाम इसमें नहीं जाते
   const copy = async () => {
-    const t = [`🩺 VP Honda जाँच रिपोर्ट · ${new Date().toLocaleString('hi-IN')}`, `ज़रूरी ${n(1)} · ध्यान दें ${n(2)} · सुझाव ${n(3)}`, '', ...bad.map((x, i) => `${i + 1}. [${LV[x.lv][0]}] ${x.t}\n   क्यों: ${x.why}${x.tech ? `\n   तकनीकी: ${x.tech}` : ''}`), '', `फ़ोन: ${navigator.userAgent}`].join('\n');
+    const t = [`🩺 VP Honda जाँच रिपोर्ट · ${new Date().toLocaleString('hi-IN')}`, `ऐप की गड़बड़ी ${sick.length} · दुकान के बाक़ी काम ${work.length}`, ...[['📱 ऐप की गड़बड़ी', sick], ['📋 दुकान के बाक़ी काम (Excel, bill, parts, पैसा)', work]].flatMap(([h, l]) => ['', `${h}: ${l.length || 'कुछ नहीं ✅'}`, ...l.map((x, i) => `${i + 1}. [${LV[x.lv][0]}] ${x.t}\n   क्यों: ${x.why}${x.tech ? `\n   तकनीकी: ${x.tech}` : ''}`)]), '', `version: ${appVer() || '—'}`, `फ़ोन: ${navigator.userAgent}`].join('\n');
     try { await navigator.clipboard.writeText(t); } catch { const e = document.createElement('textarea'); e.value = t; document.body.appendChild(e); e.select(); document.execCommand('copy'); e.remove(); }
     setCp(true); setTimeout(() => setCp(false), 2500);
   };
@@ -80,15 +86,18 @@ function Check() {
   if (!d) return <div style={{ ...card, textAlign: 'center', padding: 36 }}><b>🩺 पूरे ऐप की जाँच हो रही है…</b><div style={{ ...small, marginTop: 4 }}>सर्वर, data, bill, parts, पैसा, स्टाफ़ और सेटिंग्स</div></div>;
   return (
     <>
-      <section style={{ ...card, borderColor: n(1) ? '#fecaca' : '#bbf7d0' }}>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{n(1) ? `🔴 ${n(1)} ज़रूरी दिक़्क़तें` : bad.length ? '🟡 कोई बड़ी ख़राबी नहीं' : '🟢 सब ठीक है'}</h2>
-        <div style={{ ...small, fontSize: 13.5, marginTop: 3 }}>{bad.length ? `ध्यान देने वाली ${n(2)} · सुझाव ${n(3)} · ठीक ${good.length}` : `${good.length} चीज़ें जाँचीं, सब सही मिलीं।`} · {clock(d.at)} की जाँच</div>
+      <section style={{ ...card, marginRight: 56, borderColor: sickBig ? '#fecaca' : '#bbf7d0' }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{sickBig ? `🔴 ऐप में ${sickBig} गड़बड़ी` : '🟢 ऐप में कोई गड़बड़ी नहीं'}</h2>
+        <div style={{ fontSize: 14.5, marginTop: 4 }}>{work.length ? <>📋 दुकान के <b>{work.length}</b> काम बाक़ी हैं{n(1) ? <>, <b style={{ color: BAD }}>{n(1)} ज़रूरी</b></> : ''}</> : '📋 दुकान का कोई काम बाक़ी नहीं'}</div>
+        <div style={{ ...small, fontSize: 13.5, marginTop: 3 }}>{good.length} चीज़ें ठीक मिलीं · {clock(d.at)} की जाँच</div>
         <div style={{ display: 'flex', gap: 7, marginTop: 10, flexWrap: 'wrap' }}><button type="button" disabled={busy} onClick={() => { setMsg(''); load(true); }} style={btn(C.navy)}>{busy ? 'जाँच हो रही है…' : '🔄 दोबारा जाँचें'}</button><button type="button" onClick={copy} style={btn(cp ? C.green : '#fff', cp ? '#fff' : C.ink, C.line)}>{cp ? '✅ copy हो गई' : '📋 रिपोर्ट copy करें'}</button></div>
         {msg && <div role="status" style={{ marginTop: 8, fontWeight: 800, color: msg.startsWith('⚠️') ? BAD : GOOD }}>{msg}</div>}
         {d.miss?.length > 0 && <None>इन हिस्सों की जाँच नहीं हो पाई: {d.miss.join(', ')}। थोड़ी देर बाद फिर जाँचें।</None>}
       </section>
-      {bad.length > 0 && <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6 }}>{[['', 'सब'], ...Object.entries(areas)].filter(([k]) => !k || bad.some(x => x.a === k)).map(([k, l]) => <button key={k} type="button" aria-pressed={area === k} onClick={() => setArea(k)} style={{ ...chip(area === k), whiteSpace: 'nowrap', flexShrink: 0 }}>{l} {k ? bad.filter(x => x.a === k).length : bad.length}</button>)}</div>}
-      {list.map((x, i) => <Problem key={x.k} start={i < 2} x={x} area={areas[x.a]} fix={fix} busy={busy} />)}
+      {sick.length > 0 && <><h3 style={H3}>📱 ऐप और फ़ोन</h3>{sick.map((x, i) => <Problem key={x.k} start={i < 1 && x.lv < 3} x={x} area={areas[x.a]} fix={fix} busy={busy} />)}</>}
+      {work.length > 0 && <><h3 style={H3}>📋 दुकान के बाक़ी काम</h3><div style={{ ...small, margin: '-3px 0 7px' }}>ये ऐप की ख़राबी नहीं हैं: Excel, bill, parts या पैसे में जो अधूरा है, वह ऐप ढूँढकर बता रहा है।</div>
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6 }}>{[['', 'सब'], ...Object.entries(areas)].filter(([k]) => !k || work.some(x => x.a === k)).map(([k, l]) => <button key={k} type="button" aria-pressed={area === k} onClick={() => setArea(k)} style={{ ...chip(area === k), whiteSpace: 'nowrap', flexShrink: 0 }}>{l} {k ? work.filter(x => x.a === k).length : work.length}</button>)}</div>
+        {(work.some(x => x.a === area) ? work.filter(x => x.a === area) : work).map(x => <Problem key={x.k} start={false} x={x} area={areas[x.a]} fix={fix} busy={busy} />)}</>}
       <section style={card}>
         <button type="button" aria-expanded={ok} onClick={() => setOk(!ok)} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 900, fontSize: 15, cursor: 'pointer', color: C.ink, width: '100%', textAlign: 'left' }}>✅ ये {good.length} चीज़ें ठीक हैं {ok ? '▲' : '▼'}</button>
         {ok && good.map((g, i) => <div key={i} style={{ borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14, marginTop: i ? 0 : 8 }}><span style={{ color: GOOD, fontWeight: 900 }}>✓</span> {g.t} <span style={small}>· {areas[g.a]}</span></div>)}
@@ -146,6 +155,18 @@ function Popup({ s, saved }) {
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}><button type="button" onClick={() => put({ role, list: null }, '✅ शुरू वाला लग गया')} style={btn('#fff', C.ink, C.line)}>शुरू जैसा करें</button>{m && <span role="status" style={{ fontWeight: 800, fontSize: 14, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</span>}</div>
   </>;
 }
+/** 📲 एक-एक रिमाइंडर किसके फ़ोन पर; सुबह की PDF सबको */
+function Remind({ s, saved }) {
+  const R = s.remind || { single: [], now: [], phones: [] }, [m, setM] = useState(''), ppl = [...s.staff, { id: 'admin-1', name: 'मालिक', position: '' }], now = R.now, on = id => R.phones.includes(id);
+  const put = async single => { setM('…'); try { saved(await apiPut('/api/home/settings', { part: 'remind', value: { single } })); setM('✅ सेव हो गया'); } catch (e) { setM(`⚠️ ${e.message}`); } };
+  return <>
+    <div style={{ fontWeight: 900, fontSize: 14.5 }}>🔔 एक-एक ग्राहक वाले रिमाइंडर इनके फ़ोन पर</div><div style={{ ...small, marginBottom: 4 }}>{R.single.length ? 'आपने चुना है।' : now.length ? 'ऐप ने अपने-आप चुना है: प्रिया, नहीं तो रिसेप्शन वाले।' : 'प्रिया या रिसेप्शन का कोई नहीं मिला, इसलिए अभी सबके फ़ोन पर जाते हैं। नीचे से चुनें।'} किसी को सौंपा हुआ काम हमेशा उसी के फ़ोन पर जाता है।</div>
+    {ppl.map(p => <label key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '9px 0', cursor: 'pointer' }}><input type="checkbox" checked={now.includes(p.id)} onChange={() => put(now.includes(p.id) ? now.filter(x => x !== p.id) : [...now, p.id])} style={{ width: 20, height: 20, flexShrink: 0 }} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 14.5 }}>{p.name}</b>{p.position && <span style={small}> · {p.position}</span>}</span><span style={{ fontSize: 12.5, fontWeight: 800, color: on(p.id) ? GOOD : BAD, whiteSpace: 'nowrap' }}>{on(p.id) ? '📲 फ़ोन जुड़ा है' : '📵 फ़ोन नहीं जुड़ा'}</span></label>)}
+    {R.single.length > 0 && <button type="button" onClick={() => put([])} style={{ ...btn('#fff', C.ink, C.line), marginTop: 6 }}>अपने-आप चुनने दें</button>}{m && <div role="status" style={{ fontWeight: 800, fontSize: 14, marginTop: 6, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</div>}
+    <div style={{ fontWeight: 900, fontSize: 14.5, marginTop: 14 }}>📄 आज के काम की PDF, रोज़ सुबह सबको</div><div style={{ ...small, marginBottom: 6 }}>जिनका फ़ोन जुड़ा है उन सबको एक सूचना जाती है। दबाने पर हर एक को साझे बड़े काम और अपने काम दिखते हैं।</div><SendNow />
+    <div style={{ ...small, marginTop: 8, lineHeight: 1.6 }}><b>फ़ोन जोड़ना:</b> उनके फ़ोन में vp-honda-frontend.vercel.app खोलें, उनके login से जाएँ, रिमाइंडर पेज पर "🔔 इस फ़ोन पर चालू करें" दबाएँ।</div>
+  </>;
+}
 const Notif = () => <div style={{ background: '#0f172a', borderRadius: 12, padding: 8 }}><Suspense fallback={<None>खुल रहा है…</None>}><ReminderHealth /></Suspense></div>;
 const Login = () => <><p style={{ margin: '0 0 9px', lineHeight: 1.55 }}>अपना username, password, ईमेल और फ़ोन बदलें। स्टाफ़ का login स्टाफ़ पेज से ठीक होता है।</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => window.dispatchEvent(new Event('vp-account'))} style={btn(C.navy)}>🔑 मेरा login बदलें</button><a href="/staff-management" style={{ ...btn('#fff', C.ink, C.line), textDecoration: 'none' }}>👔 स्टाफ़ का login</a></div></>;
 const SETS = [
@@ -155,6 +176,7 @@ const SETS = [
   ['goal', '🎯', 'बिक्री का लक्ष्य', s => (s.goal.sales ? `महीने में ${s.goal.sales} गाड़ियाँ` : 'नहीं लिखा'), Goal],
   ['service', '🔧', 'सर्विस की याद कब आए', s => `पहली ${s.service.firstDays} दिन / ${s.service.firstKm} KM · फिर ${s.service.gapDays} दिन / ${s.service.gapKm} KM`, Service],
   ['stamp', '🔏', 'bill की मुहर और हस्ताक्षर', s => (s.stamp ? 'लगी है' : 'नहीं डाली'), ({ s, saved }) => <StampBox onChange={x => saved({ ...s, stamp: !!x })} />],
+  ['remind', '📲', 'रिमाइंडर किसके फ़ोन पर', s => (s.remind?.now.length ? `एक-एक: ${s.remind.now.map(id => (id === 'admin-1' ? 'मालिक' : s.staff.find(p => p.id === id)?.name || '')).filter(Boolean).join(', ')} · PDF: सबको` : 'सबके फ़ोन पर'), Remind],
   ['notif', '🔔', 'इस फ़ोन पर रिमाइंडर', () => 'चालू / बंद और असली जाँच', Notif],
   ['login', '🔑', 'login और password', s => (s.mail ? 'OTP ईमेल पर जाती है' : 'OTP ईमेल अभी चालू नहीं'), Login],
 ];

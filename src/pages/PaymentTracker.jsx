@@ -2,6 +2,7 @@
 // PaymentTracker.jsx — 💳 किससे कितना लेना (route: /payments   ?q=फ़ोन या नाम)
 // ════════════════════════════════════════════════════════════════════════════
 // ऊपर chart: कितने दिन से बाक़ी, हर महीने कितना आया, कैसे आया. नीचे हर ग्राहक: call, WhatsApp, "पैसा मिला", तारीख़.
+// 🆕 "पैसा मिला" → खाते में जमा + रसीद उसी समय (WhatsApp / PDF / छापें). पहले से जमा पैसे की रसीद: "खाता" या "आख़िर में कौन दे गया" से.
 // 🆕 बाक़ी दो जगह से आता है और दोनों यहाँ दिखते हैं: खाता (PaymentTracker: बिक्री / सर्विस फ़ॉर्म, EMI, उधारी) और Excel का सर्विस data.
 //    जो रक़म Dashboard और रिमाइंडर में है, वही यहाँ: GET /api/home/payments (utils/pageData.js)
 // ════════════════════════════════════════════════════════════════════════════
@@ -10,7 +11,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut, apiPatch } from '../utils/apiConfig';
 import { isOwner } from '../utils/owner';
 import { waText } from '../utils/reminderText';
-import { Page, topBtn, Err, F, Money, Seg, grid2, num, today } from '../components/EntryKit';
+import { Page, topBtn, Err, F, Money, Seg, grid2, num, today, newId } from '../components/EntryKit';
+import ReceiptSheet from '../components/ReceiptSheet';
 import { C, btn, card, chip, fld, fmt, small, n0, money, Months, None, tel, GOOD, BAD, BLUE, ORANGE } from '../components/DashKit';
 import { Box, Wall, Donut, Legend, SLOT } from '../components/DashCharts';
 import BottomSheet from '../components/BottomSheet';
@@ -31,7 +33,7 @@ export default function PaymentTracker() {
     const t = q.trim().toLowerCase(), k = t.replace(/\D/g, '');
     return (d?.rows || []).filter(r => (show === 'live' ? r.left > 0 : show === 'paid' ? !(r.left > 0) : r.left > 0 && r.b === show) && (!t || `${r.name} ${r.veh}`.toLowerCase().includes(t) || (k.length > 3 && r.ph.includes(k))));
   }, [d, q, show]);
-  const saved = async t => { setSheet(null); setMsg(t); await load(); };
+  const saved = async (t, rc) => { setSheet(rc ? { k: 'rc', rc, note: t } : null); setMsg(t); await load(); };
   const top = d ? d.rows.filter(r => r.left > 0).slice(0, 5) : [], overdue = d ? ['old', 'm3', 'm1'].reduce((s, k) => s + (d.age[k]?.v || 0), 0) : 0, maxA = d ? Math.max(1, ...Object.values(d.age).map(a => a.v)) : 1, modes = (d?.modes || []).map((m, i) => ({ ...m, c: SLOT[i] }));
 
   return (
@@ -52,7 +54,7 @@ export default function PaymentTracker() {
           <Box t="📈 हर महीने कितना पैसा आया" r={d.got.month ? `इस महीने ${rs(d.got.month)}` : ''} wide><Months data={d.months} series={[{ k: 'v', l: 'आया', c: BLUE, cash: true }]} /><div style={{ ...small, marginTop: 4 }}>रसीद और खाते में जमा, दोनों मिलाकर (एक ही पैसा दो बार नहीं)।</div></Box>
           <Box t="👛 कैसे आया" r="अब तक">{modes.length ? <><Donut rows={modes} mid={money(modes.reduce((s, m) => s + m.v, 0))} sub="कुल" /><Legend rows={modes} val={money} /></> : <None>अभी कोई पैसा दर्ज नहीं।</None>}</Box>
           <Box t="🔝 सबसे ज़्यादा किससे" r="">{top.length ? top.map(r => <button key={r.src + r.id} type="button" onClick={() => { setShow('live'); setQ(r.ph || r.name); document.getElementById('vp-pay-list')?.scrollIntoView({ behavior: 'smooth' }); }} style={{ display: 'block', width: '100%', background: 'none', border: 'none', borderTop: `1px solid ${C.line}`, padding: '6px 0', cursor: 'pointer', font: 'inherit', color: C.ink, textAlign: 'left', fontSize: 13 }}><b style={{ display: 'block', overflowWrap: 'anywhere' }}>{r.name}</b><b style={{ color: BAD }}>{rs(r.left)}</b> <span style={{ ...small, color: r.late > 0 ? BAD : C.sub }}>{lateText(r)}</span></button>) : <None>कोई नहीं।</None>}</Box>
-          <Box t="🕘 आख़िर में कौन दे गया" wide>{d.last.length ? d.last.map((g, i) => <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: i ? `1px solid ${C.line}` : 'none', padding: '6px 0', fontSize: 13.5 }}><span style={{ minWidth: 0 }}><b>{g.name || '—'}</b> <span style={small}>{fmt(g.d)} · {g.m} · {g.s}</span></span><b style={{ color: GOOD, whiteSpace: 'nowrap' }}>{rs(g.a)}</b></div>) : <None>अभी कोई पैसा दर्ज नहीं हुआ। नीचे "💵 पैसा मिला" दबाकर या रसीद काटकर दर्ज करें।</None>}</Box>
+          <Box t="🕘 आख़िर में कौन दे गया" wide>{d.last.length ? d.last.map((g, i) => <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderTop: i ? `1px solid ${C.line}` : 'none', padding: '6px 0', fontSize: 13.5 }}><span style={{ minWidth: 0 }}><b>{g.name || '—'}</b> <span style={small}>{fmt(g.d)} · {g.m}</span><br /><b style={{ color: GOOD }}>{rs(g.a)}</b></span>{(g.rc || g.e) && <button type="button" onClick={() => setSheet({ k: 'rc', ...(g.rc ? { id: g.rc } : { entry: { trackerId: g.t, entryId: g.e } }) })} aria-label={`${g.name} की रसीद`} style={{ ...act, padding: '7px 10px', whiteSpace: 'nowrap' }}>🧾 {g.rc ? 'रसीद' : 'रसीद बनाएँ'}</button>}</div>) : <None>अभी कोई पैसा दर्ज नहीं हुआ। नीचे "💵 पैसा मिला" दबाकर या रसीद काटकर दर्ज करें।</None>}</Box>
         </Wall>
 
         <div id="vp-pay-list" style={{ scrollMarginTop: 70 }}>
@@ -81,7 +83,8 @@ export default function PaymentTracker() {
       </>}
       {sheet?.k === 'pay' && <Pay r={sheet.r} close={() => setSheet(null)} saved={saved} />}
       {sheet?.k === 'date' && <Due r={sheet.r} close={() => setSheet(null)} saved={saved} />}
-      {sheet?.k === 'more' && <Book r={sheet.r} owner={owner} close={() => setSheet(null)} saved={saved} />}
+      {sheet?.k === 'more' && <Book r={sheet.r} owner={owner} close={() => setSheet(null)} saved={saved} bill={x => setSheet({ k: 'rc', ...x })} />}
+      {sheet?.k === 'rc' && <ReceiptSheet r={sheet.rc} id={sheet.id} entry={sheet.entry} note={sheet.note} made={load} close={() => setSheet(null)} />}
       {sheet?.k === 'new' && <Fresh close={() => setSheet(null)} saved={saved} />}
     </Page>
   );
@@ -92,23 +95,25 @@ const Save = ({ busy, onClick, children }) => <button type="button" onClick={onC
 const who = r => ({ customerName: r.name, phone: r.ph, ...(r.cid ? { customerId: r.cid } : {}) }), sd = r => `/api/service-data/${encodeURIComponent(r.id)}`;
 
 function Pay({ r, close, saved }) {
-  const [f, setF] = useState({ amount: String(r.emi ? Math.min(r.emi.a, r.left) : r.left), date: today(), mode: 'cash', note: '' }), S = k => v => setF(x => ({ ...x, [k]: v })), { err, setErr, busy, run } = useRun(), got = num(f.amount), rest = Math.max(0, r.left - got);
+  const [formId] = useState(newId), [f, setF] = useState({ amount: String(r.emi ? Math.min(r.emi.a, r.left) : r.left), date: today(), mode: 'cash', note: '', type: r.emi ? 'emi' : /down/i.test(r.note || '') ? 'downpayment' : 'other' }), S = k => v => setF(x => ({ ...x, [k]: v })), { err, setErr, busy, run } = useRun(), got = num(f.amount), rest = Math.max(0, r.left - got);
   const go = () => {
     if (!(got > 0)) return setErr('कितना पैसा मिला, लिखें।');
     if (got > r.left) return setErr(`${rs(r.left)} ही बाक़ी है, इससे ज़्यादा नहीं लिख सकते।`);
     return run(async () => {
-      if (r.src === 'pt') await apiPost(`/api/payment-tracker/${r.id}/payment`, { amount: got, date: f.date, mode: f.mode, note: f.note, receivedBy: me() });
-      else { await apiPut(sd(r), { ...who(r), pendingAmount: rest, paymentReceivedDate: rest ? '' : f.date }); await apiPost('/api/follow-ups', { reminderId: `pay-${r.id}`, customerName: r.name, phone: r.ph, regNo: r.id, date: new Date().toISOString(), status: 'done', note: `${rs(got)} मिला (${modeName(f.mode)})${f.note ? ` · ${f.note}` : ''}`, by: me() || 'Admin' }).catch(() => {}); }
-      await saved(`✅ ${r.name}: ${rs(got)} जमा${rest ? `, अभी ${rs(rest)} बाक़ी` : ', पूरा हिसाब चुक गया'}।`);
+      const [veh, reg] = String(r.veh || '').split(' · ');      // एक ही बार में: खाते में जमा + रसीद
+      const rc = await apiPost('/api/payment-receipts', { formId, link: true, ...(r.src === 'pt' ? { trackerId: r.id } : { sdKey: r.id }), customerId: r.cid || '', customerName: r.name, customerPhone: r.ph, vehicleModel: veh || '', regNo: reg || '', paymentType: f.type, amount: got, paymentMethod: f.mode, receiptDate: f.date, notes: f.note, ...(r.emi ? { installmentLabel: `${r.emi.paid + 1}/${r.emi.n}`, emiAmount: r.emi.a, financer: r.emi.bank } : {}) });
+      if (r.src !== 'pt') { await apiPost('/api/follow-ups', { reminderId: `pay-${r.id}`, customerName: r.name, phone: r.ph, regNo: r.id, date: new Date().toISOString(), status: 'done', note: `${rs(got)} मिला (${modeName(f.mode)})${f.note ? ` · ${f.note}` : ''}`, by: me() || 'Admin' }).catch(() => {}); }
+      await saved(`✅ ${r.name}: ${rs(got)} जमा${rest ? `, अभी ${rs(rest)} बाक़ी` : ', पूरा हिसाब चुक गया'}। रसीद बन गई।`, rc);
     });
   };
   return (
     <BottomSheet title={`💵 ${r.name}`} close={close}>
       <div style={{ ...small, marginBottom: 8 }}>अभी बाक़ी <b style={{ color: BAD }}>{rs(r.left)}</b></div>
       <Money l="कितना मिला (₹)" need v={f.amount} set={S('amount')} /><Seg v={f.mode} set={S('mode')} options={MODES} />
+      {!r.emi && <><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4 }}>रसीद में क्या लिखें</div><Seg v={f.type} set={S('type')} options={[['downpayment', 'डाउन पेमेंट'], ['other', 'बाक़ी पैसा']]} /></>}
       <div style={grid2}><F l="तारीख़" type="date" max={today()} v={f.date} set={S('date')} /><F l="कुछ लिखना हो" v={f.note} set={S('note')} maxLength={120} /></div>
       {got > 0 && got <= r.left && <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 10, color: rest ? AMBER : GOOD }}>{rest ? `इसके बाद ${rs(rest)} बाक़ी रहेगा` : 'पूरा हिसाब चुक जाएगा ✅'}</div>}
-      <Err>{err}</Err><Save busy={busy} onClick={go}>✅ जमा करें</Save>
+      <Err>{err}</Err><Save busy={busy} onClick={go}>✅ जमा करें और रसीद बनाएँ</Save>
     </BottomSheet>
   );
 }
@@ -118,14 +123,14 @@ function Due({ r, close, saved }) {
   return <BottomSheet title={`📅 ${r.name} कब देगा?`} close={close}><F l="नई तारीख़" type="date" min={today()} v={v} set={setV} /><Err>{err}</Err><Save busy={busy} onClick={go}>✅ सेव करें</Save></BottomSheet>;
 }
 /** खाता: जमा की पूरी सूची. बदलना और हटाना सिर्फ़ मालिक */
-function Book({ r, owner, close, saved }) {
+function Book({ r, owner, close, saved, bill }) {
   const [f, setF] = useState({ name: r.name, ph: r.ph, total: String(r.total), note: r.note }), S = k => v => setF(x => ({ ...x, [k]: v })), { err, busy, run } = useRun(), url = `/api/payment-tracker/${r.id}`;
   const edit = () => run(async () => { const t = num(f.total); await apiPatch(url, { customerName: f.name.trim() || r.name, customerPhone: f.ph, notes: f.note, ...(r.emi ? {} : { pendingAmount: t, status: t <= r.paid ? 'completed' : r.st === 'defaulted' ? 'defaulted' : 'active' }) }); await saved('✅ खाता बदल गया'); });
   return (
     <BottomSheet title={`📒 ${r.name}`} close={close}>
       <b style={{ fontSize: 14 }}>अब तक जमा {rs(r.paid)}</b>
       {!r.entries.length && <None>अभी कुछ जमा नहीं हुआ।</None>}
-      {r.entries.map((e, i) => <div key={e.id || i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><span><b style={{ color: GOOD }}>{rs(e.a)}</b> · {fmt(e.d)} · {modeName(e.m)}<div style={small}>{[e.note, e.by].filter(Boolean).join(' · ')}</div></span>{owner && e.id && <button type="button" disabled={busy} aria-label={`${rs(e.a)} की entry हटाएँ`} onClick={() => window.confirm(`${rs(e.a)} की यह entry हटाएँ?`) && run(async () => { await apiFetch(`${url}/payment/${e.id}`, { method: 'DELETE' }); await saved('entry हट गई, बाक़ी फिर बढ़ गया'); })} style={{ ...act, color: BAD, padding: '5px 9px' }}>🗑️</button>}</div>)}
+      {r.entries.map((e, i) => <div key={e.id || i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderTop: `1px solid ${C.line}`, padding: '7px 0', fontSize: 14 }}><span><b style={{ color: GOOD }}>{rs(e.a)}</b> · {fmt(e.d)} · {modeName(e.m)}<div style={small}>{[e.note, e.by].filter(Boolean).join(' · ')}</div></span>{e.id && <button type="button" onClick={() => bill(e.rc ? { id: e.rc } : { entry: { trackerId: r.id, entryId: e.id } })} aria-label={`${rs(e.a)} की रसीद`} style={{ ...act, marginLeft: 'auto', padding: '7px 10px', whiteSpace: 'nowrap' }}>🧾 {e.rc ? 'रसीद' : 'रसीद बनाएँ'}</button>}{owner && e.id && <button type="button" disabled={busy} aria-label={`${rs(e.a)} की entry हटाएँ`} onClick={() => window.confirm(`${rs(e.a)} की यह entry हटाएँ?${e.rc ? `\n\nइसकी रसीद ${e.no} भी हटेगी।` : ''}`) && run(async () => { await apiFetch(`${url}/payment/${e.id}`, { method: 'DELETE' }); await saved('entry हट गई, बाक़ी फिर बढ़ गया'); })} style={{ ...act, color: BAD, padding: '5px 9px' }}>🗑️</button>}</div>)}
       {owner && <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 8, paddingTop: 10 }}>
         <div style={grid2}><F l="नाम" v={f.name} set={S('name')} /><F l="मोबाइल" type="tel" v={f.ph} set={S('ph')} /></div>{!r.emi && <Money l="कुल कितना लेना था (₹)" v={f.total} set={S('total')} />}<F l="नोट" v={f.note} set={S('note')} />
         <Err>{err}</Err><Save busy={busy} onClick={edit}>✅ बदलाव सेव करें</Save>

@@ -11,11 +11,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, apiFetch, apiPost } from '../utils/apiConfig';
+import ReceiptSheet from '../components/ReceiptSheet';      // 🆕 🧾
+import Sheet from '../components/BottomSheet';      // 🆕 सबकी एक ही खिड़की: एक बंद होकर दूसरी खुले तो दूसरी बंद नहीं होती
 import { changedInterval } from '../utils/pollControl';
 import { isRealRegNo } from '../utils/vehicleIdentity';
 import { PRIORITY } from '../utils/reminderEngine';
 import { waText, partsText } from '../utils/reminderText';
-import { C, btn, card, chip, fld, grid2, linkBtn, topBtn, fmt, rs, today, Page, F, Err } from '../components/EntryKit';
+import { C, btn, card, chip, fld, grid2, linkBtn, topBtn, fmt, rs, today, newId, Page, F, Err } from '../components/EntryKit';
 import { reminderSets, reminderHtml, reminderPdf, WHEN as PDF_WHEN } from '../utils/reminderPdf';   // 🆕 📄 category-वार PDF
 import { saveFile } from '../utils/taxInvoice';
 import ReminderHealth from '../components/ReminderHealth';
@@ -45,24 +47,6 @@ const nth = n => (n ? `${n}${['st', 'nd', 'rd'][n - 1] || 'th'}` : '');
 const addDays = n => new Date(Date.parse(today()) + n * 864e5).toISOString().slice(0, 10);
 const small = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13, minHeight: 38 }, sm9 = { ...small, padding: '8px 8px' };
 
-/** नीचे से खुलने वाली खिड़की. फ़ोन का Back पहले इसे बंद करता है, पेज नहीं */
-function Sheet({ title, close, children }) {
-  const out = useRef(close); out.current = close;
-  useEffect(() => {
-    document.body.setAttribute('data-vp-modal-open', '1'); window.history.pushState({ vpOverlay: true }, '');
-    const pop = () => out.current(); window.addEventListener('popstate', pop);
-    return () => { window.removeEventListener('popstate', pop); document.body.removeAttribute('data-vp-modal-open'); if (window.history.state?.vpOverlay) window.history.back(); };
-  }, []);
-  return (
-    <div onClick={close} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.6)', zIndex: 9990, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-      <div role="dialog" aria-label={title} onClick={e => e.stopPropagation()} style={{ background: '#fff', color: C.ink, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '18px 18px 0 0', padding: '14px 14px 26px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}><b style={{ fontSize: 17 }}>{title}</b><button onClick={close} aria-label="बंद करें" style={{ ...small, padding: '6px 12px' }}>✕</button></div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function Due({ d }) {
   const [bg, fg, a, b] = d === null || d === undefined ? ['#fef3c7', '#92400e', '?', 'तारीख़ नहीं'] : d < 0 ? ['#fee2e2', '#b91c1c', -d, 'दिन निकले'] : d === 0 ? ['#dc2626', '#fff', 'आज', ''] : d <= 3 ? ['#ffedd5', '#9a3412', d, 'दिन बाक़ी'] : ['#ecfdf5', '#166534', d, 'दिन बाक़ी'];
   return <span style={{ background: bg, color: fg, borderRadius: 10, padding: '5px 9px', textAlign: 'center', lineHeight: 1.1, minWidth: 58, flexShrink: 0 }}><b style={{ fontSize: 19, display: 'block' }}>{a}</b>{b && <span style={{ fontSize: 11.5, fontWeight: 700 }}>{b}</span>}</span>;
@@ -85,7 +69,7 @@ function Facts({ r, names }) {
   return <div style={{ fontSize: 13.5, margin: '6px 0 2px' }}>{L.map(([a, b, col], i) => <div key={i} style={{ display: 'flex', gap: 8, padding: '1.5px 0' }}>{a && <span style={{ color: C.sub, minWidth: 98, flexShrink: 0 }}>{a}</span>}<span style={{ fontWeight: 700, color: col || C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{b}</span></div>)}</div>;
 }
 
-const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.need === 'ins' ? 'बीमा कराना है' : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? 'पैसा बाक़ी' : String(r.title || '').replace(/^(📅|📞|👤|📌|📋|⭐)\s*/u, ''));
+const titleOf = r => (r.type === 'service' && r.source === 'auto' ? `${r.serviceType ? `${r.serviceType} सर्विस` : 'अगली सर्विस'}` : r.type === 'insurance-renewal' ? (r.daysRemaining < 0 ? 'बीमा ख़त्म हो गया' : 'बीमा ख़त्म होने वाला है') : r.need === 'ins' ? 'बीमा कराना है' : r.type === 'insurance' ? 'RTO बाक़ी' : r.type === 'payment' && r.source !== 'manual' ? (r.emi ? `EMI किस्त ${r.emi}` : 'पैसा बाक़ी') : String(r.title || '').replace(/^(📅|📞|👤|📌|📋|⭐)\s*/u, ''));
 
 export default function RemindersPage(p) {
   const [sp] = useSearchParams(), v = sp.get('v');
@@ -155,7 +139,7 @@ function Reminders({ user }) {
   const del = r => window.confirm(`"${r.title}" हमेशा के लिए मिटाएँ?`) && act(r, () => apiFetch(`/api/reminders/${r.mongoId}`, { method: 'DELETE' }), '🗑️ मिटा दिया');
 
   const done = (r, f) => act(r, async () => {
-    let note = f.note || '';
+    let note = f.note || '', rc = null;
     if (r.source === 'lead') await track('visitors', r.leadId, { nextFollowUp: '', followUps: [...(r.leadFollowUps || []), { date: new Date().toISOString(), note: note || 'call हुई', by: me, outcome: 'contacted' }] });
     else if (r.source === 'quote') { await apiPost('/api/msg/quote', { id: r.quoteId, status: 'called', note }); await addLog(r, 'called', note || 'बात हुई'); }
     else if (r.source === 'booking') await track('appointments', r.bookingId, { status: 'done' });
@@ -163,15 +147,14 @@ function Reminders({ user }) {
     else if (r.type === 'service') { await apiPost(`${sd(r)}/visit`, { date: f.date, km: f.km, n: f.n, note, who: who(r) }); note = `सर्विस हुई${f.km ? ` · ${km(f.km)}` : ''}${note ? ` · ${note}` : ''}`; }
     else if (r.type === 'payment') {
       const got = Number(f.amount) || 0; if (!(got > 0)) throw new Error('कितना पैसा मिला, लिखें।');
-      if (r.trackerId) await apiPost(`/api/payment-tracker/${r.trackerId}/payment`, { amount: got, date: f.date, mode: f.mode, note: note || 'रिमाइंडर पेज से', receivedBy: me });
-      else { const rest = Math.max(0, (r.amount || 0) - got); await put(sd(r), { ...who(r), pendingAmount: rest, paymentReceivedDate: rest ? '' : f.date }); }
-      note = `${rs(got)} मिला${note ? ` · ${note}` : ''}`;
+      rc = await apiPost('/api/payment-receipts', { formId: f.formId, link: true, ...(r.trackerId ? { trackerId: r.trackerId } : { sdKey: r.regNo }), customerId: r.customerId || '', customerName: r.customerName, customerPhone: ten(r.customerPhone), vehicleModel: r.vehicle || '', regNo: isRealRegNo(r.regNo) ? r.regNo : '', paymentType: r.emi ? 'emi' : /down/i.test(r.description || '') ? 'downpayment' : 'other', amount: got, paymentMethod: f.mode, receiptDate: f.date, notes: note });      // 🆕 खाते में जमा + रसीद एक साथ
+      note = `${rs(got)} मिला · रसीद ${rc.receiptNumber}${note ? ` · ${note}` : ''}`;
     } else if (r.need === 'ins') { if (r.rtoId) await apiPost(`/api/rto/${r.rtoId}/insured`, { date: f.date }); else await put(sd(r), { ...who(r), insuranceStartDate: f.date }); note = `बीमा हुआ · ${fmt(f.date)}`; }
     else if (r.type === 'insurance') { if (r.rtoId) await apiPost(`/api/rto/${r.rtoId}/done`, { date: f.date, regNo: f.reg, by: me, note }); else await put(sd(r), { ...who(r), rtoDoneDate: f.date }); note = `RTO हुआ${f.reg ? ` · ${f.reg}` : ''}`; }
     else if (r.type === 'insurance-renewal') { await put(sd(r), { ...who(r), insuranceStartDate: f.date, insuranceRenewed: false }); note = `बीमा renew · ${fmt(f.date)} से`; }
     else await state(r, { closedAt: new Date().toISOString(), reason: 'पूरा हुआ' });
     if (r.source === 'auto' || r.source === 'tracker') await addLog(r, 'done', note);
-    setSheet(null);
+    setSheet(rc ? { kind: 'rc', rc } : null);
   }, '✅ दर्ज हो गया');
 
   const called = (r, f) => act(r, async () => {
@@ -229,7 +212,7 @@ function Reminders({ user }) {
             {open && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', background: C.soft, borderRadius: 10, padding: 8, marginBottom: 6 }}>
               {r.type === 'service' && r.source === 'auto' && <button onClick={() => nav(`/service-form?q=${encodeURIComponent(isRealRegNo(r.regNo) ? r.regNo : ten(r.customerPhone))}`)} style={small}>🧾 सर्विस फ़ॉर्म (parts, bill)</button>}
               {owner && r.type === 'insurance-renewal' && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ बीमा की तारीख़ सुधारें</button>}
-              {r.type === 'payment' && r.source !== 'manual' && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ देने की तारीख़</button>}
+              {r.type === 'payment' && r.source !== 'manual' && !r.emi && <button onClick={() => setSheet({ kind: 'date', r })} style={small}>✏️ देने की तारीख़</button>}
               {r.type === 'payment' && <button onClick={() => nav('/payments')} style={small}>💳 Payments पेज</button>}
               {r.type === 'insurance' && <button onClick={() => nav('/rto')} style={small}>🚗 RTO पेज</button>}
               {r.source === 'lead' && <button onClick={() => nav('/visitors')} style={small}>👤 पूछताछ खोलें</button>}
@@ -301,7 +284,7 @@ function Reminders({ user }) {
         {groups.length > n && <button onClick={() => setN(n + 20)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', padding: 13 }}>और दिखाएँ ({groups.length - n} ग्राहक बाक़ी)</button>}
       </>}
 
-      {owner && D && <div style={{ ...card, marginTop: 14 }}><b style={{ fontSize: 14 }}>👑 मालिक के लिए</b><div style={{ margin: '8px 0' }}><ReminderPushButton label="सबसे ज़रूरी 5 काम सबके फ़ोन पर भेजें" reminders={live.filter(r => r.notifiable)} /></div><button onClick={tidy} style={linkBtn}>🧹 दोहरे सर्विस record जोड़ें</button></div>}
+      {owner && D && <div style={{ ...card, marginTop: 14 }}><b style={{ fontSize: 14 }}>👑 मालिक के लिए</b><div style={{ margin: '8px 0' }}><ReminderPushButton /></div><button onClick={tidy} style={linkBtn}>🧹 दोहरे सर्विस record जोड़ें</button></div>}
 
       {sheet?.kind === 'done' && <DoneSheet r={sheet.r} close={() => setSheet(null)} save={done} busy={!!busy} />}
       {sheet?.kind === 'call' && <CallSheet r={sheet.r} close={() => setSheet(null)} save={called} busy={!!busy} />}
@@ -309,6 +292,7 @@ function Reminders({ user }) {
       {sheet?.kind === 'date' && <Sheet title={sheet.r.type === 'payment' ? '✏️ पैसा कब देंगे?' : '✏️ बीमा किस तारीख़ से शुरू हुआ?'} close={() => setSheet(null)}><DateOnly v={sheet.r.type === 'payment' ? sheet.r.dueDate : sheet.r.insuranceStartDate} save={d => fixDate(sheet.r, d)} /></Sheet>}
       {sheet?.kind === 'log' && <Sheet title={`📝 ${sheet.r.customerName}`} close={() => setSheet(null)}>{[...(log[sheet.r.id] || [])].reverse().map((l, i) => <div key={i} style={{ borderTop: i ? `1px dashed ${C.line}` : 'none', padding: '8px 0', fontSize: 14 }}><b>{callName(l.status)}</b> <span style={{ color: C.sub }}>· {fmt(String(l.date).slice(0, 10))}{l.by ? ` · ${l.by}` : ''}</span>{l.note && l.note !== '—' && <div>{l.note}</div>}{l.nextCallDate && <div style={{ color: C.amber }}>अगली बात: {fmt(String(l.nextCallDate).slice(0, 10))}</div>}</div>)}</Sheet>}
       {sheet?.kind === 'msg' && <Suspense fallback={null}><MsgOne who={{ p: ten(sheet.r.customerPhone), n: sheet.r.customerName, veh: sheet.r.vehicle, reg: isRealRegNo(sheet.r.regNo) ? sheet.r.regNo : '' }} start={sheet.start} close={() => setSheet(null)} done={ch => addLog(sheet.r, ch === 'wa' ? 'whatsapp' : ch, 'संदेश भेजा').then(load).catch(() => {})} /></Suspense>}
+      {sheet?.kind === 'rc' && <ReceiptSheet r={sheet.rc} note={`✅ ${rs(sheet.rc.amount)} जमा हो गया, रसीद बन गई।`} close={() => setSheet(null)} />}
       {sheet?.kind === 'pdf' && D && <PdfSheet D={D} tab={tab} close={() => setSheet(null)} />}
       {sheet?.kind === 'add' && <AddSheet staff={staff} close={() => setSheet(null)} save={add} busy={!!busy} />}
     </Page>
@@ -349,7 +333,7 @@ function PdfSheet({ D, tab, close }) {
 
 function DoneSheet({ r, close, save, busy }) {
   const auto = r.source === 'auto' || r.source === 'tracker', svc = auto && r.type === 'service', pay = auto && r.type === 'payment', insDo = auto && r.need === 'ins', rto = auto && r.type === 'insurance' && !insDo, ins = auto && r.type === 'insurance-renewal';
-  const [f, setF] = useState({ date: today(), km: '', n: r.serviceNo || 0, amount: pay ? String(r.amount || '') : '', mode: 'cash', reg: '', note: '' }), set = o => setF({ ...f, ...o });
+  const [f, setF] = useState({ date: today(), km: '', n: r.serviceNo || 0, amount: pay ? String(r.amount || '') : '', mode: 'cash', reg: '', note: '', formId: newId() }), set = o => setF({ ...f, ...o });
   return (
     <Sheet title={svc ? '✅ सर्विस हो गई' : pay ? '✅ पैसा मिला' : insDo ? '🛡️ बीमा हो गया' : rto ? '✅ RTO हो गया' : ins ? '✅ बीमा renew हुआ' : '✅ काम पूरा हुआ'} close={close}>
       <div style={{ fontSize: 14, color: C.sub, marginBottom: 10 }}>{r.customerName}{r.vehicle ? ` · ${r.vehicle}` : ''}</div>
@@ -361,7 +345,7 @@ function DoneSheet({ r, close, save, busy }) {
       {rto && <F l="गाड़ी नंबर (आ गया हो तो)" placeholder="MP04AB1234" v={f.reg} set={v => set({ reg: v.toUpperCase() })} />}
       <F l="कुछ लिखना हो तो" v={f.note} set={v => set({ note: v })} />
       {svc && <div style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>parts और bill भी चढ़ाना हो तो "⋯ और" में सर्विस फ़ॉर्म खोलें।</div>}
-      <button disabled={busy} onClick={() => save(r, f)} style={{ ...btn(C.green), width: '100%', padding: 14, fontSize: 15.5 }}>{busy ? '⏳ सेव हो रहा है…' : '✅ दर्ज करें'}</button>
+      <button disabled={busy} onClick={() => save(r, f)} style={{ ...btn(C.green), width: '100%', padding: 14, fontSize: 15.5 }}>{busy ? '⏳ सेव हो रहा है…' : pay ? '✅ जमा करें और रसीद बनाएँ' : '✅ दर्ज करें'}</button>
     </Sheet>
   );
 }

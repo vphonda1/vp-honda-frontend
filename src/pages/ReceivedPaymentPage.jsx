@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import { isOwner } from '../utils/owner';
-import { saveFile } from '../utils/taxInvoice';
-import { receiptBody, receiptPdf, printReceipt, howText, inr, rday, forText } from '../utils/receiptDoc';
+import { howText, inr, rday, forText } from '../utils/receiptDoc';
+import ReceiptSheet from '../components/ReceiptSheet';
 import { Page, topBtn, Err, F, Money, Seg, grid2, num, today, newId } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, money, Months, Stat, None, tel, monL, GOOD, BAD, BLUE } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
@@ -48,31 +48,9 @@ export default function ReceivedPaymentPage() {
         </div>
         {list.length > n && <button type="button" onClick={() => setN(n + 40)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', padding: 13, marginTop: 8 }}>और दिखाएँ ({list.length - n} बाक़ी)</button>}
       </>}
-      {show && <View r={show} owner={owner} close={() => setShow(null)} del={() => del(show)} />}
+      {show && <ReceiptSheet r={show} close={() => setShow(null)} del={owner ? del : null} />}
       {add && <Fresh q0={add.q} close={() => setAdd(null)} done={r => { setAdd(null); setMsg(''); setShow({ ...r, _d: ist(r.receiptDate) }); load(); }} />}
     </Page>
-  );
-}
-
-function View({ r, owner, close, del }) {
-  const [busy, setBusy] = useState(''), [m, setM] = useState(''), p = tel(String(r.customerPhone || '').match(/\d{10}/)?.[0]);
-  const run = (k, fn) => async () => { setBusy(k); setM(''); try { setM(await fn() || ''); } catch (e) { setM('❌ ' + e.message); } setBusy(''); };
-  const share = run('wa', async () => {
-    const f = await receiptPdf(r), text = `नमस्ते ${r.customerName} जी 🙏\n\nआपका ${inr(r.amount)} मिल गया है।\nरसीद नंबर: ${r.receiptNumber}\nतारीख़: ${rday(r.receiptDate)}\n\nधन्यवाद\nV P HONDA, भोपाल · 9713394738`;
-    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: f.name, text }); return ''; } catch (e) { return e.name === 'AbortError' ? '' : '✅ PDF तैयार है, एक बार फिर दबाएँ।'; } }
-    saveFile(f); if (p) window.open(`https://wa.me/91${p}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); return 'PDF डाउनलोड हो गई, WhatsApp में 📎 से जोड़ दें।';
-  });
-  return (
-    <BottomSheet title={`🧾 ${r.receiptNumber}`} close={close}>
-      <div dangerouslySetInnerHTML={{ __html: receiptBody(r) }} />
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 12 }}>
-        <button type="button" disabled={!!busy} onClick={share} style={{ ...btn('#128C7E'), flex: '1 1 140px' }}>{busy === 'wa' ? '⏳…' : '📤 WhatsApp पर भेजें'}</button>
-        <button type="button" disabled={!!busy} onClick={run('pdf', async () => { saveFile(await receiptPdf(r)); return '✅ PDF डाउनलोड हो गई।'; })} style={{ ...btn('#15803d'), flex: '1 1 90px' }}>{busy === 'pdf' ? '⏳…' : '⬇️ PDF'}</button>
-        <button type="button" disabled={!!busy} onClick={run('print', async () => { printReceipt(r); })} style={{ ...btn('#c2410c'), flex: '1 1 90px' }}>🖨️ छापें</button>
-        {owner && <button type="button" onClick={del} aria-label="रसीद हटाएँ" style={{ ...act, color: BAD }}>🗑️</button>}
-      </div>
-      {m && <div role="status" style={{ marginTop: 8, fontWeight: 700, color: m.startsWith('❌') ? BAD : GOOD }}>{m}</div>}
-    </BottomSheet>
   );
 }
 
