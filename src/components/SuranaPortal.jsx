@@ -16,7 +16,7 @@ import { Donut, Legend, Box, top5, SLOT } from './DashCharts';
 import { Lines, owe } from './SuranaViews';
 
 const AMBER = '#b45309', H = { fontSize: 16, fontWeight: 900, margin: '0 0 8px' }, act = { ...btn('#fff', C.ink, C.line), padding: '7px 11px', fontSize: 13 }, sum = (l, f) => l.reduce((t, x) => t + (f(x) || 0), 0), r0 = v => Math.round(v).toLocaleString('en-IN'), num = v => (v ? Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : ''), dd = d => (d ? `${d.slice(8)}-${d.slice(5, 7)}-${d.slice(2, 4)}` : '');
-export const MAIN = [['', '🏠 सब एक जगह'], ['bad', '🩺 ग़लती कहाँ है'], ...['veh', 'parts', 'acc', 'ew', 'pay'].map(k => [k, DEPT[k].join(' ')])];
+export const MAIN = [['', '🏠 सब एक जगह'], ['bad', '🩺 ग़लती कहाँ है'], ['flt', '📕 उनकी गलतियाँ'], ['pft', '💰 कमाई'], ...['veh', 'parts', 'acc', 'ew', 'pay'].map(k => [k, DEPT[k].join(' ')])];
 export const MORE = [['date', '📅 तारीख़-वार'], ['all', '📋 हर entry'], ['price', '🏷️ दाम'], ['chg', '🔄 क्या बदला'], ['fy', '📆 साल-वार'], ['fin', '🏦 Finance'], ['more', '🔢 क्रम, files']];
 const inFyM = (m, fy) => !fy || (m >= `${fy.slice(0, 4)}-04` && m <= `${+fy.slice(0, 4) + 1}-03`);
 /** दो या तीन खाने की दीवार: फ़ोन पर एक के नीचे एक */
