@@ -66,7 +66,8 @@ export const titleOf = p => `${p.date ? `${dmy(p.date)} ` : ''}${CAT[p.cat][1]}:
 export function summary(R, marks) {
   const P = problems(R, marks), live = P.filter(p => p.mark?.st !== 'ok'), w = k => R.why.find(x => x.k === k)?.v || 0, cat = {};
   R.G.forEach(g => { const c = (cat[g.cat] ||= { n: 0, ok: 0 }); c.n++; if (g.kind === 'ok') c.ok++; });
-  return { v: 1, a: R.start, z: R.end, stmt: R.bal.stmt, ledger: R.bal.ledger, diff: R.bal.diff, written: R.bal.written, now: R.bal.now, n: live.length, told: live.filter(p => p.mark?.st === 'told').length, notpaid: w('notpaid'), over: w('over'), open: R.opens.length, openDiff: R.opens.reduce((t, o) => t + Math.abs(o.diff), 0), late: R.G.filter(g => g.late > 0).length, later: R.later.length, cat, top: live.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 8).map(p => ({ t: titleOf(p), v: Math.round(Math.abs(p.v)), why: p.why[0] || '' })) };
+  const no = p => { const g = p.g, l = g?.L[0], b = g?.cat === 'PAY' && g.kind === 'onlyL' && l ? R.G.find(x => x.cat === 'OTC' && x.L.some(z => z.row === l.row))?.S[0]?.vno : g && g.cat !== 'VEH' ? g.S[0]?.vno : ''; return b ? ` · ${b}` : ''; };      // 🆕 Dashboard, Reports और सहायक में भी bill नंबर
+  return { v: 2, a: R.start, z: R.end, stmt: R.bal.stmt, ledger: R.bal.ledger, diff: R.bal.diff, written: R.bal.written, now: R.bal.now, n: live.length, told: live.filter(p => p.mark?.st === 'told').length, notpaid: w('notpaid'), over: w('over'), open: R.opens.length, openDiff: R.opens.reduce((t, o) => t + Math.abs(o.diff), 0), late: R.G.filter(g => g.late > 0).length, later: R.later.length, cat, top: live.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 8).map(p => ({ t: titleOf(p) + no(p), v: Math.round(Math.abs(p.v)), why: p.why[0] || '' })) };
 }
 /** 🆕 Statement की EW policies और छूट EW की किताब में (नया Statement आने पर एक ही बार). पन्ना: pages/EwPage.jsx */
 export async function pushEw(D) {
@@ -80,5 +81,12 @@ export async function keep(D) {
   const r = await apiPost('/api/surana/sum', { led: D.led.id, stm: D.stm.id, sum, probs: problems(D.R).map(p => ({ k: p.key, t: titleOf(p), v: Math.abs(p.v) })) });
   return { ...D.state, sum, prev: r.prev || D.state.prev, led: D.led.id, stm: D.stm.id };
 }
+/** 🆕 हर entry का नतीजा सर्वर पर, ताकि Parts, गाड़ी स्टॉक, ग्राहक… हर पेज अपनी वाली वहीं दिखाए (components/SuranaNote.jsx). बदला हो तभी जाता है */
+export async function keepLinks(D, X, P0) {
+  if (!D?.R || D.R.custom || !X) return false; const PT = await import('./suranaPortal'), P = P0 || PT.build(D.R, X), B = D.R.bal, seen = new Set();
+  const body = { z: D.R.end, head: { a: D.R.start, z: D.R.end, stmt: B.stmt, ledger: B.ledger, diff: B.diff }, list: PT.doubts(problems(D.R), P).map(p => PT.rowOf(p, P)), cars: P.cars.filter(o => o.c?.id && !o.back).map(o => [o.c.id, String(o.g.no || ''), o.g.sd || o.g.date, o.g.sD || 0, o.g.S.map(s => `${s.vt} ${s.vno}`.trim()).filter(Boolean).join(', ')]), buys: P.bills.flatMap(b => b.rows.map(r => [r.id, (b.with || [b]).map(x => x.vno).filter(Boolean).join(', '), b.d, b.later ? 'later' : b.st])).concat(P.lots.flatMap(l => l.rows.filter(r => !r.on && l.d <= D.R.end && l.d >= D.R.start).map(r => [r.id, '', l.d, 'none']))).filter(r => r[0] && !seen.has(r[0]) && seen.add(r[0])) };
+  const s = JSON.stringify(body); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; h = `${s.length}.${h >>> 0}`; if (D.state.links === h) return false;
+  await apiPost('/api/surana/links', { ...body, h }); D.state.links = h; return true;
+}
 /** इंपोर्ट केंद्र से: file रखो और नतीजा ताज़ा करो */
-export async function saveAndMatch(x) { const r = await save(x), D = await open().catch(() => null); if (D?.R) await keep(D).catch(() => {}); return { ...r, sum: D?.R ? summary(D.R, D.state.marks) : null }; }
+export async function saveAndMatch(x) { const r = await save(x), D = await open().catch(() => null); if (D?.R) { await keep(D).catch(() => {}); await keepLinks(D, await extra().catch(() => null)).catch(() => {}); } return { ...r, sum: D?.R ? summary(D.R, D.state.marks) : null }; }
