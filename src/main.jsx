@@ -18,15 +18,17 @@ import './index.css';
 import { registerServiceWorker } from './registerSW';
 // ⭐ offline में लिखा हुआ काम internet आते ही अपने आप भेजने वाली कतार
 import { initOfflineQueue } from './utils/offlineQueue';
+import { goHome } from './utils/rightHome';      // 🆕 🏠 पुराने deployment link पर खुला हो तो सही ऐप पर ले जाओ
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const away = goHome();
+if (!away) ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>
 );
 
 // ⭐ React mount होने के बाद Service Worker register करें
-registerServiceWorker();
+if (!away) registerServiceWorker();
 
 // ⭐ offline write queue चालू करें (internet आते ही रुका हुआ काम भेज देगी)
-initOfflineQueue();
+if (!away) initOfflineQueue();

@@ -25,12 +25,15 @@ import { useState, useEffect, useCallback, lazy as reactLazy, Suspense } from 'r
 //    imported module" crash. ऐसा होने पर एक बार अपने-आप page reload (नया version आ जाता है).
 //    20 सेकंड में दोबारा हो तो reload नहीं — असली गड़बड़ी (internet बंद) error screen पर दिखे.
 const CHUNK_ERR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|Unable to preload CSS/i;
+let going = false;                                    // reload लग चुका है, बस पन्ना बदलने वाला है
 function reloadOnceForNewVersion() {
+  if (going) return true;
   try {
     const last = Number(sessionStorage.getItem('vpChunkReload') || 0);
     if (Date.now() - last < 20000) return false;
     sessionStorage.setItem('vpChunkReload', String(Date.now()));
   } catch { /* storage बंद हो तब भी एक बार reload */ }
+  going = true; setTimeout(() => { going = false; }, 12000);
   // फ़ोन के cache में ख़राब (पुरानी/HTML) file बैठी हो सकती है — उसे मिटाकर ताज़ा लाओ
   const go = () => window.location.reload();
   try {
@@ -50,7 +53,8 @@ const lazy = (factory) => reactLazy(() => factory().then(m => m || new Promise((
   throw err;
 }));
 if (typeof window !== 'undefined') {
-  window.addEventListener('vite:preloadError', (ev) => { if (reloadOnceForNewVersion()) ev.preventDefault(); });
+  // 🆕 पहले यहाँ गड़बड़ी दबा दी जाती थी, तब अधूरा पन्ना "reading 'default'" कहकर टूटता था. अब import साफ़ मना करता है और ऊपर वाला रुककर reload होने देता है
+  window.addEventListener('vite:preloadError', () => { reloadOnceForNewVersion(); });
 }
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 
@@ -67,6 +71,7 @@ import { ensurePushSubscription } from './utils/pushSubscribe';
 import { scheduleRemindersNow } from './registerSW';
 import { checkSession } from './utils/authClient';   // 🆕 🔐
 import { wrongRole } from './utils/assistantSession';
+import { justMoved } from './utils/rightHome';      // 🆕 🏠
 
 // ── बाक़ी सारे पन्ने — सिर्फ़ खोलने पर download होते हैं ─────────────────────
 const VehDashboard               = lazy(() => import('./pages/VehDashboard'));
@@ -249,8 +254,12 @@ function NotificationNavigator() {
 
 // ════════════════════════════════════════════════════════════════════════════
 
+/** 🆕 पुराने link से यहाँ लाए गए: क्या करना है */
+const Moved = ({ close }) => <div role="status" style={{ background: '#fffbeb', borderBottom: '2px solid #f59e0b', color: '#0f172a', padding: '12px 14px', fontSize: 14.5, lineHeight: 1.55 }}><b>✅ अब आप सही ऐप पर हैं।</b> पहले आप एक पुराने link पर थे, जहाँ नई चीज़ें नहीं आतीं। एक बार login करें, रिमाइंडर पेज पर 🔔 चालू करें, और फ़ोन के पुराने VP Honda icon को हटाकर Chrome के ⋮ से "Add to Home screen" करें। <button type="button" onClick={close} style={{ background: '#0f172a', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 800, marginLeft: 6 }}>ठीक है</button></div>;
+
 export default function App() {
   const [user, setUser] = useState(readSavedUser);
+  const [moved, setMoved] = useState(justMoved);        // 🆕 पुराने link से आए
 
   const handleLogin = useCallback((userObj) => {
     if (!userObj) return;
@@ -305,6 +314,7 @@ export default function App() {
   if (!user) {
     return (
       <ErrorBoundary>
+        {moved && <Moved close={() => setMoved(false)} />}
         <LoginPage onLogin={handleLogin} />
       </ErrorBoundary>
     );
@@ -315,6 +325,7 @@ export default function App() {
       <NotificationNavigator />
       <div className="min-h-screen bg-gray-50">
         <Navbar user={user} onLogout={handleLogout} />
+        {moved && <Moved close={() => setMoved(false)} />}
         <UniversalSearch />
         <SideDock user={user} />      {/* 🆕 दाईं तरफ़: 📝 फ़ॉर्म + ✨ कुछ भी मदद — हर पेज पर */}
 

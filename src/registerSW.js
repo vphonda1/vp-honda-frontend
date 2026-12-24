@@ -143,6 +143,8 @@ const SCHEDULE_KEY = 'vp_last_reminder_schedule';
 let scheduleRunning = false;
 
 export async function scheduleRemindersNow({ force = false } = {}) {
+  // 🆕 एक-एक रिमाइंडर अब सर्वर सिर्फ़ चुने हुए फ़ोन (प्रिया) पर भेजता है. हर फ़ोन अपने-आप न बनाए
+  if (!force) return;
   // एक साथ दो बार न चले (app load + login दोनों एक साथ बुलाते हैं)
   if (scheduleRunning) return;
   try {
