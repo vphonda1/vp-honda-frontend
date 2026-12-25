@@ -8,6 +8,7 @@
 // • नीचे 📞 कॉल / 💬 WhatsApp
 // यह पन्ना App.jsx में lazy है — helpKnowledge.js सिर्फ़ इसी chunk में आती है.
 // ════════════════════════════════════════════════════════════════════════════
+import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
 import { useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { GUIDES, GUIDE_BY_KEY, FAQS, HELP_PHONE, HELP_NAME } from '../utils/helpKnowledge';
@@ -20,7 +21,7 @@ const C = {
 };
 
 const btn = (bg, fg = '#fff') => ({
-  background: bg, color: fg, border: 'none', borderRadius: 10, padding: '8px 12px',
+  ...b3(bg), color: fg, border: 'none', borderRadius: 10, padding: '8px 12px',
   fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex',
   alignItems: 'center', gap: 6, textDecoration: 'none', whiteSpace: 'nowrap',
 });

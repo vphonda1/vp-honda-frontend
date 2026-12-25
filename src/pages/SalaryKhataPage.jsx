@@ -9,6 +9,7 @@
 //   • 🧾 सैलरी पर्ची (हर महीने) और 📄 Form 16 / Form 130 (वित्त-वर्ष) — इसी हिसाब से
 // हिसाब का नियम: utils/salaryLedger.js  ·  यही अकेला सैलरी पेज है (पुराना /salary-management/old अब यहीं आता है)
 // ════════════════════════════════════════════════════════════════════════════
+import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ExpenseTab, { ExpenseForm } from '../components/ExpenseBook';                 // 🆕 🧾 ख़र्च
@@ -21,9 +22,9 @@ import {
 import { labelOf, esc, inr, openPrint, header, printSlip, printForm16 } from '../utils/salaryPrint';     // पर्ची / Form — Staff पेज भी यही
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b', purple: '#7c3aed' };
-const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
-const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '9px 10px', fontSize: 15, background: '#fff', color: C.ink, boxSizing: 'border-box', width: '100%' };
-const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
+const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
+const fld = { ...fldLook, padding: '9px 10px', fontSize: 15, color: C.ink, boxSizing: 'border-box', width: '100%' };
+const card = { ...cardLook, padding: 12, marginBottom: 10 };
 const chip = { background: C.soft, border: `1px solid ${C.line}`, borderRadius: 999, padding: '3px 9px' };
 
 // भुगतान के प्रकार — Staff पेज वाले भी
@@ -70,7 +71,8 @@ export default function SalaryKhataPage() {
   const [leaves, setLeaves] = useState([]);          // 🆕 छुट्टी के आवेदन
   const [expenses, setExpenses] = useState([]);      // 🆕 बिजली, मेंटेनेंस…
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState(sp.get('tab') === 'exp' ? 'exp' : 'staff');
+  const [tab, setTab] = useState(sp.get('tab') === 'exp' ? 'exp' : 'staff'), askTab = sp.get('tab') || '';
+  useEffect(() => { setTab(askTab === 'exp' ? 'exp' : 'staff'); }, [askTab]);      // 🆕 मेनू से "वेतन" और "ख़र्च" के बीच
   const [open, setOpen] = useState(null);
   const [modal, setModal] = useState(null);
   const today = istToday();

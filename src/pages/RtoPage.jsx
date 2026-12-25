@@ -4,15 +4,16 @@
 //       3वें दिन से रोज़ याद — "अभी X दिन बाक़ी". डेटा: Excel की "RTO" sheet
 //       (📥 इंपोर्ट केंद्र) + यहाँ "✅ RTO हो गया".
 // ════════════════════════════════════════════════════════════════════════════
+import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
-const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, textDecoration: 'none' });
-const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '8px 10px', fontSize: 14, background: '#fff', color: C.ink, boxSizing: 'border-box' };
-const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
+const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, textDecoration: 'none' });
+const fld = { ...fldLook, padding: '8px 10px', fontSize: 14, color: C.ink, boxSizing: 'border-box' };
+const card = { ...cardLook, padding: 12, marginBottom: 10 };
 const MON = ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुला', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'];
 const fmtD = s => (s ? `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(2, 4)}` : '—');
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);

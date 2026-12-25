@@ -10,6 +10,7 @@
 //       /api/salary-entities + /api/salaries (वेतन कटौती — utils/salaryLedger.js वाला ही नियम)
 //       /api/sop/day, /api/sop/ledger (काम की रिपोर्ट — मालिक की पहचान से)
 // ════════════════════════════════════════════════════════════════════════════
+import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
@@ -18,7 +19,7 @@ import { getAssistSession } from '../utils/assistantSession';
 import { tFetch, PinCard } from '../components/SopCommon';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#c2410c', blue: '#2563eb', navy: '#1e1b4b', purple: '#7c3aed' };
-const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
+const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
 const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
 const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '7px 9px', fontSize: 14, background: '#fff', color: C.ink };
 const lc = s => String(s || '').trim().toLowerCase();

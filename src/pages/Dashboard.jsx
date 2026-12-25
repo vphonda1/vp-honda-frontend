@@ -21,6 +21,7 @@ import { C, btn, card, chip, fmt, BLUE, ORANGE, GOOD, BAD, small, n0, money, mon
 
 const DashCharts = lazy(() => import('../components/DashCharts'));
 const PnlBook = lazy(() => import('../components/PnlBook'));
+const CostBook = lazy(() => import('../components/CostBook'));      // 🆕 🧾
 const OnePage = lazy(() => import('../components/OnePage'));      // 🆕 📄 पूरा सार, एक पन्ने की PDF
 
 const RANGES = [['today', 'आज'], ['yesterday', 'कल'], ['week', '7 दिन'], ['month', 'यह महीना'], ['lastmonth', 'पिछला महीना'], ['year', 'यह साल'], ['all', 'अब तक']];
@@ -163,7 +164,7 @@ const Went = ({ d, x }) => (d.total ? <><Head right={`कुल ${money(d.total)
 
 // ── 💹 मुनाफ़ा ────────────────────────────────────────────────────────────────
 function Profit({ d, x, user }) {
-  const [book, setBook] = useState(false), when = d.label?.includes('|') ? `${monL(d.label.slice(0, 7))} – ${monL(d.label.slice(8))}` : monL(d.label);
+  const [book, setBook] = useState(false), [cost, setCost] = useState(false), when = d.label?.includes('|') ? `${monL(d.label.slice(0, 7))} – ${monL(d.label.slice(8))}` : monL(d.label);
   if (d.none) return <><None>P&L अभी नहीं आया। इंपोर्ट केंद्र से Excel की Summary लाएँ, फिर हर महीना यहीं दिखेगा।</None><Went d={d.went} x={x} /><Acts><Go to="/data-import">📥 इंपोर्ट केंद्र</Go></Acts></>;
   return (
     <>
@@ -179,8 +180,9 @@ function Profit({ d, x, user }) {
         <div><Head>कमाई कहाँ से</Head><Bars rows={d.income} val={money} /></div><div><Head>ख़र्च कहाँ</Head><Bars color={ORANGE} rows={d.spend} val={money} />{d.buy?.length > 1 && <div style={{ ...small, marginTop: 4 }}>Parts ख़रीद में: {d.buy.map(b => `${b.name} ${money(b.v)}`).join(' · ')}</div>}</div>
       </div>
       <Went d={d.went} x={x} />
-      <div style={{ ...small, marginTop: 8 }}>मुनाफ़ा Excel की Summary से है। "कितना गया" ऐप में दर्ज भुगतान और ख़रीद से है, इसलिए दोनों अलग हैं।</div>
-      <Acts><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
+      <div style={{ ...small, marginTop: 8 }}>कमाई और ख़रीद Excel की Summary से है। Gift, वेतन, किराया और ख़र्च एक-एक पंक्ति के जोड़ से। "कितना गया" ऐप में दर्ज भुगतान से है, इसलिए वह अलग है।</div>
+      <Acts><button type="button" aria-expanded={cost} onClick={() => setCost(!cost)} style={chip(cost)}>🧾 Gift, वेतन, किराया, ख़र्च का ब्योरा</button><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
+      {cost && <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 14, paddingTop: 12 }}><Suspense fallback={<None>ब्योरा खुल रहा है…</None>}><CostBook total={d.total} /></Suspense></div>}
       {book && <Suspense fallback={<None>खाता खुल रहा है…</None>}><PnlBook user={user} /></Suspense>}
     </>
   );

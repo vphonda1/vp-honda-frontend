@@ -9,6 +9,7 @@
 // वेतन पर असर utils/salaryLedger.js में गिना जाता है — यहाँ सिर्फ़ दिखता है.
 // server: routes/leaves.js
 // ════════════════════════════════════════════════════════════════════════════
+import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
@@ -16,9 +17,9 @@ import { fmtFull, fmtMonth, nextMonth, rs } from '../utils/salaryLedger';
 import { esc, inr, openPrint, header } from '../utils/salaryPrint';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
-const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
-const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
-const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '10px', fontSize: 15, background: '#fff', color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3, fontFamily: 'inherit' };
+const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
+const card = { ...cardLook, padding: 12, marginBottom: 10 };
+const fld = { ...fldLook, padding: '10px', fontSize: 15, color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3, fontFamily: 'inherit' };
 const lb = { fontSize: 13, fontWeight: 800, display: 'block', marginBottom: 10 };
 const pill = (bg, fg) => ({ background: bg, color: fg, borderRadius: 999, padding: '3px 9px', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap', display: 'inline-block' });
 
