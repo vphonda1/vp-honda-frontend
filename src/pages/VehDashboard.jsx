@@ -15,6 +15,7 @@ import { C, btn, card, chip, fld, fmt, small, n0, money, monL, Months, Bars, Non
 import { Box, Wall, Donut, Legend, top5 } from '../components/DashCharts';
 import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const VehicleStockPage = lazy(() => import('./VehicleStockPage'));
 const me = () => { try { return JSON.parse(localStorage.getItem('vpSession') || '{}'); } catch { return {}; } };
@@ -33,6 +34,7 @@ export default function VehDashboard() {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [bill, setBill] = useState('');
   const load = useCallback(() => apiFetch(`/api/home/vehicles?range=${range}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)), [range]);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   useEffect(() => { try { localStorage.removeItem('vpCustomers'); } catch { /* */ } }, []);      // पुराना पेज फ़ोन में ग्राहकों की copy छोड़ता था — अब ज़रूरत नहीं
   useEffect(() => { const id = sp.get('bill'); if (!id) return; setSp({ tab: 'list' }, { replace: true }); setBill(id); }, [sp, setSp]);      // पता पहले साफ़, फिर खिड़की
   const go = (t, more = {}) => { setSp(t === 'board' ? {} : { tab: t, ...more }, { replace: true }); window.scrollTo(0, 0); };

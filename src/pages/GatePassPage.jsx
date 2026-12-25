@@ -5,6 +5,7 @@ import { isOwner } from '../utils/owner';
 import { C, Page, btn, card, fld } from '../components/EntryKit';
 import BottomSheet from '../components/BottomSheet';
 import GatePass, { at } from '../components/GatePass';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 const ST = { issued: ['गाड़ी दुकान में', '#b45309'], delivered: ['दे दी', '#166534'], cancelled: ['रद्द', '#64748b'] };
 const td = { borderBottom: `1px solid ${C.line}`, padding: '9px 8px', textAlign: 'left', verticalAlign: 'top', whiteSpace: 'nowrap' };
 
@@ -20,6 +21,7 @@ export default function GatePassPage() {
   const [d, setD] = useState(null), [q, setQ] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState('');
   const load = useCallback(() => apiFetch(`/api/gate-pass?q=${encodeURIComponent(q.trim())}`).then(r => { setD(r); setErr(''); }).catch(e => setErr(e.message)), [q]);
   useEffect(() => { const t = setTimeout(load, q ? 350 : 0); return () => clearTimeout(t); }, [load, q]);
+  useFresh(load);
   return <Page icon="🚪" title="गेट पास" sub="कौन सी गाड़ी किसने, कब और किसको दी" color={C.red} max={1100}>
     {d && <div style={{ ...card, fontSize: 14.5 }}>कुल <b>{d.total}</b> गेट पास, <b style={{ color: C.amber }}>{d.waiting}</b> गाड़ियाँ अभी दुकान में</div>}
     <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 नाम, मोबाइल, चेसिस, GP नंबर" aria-label="गेट पास खोजें" style={{ ...fld, marginTop: 0, marginBottom: 10 }} />

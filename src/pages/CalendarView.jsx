@@ -14,6 +14,7 @@ import { saveOne, updateOne, deleteOne } from '../utils/trackingStore';
 import { Page, topBtn, Err, F, grid2, today } from '../components/EntryKit';
 import { C, btn, card, chip, fmt, small, monL, tel, money, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 // [चिह्न, नाम, रंग, हो चुका?]
 const K = { svc: ['🔧', 'सर्विस बाक़ी', '#c2410c'], ins: ['🛡️', 'बीमा ख़त्म', '#1d4ed8'], rto: ['🚗', 'RTO / बीमा कराना', '#7c3aed'], pay: ['💳', 'पैसा लेना', '#b91c1c'], call: ['📞', 'Call', '#0369a1'], task: ['📌', 'काम', '#6d28d9'], book: ['📅', 'बुकिंग', '#0f766e'], pick: ['🛵', 'Pickup / Drop', '#a16207'], job: ['🎫', 'वर्कशॉप', '#7c2d12'], leave: ['🏖️', 'छुट्टी', '#475569'], bday: ['🎂', 'जन्मदिन', '#db2777'], meet: ['🎥', 'मीटिंग', '#9333ea'],
@@ -27,6 +28,7 @@ export default function CalendarView() {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [day, setDay] = useState(T), [off, setOff] = useState([]), [done, setDone] = useState(false), [add, setAdd] = useState(false), [more, setMore] = useState(false), [msg, setMsg] = useState('');
   const load = useCallback(() => apiFetch(`/api/home/calendar?m=${m}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)), [m]);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   const go = n => { const x = n === 0 ? T.slice(0, 7) : shift(m, n); setM(x); setDay(x === T.slice(0, 7) ? T : `${x}-01`); setMore(false); };
   const see = e => !off.includes(e.k) && (done ? K[e.k]?.[3] : !K[e.k]?.[3]), list = useMemo(() => (d?.month === m ? d.days[day] || [] : []), [d, m, day]);
   const show = list.filter(see).sort((a, b) => (a.off || 0) - (b.off || 0) || ORDER.indexOf(a.k) - ORDER.indexOf(b.k) || String(a.time || '').localeCompare(b.time || '')), n = Number(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()), pad = dow(`${m}-01`), cells = [...Array(pad).fill(null), ...Array.from({ length: n }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`)];

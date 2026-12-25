@@ -17,6 +17,7 @@ import { showInAppToast } from '../utils/smartUtils';
 import {
   comparePriceLists, mergeIntoSharedRatePrices, modelKey, fmt,
 } from '../utils/priceListParser';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const CACHE_KEY = 'vp_price_list_cache';
 
@@ -228,8 +229,9 @@ export default function PriceListPage({ user }) {
   const [view, setView]         = useState(() => { try { return localStorage.getItem('vp_pl_view') || 'cards'; } catch { return 'cards'; } });      // फ़ोन पर: डिब्बे या table
 
   // ── सबसे नई list + इतिहास ──────────────────────────────────────────────
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const load = useCallback(async (quiet) => {
+    if (quiet !== 'quiet') setLoading(true);
+    setError('');
     try {
       const [latest, hist] = await Promise.all([
         apiFetch('/api/price-list'),
@@ -252,6 +254,7 @@ export default function PriceListPage({ user }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useFresh(() => load('quiet'));
 
   const shown = viewing || current;
   const changes = useMemo(() => {

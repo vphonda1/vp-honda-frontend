@@ -21,6 +21,7 @@ import { Donut, Legend } from '../components/DashCharts';
 import { Page, topBtn, Err, F, today } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, n0, Stat, None, GOOD, BAD, ORANGE } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const act = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13.5, textDecoration: 'none' }, AMBER = '#b45309', ist = d => (d ? new Date(+new Date(d) + 330 * 60000).toISOString().slice(0, 10) : ''), idOf = d => d._id || d.id;
 const hiList = l => l.map(k => typeInfo(k).hi).join(', '), CUST_CAN = ['aadhar', 'pan'];                    // ये ग्राहक ही दे सकता है
@@ -32,6 +33,7 @@ export default function DocumentVault() {
   const ids = useRef([]), y = useRef(0), first = useRef(!!q0);
   const load = useCallback(() => { setErr(''); return Promise.all([apiFetch('/api/documents').then(l => setDocs(Array.isArray(l) ? l : [])).catch(e => { setErr(`काग़ज़ों की सूची नहीं आई: ${e.message}`); setDocs(o => o || []); }), apiFetch('/api/customers').then(l => setCust(Array.isArray(l) ? l : [])).catch(() => setCust(o => o || []))]); }, []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   const D = docs || [], folders = useMemo(() => buildFolders(D), [docs]), link = useMemo(() => { const r = linkCustomers(folders, cust || []); r.none.sort((a, b) => (!!plate(a)) - (!!plate(b)) || String(b.invoiceDate || '').localeCompare(String(a.invoiceDate || ''))); return r; }, [folders, cust]);      // eslint-disable-line react-hooks/exhaustive-deps
   const S = useDocShare({ folders, setDocs, say: setMsg });
 

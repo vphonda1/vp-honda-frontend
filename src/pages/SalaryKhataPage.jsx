@@ -20,6 +20,7 @@ import {
   PF_RATE, ESI_EMP, ESI_ER, ESI_LIMIT, pfCeiling, ptMP, fmtRange, switchRow, showSwitch,
 } from '../utils/salaryLedger';
 import { labelOf, esc, inr, openPrint, header, printSlip, printForm16 } from '../utils/salaryPrint';     // पर्ची / Form — Staff पेज भी यही
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b', purple: '#7c3aed' };
 const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
@@ -90,9 +91,10 @@ export default function SalaryKhataPage() {
       setEnts(Array.isArray(e) ? e : []); setPays(Array.isArray(p) ? p : []);
       setAtt(Array.isArray(a) ? a : []); setStaff(Array.isArray(s) ? s : []);
       setShop((Array.isArray(sh) ? sh[0] : sh) || {});
-    } catch (x) { setErr(x.message); setEnts([]); }
+    } catch (x) { setErr(x.message); setEnts(o => o || []); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
 
   // स्टाफ़ सूची के वे लोग जिनका खाता नहीं — अपने-आप (आभासी) खाते से दिखें, कुछ न छूटे
   const allEnts = useMemo(() => {

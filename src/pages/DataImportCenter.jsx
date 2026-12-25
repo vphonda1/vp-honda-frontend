@@ -20,6 +20,8 @@ import { getJob, subscribe, startJob, stopJob, markSeen, leftSec } from '../util
 // भारी हिस्से सिर्फ़ ज़रूरत पर load (app धीमा न हो)
 const StockImportPanel = lazy(() => import('../components/StockImportPanel'));
 const PnlExcelImport   = lazy(() => import('../components/PnlExcelImport'));
+const ExcelBack        = lazy(() => import('../components/ExcelBack'));          // 🆕 📤 उसी .xlsm में वापस भरना
+const SuranaImport     = lazy(() => import('../components/SuranaImport'));       // 🆕 🤝 सुराना का Statement यहीं से
 const InvoiceCleanup   = lazy(() => import('../components/InvoiceCleanup'));     // 🧹 दोहरे bill (सिर्फ़ मालिक)
 
 const C = { bg:'#0b1220', card:'rgba(255,255,255,.04)', border:'rgba(255,255,255,.1)', muted:'#94a3b8', dim:'#64748b', green:'#22c55e', red:'#ef4444', amber:'#f59e0b' };
@@ -84,6 +86,8 @@ export default function DataImportCenter({ user }) {
   const [running, setRunning]   = useState(false);
   const [err, setErr]           = useState('');
   const book = useRef(null);                       // { XLSX, wb, file } — एक बार पढ़ी file
+  const [book1, setBook1] = useState(null);        // 🆕 चुनी हुई file (📤 वापस भरने वाले हिस्से के लिए)
+  const [sur, setSur] = useState(false);
   const [detail, setDetail] = useState('');       // 'stock' | 'pnl' — विस्तार वाली स्क्रीन
   // 🧾 PDF बिल
   const pdfRef = useRef(null);
@@ -97,10 +101,10 @@ export default function DataImportCenter({ user }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    setErr(''); setReading(true); setInfo({}); setStatus({}); setFileName(f.name);
+    setErr(''); setReading(true); setBook1(null); setInfo({}); setStatus({}); setFileName(f.name);
     try {
       const { XLSX, wb } = await readWorkbook(f);
-      book.current = { XLSX, wb, file: f };
+      book.current = { XLSX, wb, file: f }; setBook1(f);
       const out = {}, sel = {};
       for (const im of LIST) {
         try { out[im.key] = await im.detect(XLSX, wb); }
@@ -194,7 +198,7 @@ export default function DataImportCenter({ user }) {
   return (
     <div style={{ minHeight:'100vh', background:`linear-gradient(160deg,#0f172a,${C.bg})`, color:'#f1f5f9', padding:'16px 14px 110px' }}>
       <div style={{ maxWidth:900, margin:'0 auto' }}>
-        <h1 style={{ fontSize:21, fontWeight:900, margin:'0 0 4px' }}>📥 Excel इंपोर्ट केंद्र</h1>
+        <h1 style={{ fontSize:21, fontWeight:900, margin:'0 0 4px' }}>📥 Excel केंद्र: लाना और वापस भरना</h1>
         <p style={{ color:C.muted, fontSize:12.5, margin:'0 0 14px', lineHeight:1.6 }}>
           अपनी <b style={{ color:'#e2e8f0' }}>Veh_Details.xlsm</b> एक बार चुनिए — app अपने आप पहचान लेगा कि उसमें कौन-कौन सी sheet है,
           फिर एक बटन से सब अपडेट. हर पेज पर अलग-अलग import करने की ज़रूरत नहीं.
@@ -315,6 +319,21 @@ export default function DataImportCenter({ user }) {
           )}
           {pdfOut && <PdfResult o={pdfOut} busy={!!pdfProg} retry={() => startJob(pdfOut.failedFiles, job.type)}/>}
         </div>
+
+        {isAdmin && (<>
+          <div style={{ ...box, marginTop:16, borderColor:'rgba(34,197,94,.45)' }}>
+            <Suspense fallback={<p style={{ color:C.muted, fontSize:12 }}>⏳</p>}><ExcelBack file={book1} fresh={running}/></Suspense>
+          </div>
+          <div style={{ ...box, marginTop:16 }}>
+            <p style={{ margin:'0 0 4px', fontSize:16, fontWeight:900 }}>🤝 सुराना का Statement</p>
+            <p style={{ margin:'0 0 10px', fontSize:12.5, lineHeight:1.65, color:C.muted }}>सुराना से मिली .xlsx यहीं डालें, मिलान अपने-आप बन जाएगा। आपकी Ledger sheet ऊपर वाली Veh_Details से आ जाती है।</p>
+            <div style={{ display:'flex', gap:9, flexWrap:'wrap' }}>
+              <button type="button" onClick={() => setSur(true)} style={{ flex:'1 1 160px', padding:12, background:'#7c2d12', border:'none', borderBottom:'4px solid rgba(0,0,0,.28)', borderRadius:12, color:'#fff', fontWeight:900, fontSize:14, cursor:'pointer' }}>📥 Statement डालें</button>
+              <button type="button" onClick={() => nav('/surana')} style={{ flex:'1 1 160px', padding:12, background:'transparent', border:`1px solid ${C.border}`, borderRadius:12, color:'#e2e8f0', fontWeight:800, fontSize:14, cursor:'pointer' }}>मिलान देखें ›</button>
+            </div>
+          </div>
+        </>)}
+        {sur && <Suspense fallback={null}><SuranaImport close={() => setSur(false)} done={async () => {}}/></Suspense>}
 
         {isAdmin && (
           <div style={{ ...box, marginTop:16 }}>

@@ -15,6 +15,7 @@ import { quoteSum, quotePdf, printQuote, quoteText, inr, PAY } from '../utils/qu
 import { Page, topBtn, Section, Err, F, Money, Seg, grid2, num, today, goField, goTop } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, tel, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const HEAT = { Hot: ['🔴', 'पक्का लगता है', '#b91c1c'], Warm: ['🟡', 'सोच रहे हैं', '#b45309'], Cold: ['🔵', 'अभी नहीं', '#1d4ed8'] }, act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 };
 const EXTRA = [['Seat Cover', 250], ['Matting', 350], ['Helmet', 1500], ['Side Stand', 450], ['Ladies Step', 980], ['Guards', 2500], ['Zero Dep Insurance', 350], ['Affidavit', 250]];
@@ -28,6 +29,7 @@ export default function QuotationPage() {
   const [all, setAll] = useState(null), [list, setList] = useState(undefined), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [q, setQ] = useState(''), [heat, setHeat] = useState(''), [form, setForm] = useState(null), [view, setView] = useState(null), [n, setN] = useState(20);
   const load = useCallback(() => apiFetch('/api/quotations').then(l => { setAll((Array.isArray(l) ? l : []).map(x => ({ ...x, accessories: x.accessories || [], followUpDates: x.followUpDates || [] }))); setErr(''); }).catch(e => setErr(e.message)), []);
   useEffect(() => { load(); apiFetch('/api/price-list').then(x => setList(x || null)).catch(() => setList(null)); }, [load]);
+  useFresh(load);
   useEffect(() => { const m = sp.get('model'), a = sp.get('name'), p = sp.get('phone'); if (!m && !a && !p) return; setSp({}, { replace: true }); setForm({ model: m || '', customerName: a || '', mobile: p || '' }); }, [sp, setSp]);
   const shown = useMemo(() => { const t = q.trim().toLowerCase(); return (all || []).filter(x => (!heat || (heat === 'call' ? x.followupDate && x.followupDate <= T : x.status === heat)) && (!t || [x.customerName, x.mobile, x.model, x.quotationNo].some(v => String(v || '').toLowerCase().includes(t)))).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); }, [all, q, heat, T]);
   const nextNo = () => { const y = T.slice(0, 4); return `ENQ-${y}-${String((all || []).reduce((m, x) => { const g = new RegExp(`^ENQ-${y}-(\\d+)$`).exec(x.quotationNo || ''); return g ? Math.max(m, +g[1]) : m; }, 0) + 1).padStart(4, '0')}`; };

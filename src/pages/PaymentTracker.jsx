@@ -16,6 +16,7 @@ import ReceiptSheet from '../components/ReceiptSheet';
 import { C, btn, card, chip, fld, fmt, small, n0, money, Months, None, tel, GOOD, BAD, BLUE, ORANGE } from '../components/DashKit';
 import { Box, Wall, Donut, Legend, SLOT } from '../components/DashCharts';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const rs = v => `₹${Math.round(v || 0).toLocaleString('en-IN')}`, AMBER = '#b45309', act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 };
 const AGE = [['old', '90 दिन से ज़्यादा', BAD], ['m3', '31 से 90 दिन', '#ea580c'], ['m1', '30 दिन तक', '#d97706'], ['today', 'आज देना है', BLUE], ['next', 'अभी समय है', GOOD], ['none', 'तारीख़ तय नहीं', '#64748b']];
@@ -28,6 +29,7 @@ export default function PaymentTracker() {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [q, setQ] = useState(sp.get('q') || ''), [show, setShow] = useState('live'), [n, setN] = useState(20), [sheet, setSheet] = useState(null);
   const load = useCallback(() => apiFetch('/api/home/payments').then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)), []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   useEffect(() => { setN(20); }, [q, show]);
   // 🆕 "कुछ भी मदद" और खोज से: ?pay=<खाता>&amt=5000 → जमा करने की खिड़की, ?new=1 → नया बाक़ी. पता पहले साफ़, फिर खिड़की (Back पर दोबारा न खुले)
   const payId = sp.get('pay'), wantNew = sp.get('new') !== null, qIn = sp.get('q');

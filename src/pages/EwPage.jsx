@@ -12,6 +12,7 @@ import { Page, topBtn, Err, CopyBtn } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, n0, Stat, Months, None, monL, BLUE, ORANGE, GOOD, BAD } from '../components/DashKit';
 import { Donut, Legend, SLOT, AMBER } from '../components/DashCharts';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const H = { fontSize: 16, fontWeight: 900, margin: '0 0 8px' }, act = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13.5, textDecoration: 'none' }, inr = v => `₹${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`, sum = (l, f) => l.reduce((t, x) => t + (f(x) || 0), 0), dd = d => (d ? d.split('-').reverse().join('-') : ''), dn = d => Date.parse(d) / 864e5;
 const PLAN = p => (p === 3 ? '3 साल वाली' : '1 साल वाली'), ST = { hand: ['✅ नाम पक्का', GOOD], name: ['✅ नाम मिला', GOOD], sug: ['📝 सुझाव है', AMBER], none: ['❓ ग्राहक नहीं मिला', BAD], twin: ['👯 दोहरी', BAD], zero: ['रक़म शून्य', C.sub] };
@@ -24,6 +25,7 @@ export default function EwPage() {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), [d, setD] = useState(null), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [sync, setSync] = useState(false), [one, setOne] = useState(null), [say, setSay] = useState(null), [f, setF] = useState({ q: sp.get('q') || '', st: '', m: '' }), tried = useRef(false), bar = useRef(null);
   const load = useCallback(() => apiFetch('/api/ew').then(x => { setD(x); setErr(''); return x; }).catch(e => { setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message); return null; }), []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   // सुराना का नया Statement आया हो तो उसकी policies एक बार यहाँ भी ले आओ (मालिक)
   useEffect(() => { if (!d?.stale || tried.current) return; tried.current = true; setSync(true); import('../utils/suranaStore').then(async S => { if (await S.pushEw(await S.open())) await load(); }).catch(() => {}).finally(() => setSync(false)); }, [d, load]);
   const by = useMemo(() => new Map((d?.list || []).map(p => [p.id, p])), [d]), real = useMemo(() => (d?.list || []).filter(p => p.st !== 'zero'), [d]);

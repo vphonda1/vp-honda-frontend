@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../utils/apiConfig';
 import { cleanCh, rs } from '../utils/stockExcel';
 import SuranaNote from '../components/SuranaNote';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309' };
 const btn = (bg, fg = '#fff', bd) => ({
@@ -74,6 +75,7 @@ export default function VehicleStockPage({ user, embedded = false }) {
     setLoading(false);
   }, [view, chStatus, loadModels, loadChassis, loadChallans]);
   useEffect(() => { reload(); setShow(SHOW_STEP); }, [view, chStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(() => { loadModels(); if (view === 'chassis') loadChassis(chStatus); if (view === 'challans') loadChallans(); });      // बिना ⏳ के
 
   // मॉडल खोलने पर उसकी चालान-पंक्तियाँ और चेसिस
   const [modelDetail, setModelDetail] = useState({ lines: [], cars: [] });

@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import { Page, topBtn } from '../components/EntryKit';
 import { C, btn, card, chip, BLUE, ORANGE, GOOD, BAD, small, n0, money, monL, Grid, Stat, Head, None, Months, Bars } from '../components/DashKit';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const CostBook = lazy(() => import('../components/CostBook'));
 const TABS = [['', '📊 नतीजा'], ['month', '📅 महीने-वार'], ['have', '📦 मेरे पास क्या है'], ['cost', '🧾 ख़र्च']];
@@ -111,6 +112,7 @@ export default function ProfitPage() {
   const nav = useNavigate(), [sp, setSp] = useSearchParams(), tab = sp.get('tab') || '', [d, setD] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const load = useCallback(() => apiFetch('/api/pnl/true').then(x => { setD(x); setErr(''); }).catch(e => setErr(/404/.test(e.message) ? 'Render पर नया backend अभी नहीं पहुँचा।' : e.message)), []), go = t => { setSp(t ? { tab: t } : {}, { replace: true }); window.scrollTo(0, 0); };
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   const flip = async x => { setBusy(true); setD(o => ({ ...o, big: o.big.map(y => (y.key === x.key ? { ...y, on: !y.on } : y)) })); try { await apiPost('/api/pnl/once', { key: x.key, on: !x.on }); await load(); } catch (e) { setErr(e.message); await load(); } setBusy(false); };
   return (
     <Page icon="💹" title="असली मुनाफ़ा" sub="दुकान सच में कितना कमा रही है, और आपके पास क्या-क्या है" color="#15803d" max={920} right={<button type="button" onClick={load} style={topBtn}>🔄 ताज़ा करें</button>}>

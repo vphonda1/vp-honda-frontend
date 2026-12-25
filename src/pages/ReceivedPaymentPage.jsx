@@ -13,6 +13,7 @@ import ReceiptSheet from '../components/ReceiptSheet';
 import { Page, topBtn, Err, F, Money, Seg, grid2, num, today, newId } from '../components/EntryKit';
 import { C, btn, card, chip, fld, small, fmt, money, Months, Stat, None, tel, monL, GOOD, BAD, BLUE } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const act = { ...btn('#fff', C.ink, C.line), padding: '9px 11px', fontSize: 13 }, MODES = [['cash', 'नक़द'], ['upi', 'UPI'], ['bank-transfer', 'बैंक'], ['cheque', 'चेक']];
 const ist = d => { const t = new Date(d); return Number.isNaN(+t) ? '' : new Date(+t + 330 * 60000).toISOString().slice(0, 10); }, sum = l => l.reduce((s, r) => s + (Number(r.amount) || 0), 0);
@@ -22,6 +23,7 @@ export default function ReceivedPaymentPage() {
   const [all, setAll] = useState(null), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [q, setQ] = useState(''), [mon, setMon] = useState(''), [n, setN] = useState(20), [show, setShow] = useState(null), [add, setAdd] = useState(null);
   const load = useCallback(() => apiFetch('/api/payment-receipts').then(l => { setAll((Array.isArray(l) ? l : []).map(r => ({ ...r, _d: ist(r.receiptDate) }))); setErr(''); }).catch(e => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   const qIn = sp.get('q'); useEffect(() => { if (qIn !== null) { setQ(qIn); setMon(''); } }, [qIn]);      // 🆕 "दीपक की रसीदें"
   useEffect(() => { const w = sp.get('new'); if (w === null) return; setSp({}, { replace: true }); setAdd({ q: w }); }, [sp, setSp]);
   const months = useMemo(() => { const m = new Map(); let y = +T.slice(0, 4), k = +T.slice(5, 7); for (let i = 0; i < 12; i++) { m.set(`${y}-${String(k).padStart(2, '0')}`, 0); if (--k === 0) { k = 12; y--; } } (all || []).forEach(r => { const x = r._d.slice(0, 7); if (m.has(x)) m.set(x, m.get(x) + (Number(r.amount) || 0)); }); return [...m].reverse().map(([a, v]) => ({ k: a, v })); }, [all, T]);

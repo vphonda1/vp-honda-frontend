@@ -21,6 +21,7 @@ import GatePass from '../components/GatePass';      // 🆕 🚪
 import { can } from '../utils/perms';
 import SalePaper from '../components/SalePaper';      // 🆕 📄
 import DobSheet from '../components/DobSheet';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const InviteSheet = lazy(() => import('../components/InviteSheet'));      // 🆕 📱
 const MsgOne = lazy(() => import('../components/MsgOne'));       // 🆕 ✉️
@@ -45,6 +46,7 @@ export default function CustomerServiceProfile() {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [sheet, setSheet] = useState(''), [msg, setMsg] = useState(''), [open, setOpen] = useState(6);
   const load = useCallback(() => apiFetch(`/api/home/customer/${encodeURIComponent(customerId)}`).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'यह ग्राहक नहीं मिला। हो सकता है record हटा दिया गया हो।' : e.message)), [customerId]);
   useEffect(() => { setD(null); load(); }, [load]);
+  useFresh(load);
   const saved = async t => { setSheet(''); setMsg(t); await load(); };
 
   if (!d) return <Page icon="👤" title="ग्राहक" color="#0369a1"><Err>{err}</Err>{!err && <section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ ग्राहक का हिसाब आ रहा है…</section>}{err && <button type="button" onClick={() => nav('/customers')} style={btn(C.ink)}>👥 सब ग्राहक</button>}</Page>;

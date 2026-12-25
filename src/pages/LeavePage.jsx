@@ -15,6 +15,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { fmtFull, fmtMonth, nextMonth, rs } from '../utils/salaryLedger';
 import { esc, inr, openPrint, header } from '../utils/salaryPrint';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
 const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
@@ -173,6 +174,7 @@ export default function LeavePage() {
     } catch (e) { setErr(e.message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   // 🆕 पन्ना खुला हो और notification दबाई → सही टैब, ताज़ा सूची
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } if (want) setTab(want); load(); }, [want, visit, load]);

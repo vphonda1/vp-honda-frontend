@@ -14,6 +14,7 @@ import BottomSheet from '../components/BottomSheet';
 import DobSheet from '../components/DobSheet';
 import { wishText, wishCard, waLink, nice } from '../utils/birthdayMsg';
 import { saveFile } from '../utils/taxInvoice';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const ML = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'], day = md => `${+md.slice(3)} ${ML[+md.slice(0, 2) - 1]}`;
 const act = { ...btn('#fff', C.ink, C.line), padding: '8px 11px', fontSize: 13.5, textDecoration: 'none' };
@@ -23,6 +24,7 @@ export default function BirthdayPage() {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [tab, setTab] = useState(m0 === 'ny' ? 'ny' : /^\d\d$/.test(m0) ? 'mon' : 'now'), [mon, setMon] = useState(/^\d\d$/.test(m0) ? m0 : ''), [who, setWho] = useState(''), [q, setQ] = useState(''), [more, setMore] = useState(30), [sheet, setSheet] = useState(null);
   const load = useCallback(() => apiFetch('/api/birthdays').then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message)), []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
   const M = mon || d?.today.slice(5, 7) || '01', Y = d?.today.slice(0, 4), rows = useMemo(() => d?.rows || [], [d]), real = useMemo(() => rows.filter(r => !r.jan1), [rows]), ny = useMemo(() => rows.filter(r => r.jan1), [rows]);
   const chart = useMemo(() => ML.map((_, i) => { const k = String(i + 1).padStart(2, '0'), l = real.filter(r => r.md.startsWith(k)); return { k: `${Y || '2026'}-${k}`, c: l.filter(r => !r.of).length, n: l.filter(r => r.of).length }; }), [real, Y]);
   if (!d) return <Page icon="🎂" title="जन्मदिन" color="#be185d"><Err>{err}</Err>{!err && <section style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ सूची आ रही है…</section>}</Page>;
