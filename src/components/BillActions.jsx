@@ -3,10 +3,11 @@
 // ════════════════════════════════════════════════════════════════════════════
 // सर्विस फ़ॉर्म (सेव होने के बाद) और Invoice पेज दोनों में. bill = पूरा record या सिर्फ़ उसका id.
 // ════════════════════════════════════════════════════════════════════════════
+import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
 import { useRef, useState } from 'react';
 import { printTaxInvoice, taxInvoicePdf, saveFile } from '../utils/taxInvoice';
 
-const btn = bg => ({ background: bg, color: '#fff', border: 0, borderRadius: 10, padding: '11px 12px', fontSize: 14, fontWeight: 800, cursor: 'pointer', flex: '1 1 130px' });
+const btn = bg => ({ ...b3(bg), color: '#fff', border: 0, borderRadius: 10, padding: '11px 12px', fontSize: 14, fontWeight: 800, cursor: 'pointer', flex: '1 1 130px' });
 
 export default function BillActions({ bill, stamp }) {
   const [busy, setBusy] = useState(''), [msg, setMsg] = useState(''), made = useRef(null);

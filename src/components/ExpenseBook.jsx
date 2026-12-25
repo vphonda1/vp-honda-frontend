@@ -4,18 +4,21 @@
 // किराया   = सैलरी खाते के "किराया" से (उस महीने का बना) — यहाँ दोबारा नहीं भरना
 // बाक़ी सब = /api/expenses (बिजली बिल, मेंटेनेंस, पानी…), जिस महीने का है उसी में
 // ════════════════════════════════════════════════════════════════════════════
-import { useState } from 'react';
+import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
+import { lazy, Suspense, useState } from 'react';
 import { api } from '../utils/apiConfig';
 import { fmtMonth, fmtFull, nextMonth, rs } from '../utils/salaryLedger';
 import { esc, inr, openPrint, header } from '../utils/salaryPrint';
 import { EXPENSE_CATS, SHOP_PLACE, expLabel, sumBy } from '../utils/expenseCats';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', green: '#16a34a', blue: '#2563eb', navy: '#1e1b4b' };
-const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
-const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '9px 10px', fontSize: 15, background: '#fff', color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3 };
-const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
+const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
+const fld = { ...fldLook, padding: '9px 10px', fontSize: 15, color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3 };
+const card = { ...cardLook, padding: 12, marginBottom: 10 };
 const prev = mk => { const [y, m] = mk.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 const lb = { fontSize: 13, fontWeight: 800, display: 'block' };
+
+const CostBook = lazy(() => import('./CostBook'));      // 🆕 Excel की तीनों sheet
 
 export async function sendExpense(method, body, id = '') {
   const r = await fetch(api(`/api/expenses${id ? `/${id}` : ''}`), { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -135,6 +138,7 @@ ${usedCats.map(([c, , l]) => `<tr><td>${l}</td>${last6.map(k => `<td class="r">$
           </tbody>
         </table>
       </div>
+      <div style={card}><div style={{ fontWeight: 900, fontSize: 16, marginBottom: 8 }}>📗 शुरू से अब तक का पूरा ब्योरा</div><Suspense fallback={<div style={{ color: C.sub }}>⏳ खुल रहा है…</div>}><CostBook /></Suspense></div>
     </>
   );
 }

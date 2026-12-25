@@ -4,13 +4,14 @@
 // username / password बदलना (स्टाफ़ का password ईमेल वाले OTP से ही बदलता है), जुड़े हुए फ़ोन, OTP की जाँच.
 // मालिक: OTP का ईमेल/मोबाइल, स्टाफ़ के login पर OTP कब (हर बार / नए फ़ोन पर / बंद), अपना "नए फ़ोन पर OTP". खुलता है: ऊपर अपने नाम पर दबाने से, या Admin पन्ने से.
 // ════════════════════════════════════════════════════════════════════════════
+import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
 import { useState, useEffect } from 'react';
 import { authPost, pushEndpoint } from '../utils/authClient';
 import { saveAssistSession } from '../utils/assistantSession';
 
 const C = { ink: '#0f172a', sub: '#475569', line: '#cbd5e1', red: '#dc2626', green: '#15803d', soft: '#f8fafc' };
 const inp = { width: '100%', boxSizing: 'border-box', border: `2px solid ${C.line}`, borderRadius: 10, padding: '10px 12px', fontSize: 16, color: C.ink, background: '#fff' };
-const btn = (bg, fg = '#fff') => ({ background: bg, color: fg, border: 'none', borderRadius: 10, padding: '11px 14px', fontWeight: 800, fontSize: 15, cursor: 'pointer' });
+const btn = (bg, fg = '#fff') => ({ ...b3(bg), color: fg, border: 'none', borderRadius: 10, padding: '11px 14px', fontWeight: 800, fontSize: 15, cursor: 'pointer' });
 const F = ({ label, hint, children }) => (
   <label style={{ display: 'block', marginBottom: 12 }}>
     <span style={{ display: 'block', fontSize: 13, fontWeight: 800, color: C.ink, marginBottom: 4 }}>{label}</span>

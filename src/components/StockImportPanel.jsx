@@ -7,12 +7,13 @@
 // (phone में याद रहता है), "2.02E+16" वाले चेसिस छोड़ना, Return/Refund/EXCG गिनना,
 // कोई और sheet जोड़ना, पहली 5 पंक्तियाँ दिखाना.
 // ════════════════════════════════════════════════════════════════════════════
+import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
 import { useMemo, useState } from 'react';
 import { SHEET_KINDS, readSheet, kindOf, findStockSheets, importStockSheets, rs } from '../utils/stockExcel';
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309' };
 const btn = (bg, fg = '#fff', bd) => ({
-  background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px',
+  ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px',
   fontSize: 12.5, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
 });
 const sel = { border: `1px solid ${C.line}`, borderRadius: 8, padding: '6px 8px', fontSize: 12.5, background: '#fff', minWidth: 0 };

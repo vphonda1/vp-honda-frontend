@@ -7,6 +7,7 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, clearAssistSession, requestAssistSession } from '../utils/assistantSession';
+import { b3, cardLook, fldLook, TONES } from '../utils/ui3d';      // 🆕 🎨
 import { ROLES, FORMS, CHECKS, fillStats, pct, money, todayIST, addDaysYmd, fmtDay } from '../utils/sopData';
 
 const PaperSheet = lazy(() => import('./PaperSheet'));      // 🆕 📄 A4 PDF
@@ -18,11 +19,13 @@ export function SopPaper({ formKey, report, name, targets, close }) {
 }
 export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309', bg: '#f1f5f9' };
 export const btn = (bg, fg = '#fff', bd) => ({
-  background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 13px',
+  ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 11, padding: '9px 13px',
   fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
 });
-export const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '8px 10px', fontSize: 14, background: '#fff', color: C.ink, boxSizing: 'border-box', minWidth: 0 };
-export const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
+export const fld = { ...fldLook, padding: '8px 10px', fontSize: 14, color: C.ink, boxSizing: 'border-box', minWidth: 0 };
+export const card = { ...cardLook, padding: 12, marginBottom: 10 };
+/** 🆕 रंगीन पट्टी वाला शीर्षक */
+export const Band = ({ t = 0, children, ...p }) => <div {...p} style={{ display: 'block', margin: '-12px -12px 10px', padding: '9px 13px', borderRadius: '15px 15px 0 0', color: '#fff', fontWeight: 900, fontSize: 15, background: `linear-gradient(120deg, ${TONES[t][0]}, ${TONES[t][1]})`, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.16)' }}>{children}</div>;
 export const pill = (bg, fg) => ({ background: bg, color: fg, borderRadius: 999, padding: '2px 9px', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap', display: 'inline-block' });
 
 /** /api/sop… — login वाला token साथ जाता है */
@@ -147,9 +150,9 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
   const st = fillStats(formKey, { items, checks });
   const canPickDate = !owner ? [today, addDaysYmd(today, -1)] : null;
 
-  const CheckList = ({ title, list }) => (
-    <div style={{ ...card, background: C.soft }}>
-      <div style={{ fontWeight: 900, fontSize: 14, marginBottom: 6 }}>{title}</div>
+  const CheckList = ({ title, list, t }) => (
+    <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[t][2]}, #fff 160px)` }}>
+      <Band t={t}>{title}</Band>
       {list.map(c => (
         <label key={c.k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '5px 0', fontSize: 13.5, cursor: locked ? 'default' : 'pointer' }}>
           <input type="checkbox" disabled={locked} checked={!!checks[c.k]} onChange={e => setChecks(x => ({ ...x, [c.k]: e.target.checked }))} style={{ width: 18, height: 18, marginTop: 1, flexShrink: 0 }} />
@@ -209,10 +212,10 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
             </div>
           )}
 
-          <CheckList title="🌅 ओपनिंग चेकलिस्ट (दिन की शुरुआत)" list={ck.open} />
+          <CheckList t={2} title="🌅 ओपनिंग चेकलिस्ट (दिन की शुरुआत)" list={ck.open} />
 
-          <div style={card}>
-            <div style={{ fontWeight: 900, fontSize: 14, marginBottom: 4 }}>📊 आज का आंकड़ा · टिप्पणी / कारण</div>
+          <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[0][2]}, #fff 160px)` }}>
+            <Band t={0}>📊 आज का आंकड़ा · टिप्पणी / कारण</Band>
             {f.items.map((it, i) => {
               const v = items[it.k]?.v ?? '';
               const tgt = targets?.[it.k];
@@ -247,10 +250,10 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
             })}
           </div>
 
-          <CheckList title="🌙 क्लोजिंग चेकलिस्ट (दिन का अंत)" list={ck.close} />
+          <CheckList t={3} title="🌙 क्लोजिंग चेकलिस्ट (दिन का अंत)" list={ck.close} />
 
-          <div style={card}>
-            <label style={{ fontWeight: 900, fontSize: 14 }} htmlFor="sop-extra">📝 आज का पूरा काम / ख़ास बात (वैकल्पिक)</label>
+          <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[1][2]}, #fff 160px)` }}>
+            <Band t={1}><label htmlFor="sop-extra">📝 आज का पूरा काम / ख़ास बात (वैकल्पिक)</label></Band>
             <textarea id="sop-extra" disabled={locked} rows={3} value={extra.work || ''} onChange={e => setExtra(x => ({ ...x, work: e.target.value }))}
               placeholder="आज क्या-क्या किया, कोई ख़ास ग्राहक, कोई समस्या…" style={{ ...fld, width: '100%', marginTop: 5, resize: 'vertical' }} />
           </div>

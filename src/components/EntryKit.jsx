@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FORMS } from '../utils/formDock';
+import { b3, cardLook, fldLook, toneOf, pageBg } from '../utils/ui3d';      // 🆕 🎨 3D बटन, रंगीन हिस्से
 
 // ── 📝 फ़ॉर्म दो जगह खुलते हैं: अपने पन्ने पर, और दाईं तरफ़ की खिड़की (components/FormDock.jsx) में ──
 export const Dock = createContext(null);
@@ -25,11 +26,11 @@ const root = () => document.querySelector('[data-form-dock]') || document;
 export const goTop = () => { const el = document.querySelector('[data-form-scroll]'); if (el) el.scrollTo(0, 0); else window.scrollTo(0, 0); };
 
 export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#b45309', blue: '#2563eb', navy: '#1e1b4b' };
-export const btn = (bg, fg = '#fff', bd) => ({ background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' });
-export const card = { background: '#fff', border: `1px solid ${C.line}`, borderRadius: 14, padding: 12, marginBottom: 10 };
-export const fld = { border: `1px solid ${C.line}`, borderRadius: 9, padding: '10px', fontSize: 16, background: '#fff', color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3, fontFamily: 'inherit' };      // 16px — iPhone पर zoom न हो
+export const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 11, padding: '10px 12px', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' });
+export const card = { ...cardLook, padding: 12, marginBottom: 10 };
+export const fld = { ...fldLook, padding: '10px', fontSize: 16, color: C.ink, boxSizing: 'border-box', width: '100%', marginTop: 3, fontFamily: 'inherit' };      // 16px — iPhone पर zoom न हो
 export const grid2 = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 };
-export const chip = on => ({ ...btn(on ? C.ink : '#fff', on ? '#fff' : C.ink, on ? C.ink : C.line), padding: '8px 11px', fontSize: 13 });
+export const chip = on => ({ ...btn(on ? '#3730a3' : '#fff', on ? '#fff' : C.ink, on ? '#3730a3' : '#cbd5e1'), padding: '8px 11px', fontSize: 13 });
 export const rs = n => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN')}`;
 export const num = v => Number(String(v ?? '').replace(/[₹,\s]/g, '')) || 0;
 export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -40,15 +41,15 @@ export const daysAgo = s => (s ? Math.round((Date.parse(today()) - Date.parse(s)
 export function Page({ icon, title, sub, color, right, children, max = 760 }) {
   const dock = useContext(Dock);
   if (dock) return (
-    <div style={{ color: C.ink, padding: '10px 10px 40px' }}>
+    <div style={{ color: C.ink, padding: '10px 10px 40px', background: pageBg(color), minHeight: '100%' }}>
       {right && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', background: `linear-gradient(135deg, ${C.navy}, ${color})`, borderRadius: 12, padding: 8, marginBottom: 10 }}>{right}</div>}
       {children}
     </div>
   );
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 170px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg(color), color: C.ink, padding: '14px 10px 170px' }}>
       <div style={{ maxWidth: max, margin: '0 auto' }}>
-        <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${color})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
+        <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${color})`, color: '#fff', borderRadius: 18, padding: '13px 15px', marginBottom: 12, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.3), inset 0 -3px 0 rgba(0,0,0,.2), 0 8px 20px rgba(30,27,75,.22)' }}>
           <div style={{ paddingRight: 54 }}>
             <div style={{ fontSize: 19, fontWeight: 900 }}>{icon} {title}</div>
             {sub && <div style={{ fontSize: 12, opacity: .9 }}>{sub}</div>}
@@ -63,7 +64,13 @@ export function Page({ icon, title, sub, color, right, children, max = 760 }) {
 export const topBtn = { ...btn('rgba(255,255,255,.15)', '#fff', 'rgba(255,255,255,.35)'), padding: '7px 11px', fontSize: 13 };
 
 export function Section({ n, title, children, id }) {
-  return <section id={id} style={card}><h2 style={{ fontWeight: 900, fontSize: 16, margin: '0 0 8px' }}>{n && <span style={{ color: C.red }}>{n}. </span>}{title}</h2>{children}</section>;
+  const [deep, lit, soft] = toneOf(n, title);      // हर हिस्से का अपना रंग
+  return (
+    <section id={id} style={{ ...card, borderColor: `${deep}40`, background: `linear-gradient(180deg, ${soft}, #fff 170px)`, marginBottom: 14 }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 900, fontSize: 16, color: '#fff', margin: '-12px -12px 12px', padding: '9px 13px', borderRadius: '15px 15px 0 0', background: `linear-gradient(120deg, ${deep}, ${lit})`, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.16)' }}>{n && <span style={{ width: 25, height: 25, flexShrink: 0, borderRadius: 9, display: 'grid', placeItems: 'center', background: '#fff', color: deep, fontSize: 14.5, boxShadow: 'inset 0 -2px 0 rgba(15,23,42,.14)' }}>{n}</span>}<span style={{ minWidth: 0 }}>{title}</span></h2>
+      {children}
+    </section>
+  );
 }
 /** label + input. bad = इसी खाने में गड़बड़ी */
 export function F({ l, need, v, set, bad, hint, name, ...p }) {
