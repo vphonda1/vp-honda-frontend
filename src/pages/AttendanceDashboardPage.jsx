@@ -10,7 +10,7 @@
 //       /api/salary-entities + /api/salaries (वेतन कटौती — utils/salaryLedger.js वाला ही नियम)
 //       /api/sop/day, /api/sop/ledger (काम की रिपोर्ट — मालिक की पहचान से)
 // ════════════════════════════════════════════════════════════════════════════
-import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
+import { b3, pageBg } from '../utils/ui3d';      // 🆕 3D बटन
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
@@ -95,7 +95,7 @@ export default function AttendanceDashboardPage() {
   const lateAfter = t5(data?.shop?.lateAfter || '09:30');
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#0f766e'), color: C.ink, padding: '14px 10px 110px' }}>
       <div style={{ maxWidth: 1000, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, #4338ca)`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div>

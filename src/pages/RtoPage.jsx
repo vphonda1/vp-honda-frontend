@@ -4,7 +4,7 @@
 //       3वें दिन से रोज़ याद — "अभी X दिन बाक़ी". डेटा: Excel की "RTO" sheet
 //       (📥 इंपोर्ट केंद्र) + यहाँ "✅ RTO हो गया".
 // ════════════════════════════════════════════════════════════════════════════
-import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
+import { b3, pageBg, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { isOwner } from '../utils/owner';      // 🆕 👑 बदलना और हटाना सिर्फ़ मालिक
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -50,7 +50,7 @@ export default function RtoPage({ user }) {
 
   const c = data?.counts;
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 12px 170px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#7c3aed'), color: C.ink, padding: '14px 12px 170px' }}>
       <div style={{ maxWidth: 860, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '12px 68px 12px 14px', marginBottom: 10 }}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>🚗 RTO बाक़ी</div>

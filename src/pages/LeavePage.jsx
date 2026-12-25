@@ -9,7 +9,7 @@
 // वेतन पर असर utils/salaryLedger.js में गिना जाता है — यहाँ सिर्फ़ दिखता है.
 // server: routes/leaves.js
 // ════════════════════════════════════════════════════════════════════════════
-import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
+import { b3, pageBg, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
@@ -190,7 +190,7 @@ export default function LeavePage() {
   const P = { pg, role, fine, mgr, list, done, load, now };
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#0f766e'), color: C.ink, padding: '14px 10px 110px' }}>
       <div style={{ maxWidth: 760, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, #0f766e)`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 260px', paddingRight: 50 }}>

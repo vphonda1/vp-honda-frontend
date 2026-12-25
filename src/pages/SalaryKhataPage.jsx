@@ -9,7 +9,7 @@
 //   • 🧾 सैलरी पर्ची (हर महीने) और 📄 Form 16 / Form 130 (वित्त-वर्ष) — इसी हिसाब से
 // हिसाब का नियम: utils/salaryLedger.js  ·  यही अकेला सैलरी पेज है (पुराना /salary-management/old अब यहीं आता है)
 // ════════════════════════════════════════════════════════════════════════════
-import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
+import { b3, formBg, pageBg, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ExpenseTab, { ExpenseForm } from '../components/ExpenseBook';                 // 🆕 🧾 ख़र्च
@@ -128,7 +128,7 @@ export default function SalaryKhataPage() {
   }, [sp, books]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 12px 110px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#b91c1c'), color: C.ink, padding: '14px 12px 110px' }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <div>
@@ -718,7 +718,7 @@ function AttCalendar({ m }) {
 function Sheet({ title, close, msg, children }) {
   return (
     <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 215, background: 'rgba(15,23,42,.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={ev => ev.target === ev.currentTarget && close()}>
-      <div style={{ background: '#fff', width: '100%', maxWidth: 520, borderRadius: '18px 18px 0 0', padding: 16, maxHeight: '92vh', overflowY: 'auto' }}>
+      <div style={{ ...formBg('#b91c1c'), width: '100%', maxWidth: 520, borderRadius: '18px 18px 0 0', padding: 16, maxHeight: '92vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <b style={{ fontSize: 16 }}>{title}</b>
           <button onClick={close} style={{ ...btn('#fff', C.ink, C.line), padding: '5px 10px' }} aria-label="बंद करें">✕</button>

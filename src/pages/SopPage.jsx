@@ -8,6 +8,7 @@
 // मालिक:     👥 टीम का दिन · 📅 लेखा-जोखा · 👑 मालिक मॉनिटरिंग · 🗓️ बैठक ·
 //            📦 स्टॉक मिलान · ⚙️ पद व लक्ष्य   (components/SopOwner.jsx — सिर्फ़ मालिक के लिए load)
 // ════════════════════════════════════════════════════════════════════════════
+import { pageBg } from '../utils/ui3d';      // 🆕 🎨
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getAssistSession } from '../utils/assistantSession';
@@ -42,7 +43,7 @@ export default function SopPage({ user }) {
   const setTab = (t) => setSp(p => { const n = new URLSearchParams(p); n.set('tab', t); return n; }, { replace: true });
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 12px 110px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#2563eb'), color: C.ink, padding: '14px 12px 110px' }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>📘 SOP व दैनिक रिपोर्ट</div>
