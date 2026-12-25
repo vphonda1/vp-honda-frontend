@@ -117,10 +117,21 @@ export async function fillBack(file, D) {
 
   // ── 1) cost_detl: नई बिक्री, और पुरानी में ख़ाली खाने
   const cd = await S('cost_detl'), H = cd.head(), A = H.get('costname') || 'A', SN = H.get('sno') || 'C', cols = [...COST.map(([h, f, t]) => [H.get(flat(h)), f, t]), ...EXTRA.map(([h, f, t]) => [H.get(flat(h)), f, t === 'date' ? 'd' : t === 'list' || t === 'yes' ? t : ''])].filter(x => x[0]), CH = H.get('chassisno'), get = (c, f) => (f.startsWith('i:') ? c.intim?.[f.slice(2)] : f === 'loseBaki' && !c.loseBaki && c.dueAmount > 0 ? -c.dueAmount : f === 'financeCompany' ? c[f] || 'CASH' : c[f]);
-  let last = 1; const byCh = new Map(), bySn = new Map(), names = new Set(); for (let r = 2, M = cd.max(); r <= M; r++) { const n = String(cd.val(r, A)); if (!n.trim()) continue; if (six(cd.val(r, CH)) || typeof cd.val(r, H.get('date') || 'D') === 'number') last = r; names.add(n.toUpperCase()); if (six(cd.val(r, CH))) byCh.set(`${six(cd.val(r, CH))}|${NM(n)}`, r); bySn.set(`${String(cd.val(r, SN)).trim().toUpperCase()}|${NM(n)}`, r); }
+  let last = 1; const byCh = new Map(), bySn = new Map(), full17 = new Map(), onlySn = new Map(), names = new Set(), ch = s => { const x = flat(s); return x.length >= 6 ? x : ''; }; for (let r = 2, M = cd.max(); r <= M; r++) { const n = String(cd.val(r, A)); if (!n.trim()) continue; if (six(cd.val(r, CH)) || typeof cd.val(r, H.get('date') || 'D') === 'number') last = r; names.add(n.toUpperCase()); if (ch(cd.val(r, CH))) full17.set(ch(cd.val(r, CH)), r); if (flat(cd.val(r, SN))) onlySn.set(flat(cd.val(r, SN)), r); if (six(cd.val(r, CH))) byCh.set(`${six(cd.val(r, CH))}|${NM(n)}`, r); bySn.set(`${String(cd.val(r, SN)).trim().toUpperCase()}|${NM(n)}`, r); }
   const fresh = [], nmOf = c => c.customerName || c.name || '';
+  const twice = new Set();
   for (const c of D.cust) {
-    const r = byCh.get(`${six(c.chassisNo)}|${NM(nmOf(c))}`) || bySn.get(`${String(c.sNo || '').trim().toUpperCase()}|${NM(nmOf(c))}`); if (!r) { if (c.source === 'app' && day(c.invoiceDate)) fresh.push(c); continue; }
+    let r = byCh.get(`${six(c.chassisNo)}|${NM(nmOf(c))}`) || bySn.get(`${String(c.sNo || '').trim().toUpperCase()}|${NM(nmOf(c))}`); 
+    if (!r) {      // नाम ऐप में सुधारा हो तो चेसिस से, या (जो Excel में आ चुका) S No से वही पंक्ति: दूसरी पंक्ति न बने
+      r = full17.get(ch(c.chassisNo)) || (c.inExcel === true && onlySn.get(flat(c.sNo))) || 0;
+      if (r && (c.appFields || []).includes('customerName')) rep('cost_detl', 'skip', { n: nmOf(c).trim(), why: `Excel में नाम "${String(cd.val(r, A)).trim()}" है। नाम Excel में ख़ुद बदलें, क्योंकि बीमा, RTO और Finance sheet इसी नाम से जुड़ी हैं` });
+    }
+    if (!r) {
+      if (c.source !== 'app' || c.inExcel === true) continue;
+      if (!day(c.invoiceDate)) { if (ch(c.chassisNo)) rep('cost_detl', 'skip', { n: nmOf(c).trim(), why: 'ऐप में बिक्री की तारीख़ नहीं भरी' }); continue; }
+      const k = ch(c.chassisNo); if (k && twice.has(k)) { rep('cost_detl', 'skip', { n: nmOf(c).trim(), why: 'यही गाड़ी ऐप में दो बार है, एक ही बार लिखी' }); continue; }
+      twice.add(k); fresh.push(c); continue;
+    }
     const mine = new Set(c.appFields || []), did = [];
     for (const [col, f, t] of cols) { const v = as(get(c, f), t), was = cd.val(r, col); if (v === '' || (t === 'n' && !v) || (cd.isF(r, col) && !mine.has(f)) || f === 'loseBaki' && !c.loseBaki) continue; const empty = !String(was).trim(); if ((empty && !cd.isF(r, col)) || (mine.has(f) && String(was).trim().toUpperCase() !== String(v).toUpperCase())) { put(cd, r, col, v, last); did.push(COST.find(x => x[1] === f)?.[0] || EXTRA.find(x => x[1] === f)?.[0] || f); } }
     if (did.length) rep('cost_detl', 'fix', `${nmOf(c).trim()}: ${did.join(', ')}`);
@@ -166,8 +177,19 @@ export async function fillBack(file, D) {
   }
   // ── 4) दुकान का ख़र्च
   const ex = D.exp.length ? await S('Expense') : null; if (ex) {
-    const have = new Map(); let no = 0; for (let r = 2, M = ex.max(); r <= M; r++) { const a = ex.val(r, 'A'), v = ex.val(r, 'C'), d = ex.val(r, 'D'); if (typeof a === 'number' && a < 40000 && ex.val(r, 'B')) no = Math.max(no, a); if (typeof v === 'number' && typeof d === 'number' && d > 40000) { const k = `${ymOf(d)}|${v}`; have.set(k, (have.get(k) || 0) + 1); } }
-    for (const x of [...D.exp].sort((a, b) => a.date.localeCompare(b.date))) { const k = `${x.month}|${x.amount}`; if (have.get(k)) { have.set(k, have.get(k) - 1); continue; } const g = gaps(ex, 'A', 'B', x.month); if (!g.free?.length) { rep('Expense', 'skip', { n: `${x.n} ₹${x.amount}`, why: g.why }); continue; } const r = g.free[0]; put(ex, r, 'A', ++no, g.tpl); put(ex, r, 'B', x.n, g.tpl); put(ex, r, 'C', x.amount, g.tpl); put(ex, r, 'D', serial(x.date), g.tpl, { s: ex.style(g.tpl, 'D') ?? ex.style(r, 'D') }); rep('Expense', 'add', `${x.n} ₹${x.amount}`); }
+    // file में पहले से क्या है: महीना वही जिसके जोड़ के ऊपर लिखा है (नवंबर का ख़र्च दिसंबर में दिया हो तो भी नवंबर). Gift sheet में लिखा भी गिनते हैं
+    const have = new Map(); let no = 0; const isM = v => typeof v === 'number' && v > 40000 && v < 60000;
+    const look = (sh, ac, dc, own) => {
+      let wait = []; const put1 = (m, v) => { const k = `${m}|${Math.round(v * 100) / 100}`; have.set(k, (have.get(k) || 0) + 1); };
+      for (let r = 2, M = sh.max(); r <= M; r++) {
+        const a = sh.val(r, 'A'); if (isM(a)) { wait.forEach(w => put1(ymOf(a), w.v)); wait = []; continue; }
+        if (typeof a !== 'number' || !String(sh.val(r, 'B')).trim()) continue; if (own) no = Math.max(no, a);
+        const v = sh.val(r, ac), d = sh.val(r, dc); if (typeof v === 'number' && v) wait.push({ v, d });
+      }
+      wait.forEach(w => isM(w.d) && put1(ymOf(w.d), w.v));
+    };
+    look(ex, 'C', 'D', 1); const gf = await S('Gift_other'); if (gf) look(gf, 'E', 'F');
+    for (const x of [...D.exp].sort((a, b) => a.date.localeCompare(b.date))) { const k = `${x.month}|${Math.round(x.amount * 100) / 100}`; if (have.get(k)) { have.set(k, have.get(k) - 1); continue; } const g = gaps(ex, 'A', 'B', x.month); if (!g.free?.length) { rep('Expense', 'skip', { n: `${x.n} ₹${x.amount}`, why: g.why }); continue; } const r = g.free[0]; put(ex, r, 'A', ++no, g.tpl); put(ex, r, 'B', x.n, g.tpl); put(ex, r, 'C', x.amount, g.tpl); put(ex, r, 'D', serial(x.date), g.tpl, { s: ex.style(g.tpl, 'D') ?? ex.style(r, 'D') }); rep('Expense', 'add', `${x.n} ₹${x.amount}`); }
   }
 
   // ── लिखो
