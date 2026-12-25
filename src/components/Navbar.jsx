@@ -25,7 +25,7 @@ function useChatCount(user) {
 const ChatDot = ({ n }) => (n > 0 ? <span style={{ position: 'absolute', top: 0, right: 0, minWidth: 17, height: 17, borderRadius: 9, background: '#facc15', color: '#0f172a', fontSize: 10.5, fontWeight: 900, display: 'grid', placeItems: 'center', padding: '0 4px' }}>{n > 99 ? '99+' : n}</span> : null);
 
 const HEAD = 'linear-gradient(120deg, #15133a 0%, #3b1250 45%, #c30010 100%)';
-const NO_TABS = ['/dashboard', '/chat', '/meeting'];      // यहाँ पन्ने के अपने हिस्से हैं या पूरी ऊँचाई चाहिए
+const NO_TABS = ['/dashboard', '/profit', '/chat', '/meeting'];      // यहाँ पन्ने के अपने हिस्से हैं या पूरी ऊँचाई चाहिए
 
 /** मेनू की एक पंक्ति: रंगीन खाने में चिह्न, नाम, और एक लाइन में काम */
 function Item({ i, g, on, go, dark }) {
@@ -162,7 +162,7 @@ export default function Navbar({ user, onLogout }) {
             {/* computer: होम + 6 हिस्से */}
             <div className="hidden lg:flex items-center gap-1 flex-1 mx-4">
               {groups.length > 0 && <Link to="/dashboard" className={`vp-gb${home ? ' on' : ''}`}><Home size={15} />होम</Link>}
-              {groups.map((g, n) => <Group key={g.id} g={g} at={at} open={drop} setOpen={setDrop} end={n > 3} />)}
+              {groups.map((g, n) => <Group key={g.id} g={g} at={at} open={drop} setOpen={setDrop} end={n > 4} />)}
             </div>
             <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
               <SyncStatus />
