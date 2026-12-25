@@ -246,6 +246,22 @@ export function readRto(XLSX, wb) {
   return { ok: out.length > 0, rows: out, pending, badIns, sheet: sn };
 }
 
+// ══════════════ 🆕 🛡️ Insurence sheet → बिक्री फ़ॉर्म का बीमा ═══════════════
+// कॉलम: S No | Name | Veh | Colour | Varie | Insurance | Depo | Access | Pay Out | Profit | Ins date | Remark   (Insu Company, Policy No जोड़ें तो वे भी आएँगे)
+export function readIns(XLSX, wb) {
+  const sn = wb.SheetNames.find(n => /^insu?r[ae]n[cs]e?$|^insu$/.test(flatKey(n))); if (!sn) return { ok: false, error: 'Insurence sheet नहीं मिली' };
+  const g = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }), H = (g[0] || []).map(flatKey);
+  const col = (names, fb) => { const i = H.findIndex(h => names.includes(h)); return i >= 0 ? i : fb; }, ix = { sNo: col(['sno'], 0), name: col(['name'], 1), veh: col(['veh'], 2), prem: col(['insurance'], 5), depo: col(['depo'], 6), pay: col(['payout'], 8), date: col(['insdate', 'insudate'], 10), note: col(['remark', 'remarks'], 11), co: col(['insucompany', 'inscompany', 'company'], -1), no: col(['insupolicyno', 'policyno', 'policy'], -1) };
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), rows = [], noDate = [], n = v => (typeof v === 'number' ? v : parseFloat(String(v).replace(/[₹,\s]/g, '')) || 0), t = v => String(v ?? '').trim();
+  for (let i = 1; i < g.length; i++) {
+    const r = g[i] || [], sNo = t(r[ix.sNo]), name = t(r[ix.name]); if (!sNo || !name || !t(r[ix.veh]) || r[ix.sNo] instanceof Date) continue;      // महीने के जोड़ और ख़ाली पंक्तियाँ
+    const raw = r[ix.date], d = raw instanceof Date || typeof raw === 'number' ? parseExcelDate(raw) : '', date = d >= '2024-09-01' && d <= today ? d : '';
+    if (!date) noDate.push(`${name} (${raw instanceof Date ? d.split('-').reverse().join('-') : t(raw) || 'ख़ाली'})`);
+    rows.push({ sNo, name, prem: n(r[ix.prem]), depo: n(r[ix.depo]), pay: n(r[ix.pay]), date, note: t(r[ix.note]), co: ix.co < 0 ? '' : t(r[ix.co]), no: ix.no < 0 ? '' : t(r[ix.no]) });
+  }
+  return { ok: rows.length > 0, rows, noDate, noPay: rows.filter(r => !r.pay).map(r => r.name), hasCo: ix.co >= 0 && ix.no >= 0, sheet: sn, ...(rows.length ? {} : { error: 'Insurence sheet में कोई ग्राहक नहीं मिला' }) };
+}
+
 // ══════════════ 2. OLD BIKE ══════════════════════════════════════════════════
 // Vehicle Sales और Customer Management — दोनों के खाने एक साथ, ताकि दोनों पेज पर दिखे
 export function readOldBikes(XLSX, wb) {
@@ -444,6 +460,22 @@ export const IMPORTERS = [
     save: async (r) => {
       const o = await postJSON('/api/rto/import', { rows: r.rows });
       return `${o.added} नए + ${o.updated} अपडेट · अभी याद दिलाने वाले ${o.due}` + (o.penalty ? ` · 🚨 ${o.penalty} पर पेनल्टी` : '');
+    },
+  },
+  // 🆕 🛡️ RTO के बाद चले, ताकि बीमे की आख़िरी तारीख़ Insurence sheet वाली रहे
+  {
+    key: 'ins', title: '🛡️ बीमा (Insurence sheet)', page: '/customers',
+    detect: (XLSX, wb) => {
+      const r = readIns(XLSX, wb); if (!r.ok) return r;
+      const warn = [], few = l => `${l.slice(0, 5).join(', ')}${l.length > 5 ? ` और ${l.length - 5}` : ''}`;
+      if (r.noDate.length) warn.push(`${r.noDate.length} की बीमा तारीख़ ख़ाली या ग़लत, इनकी तारीख़ नहीं बदलेगी: ${few(r.noDate)}`);
+      if (r.noPay.length) warn.push(`${r.noPay.length} का Pay Out ख़ाली: ${few(r.noPay)}`);
+      return { ...r, warn, line: `${r.rows.length} ग्राहकों का बीमा: तारीख़, जमा, Pay Out${r.hasCo ? ', कंपनी, policy नंबर' : ''}` };
+    },
+    save: async (r) => {
+      const o = await postJSON('/api/entry/insurance', { rows: r.rows });
+      try { window.dispatchEvent(new Event('dataSync')); } catch { /* */ }
+      return `${o.found} ग्राहकों से मिला, ${o.updated} में नया भरा` + (o.rto ? ` · RTO की ${o.rto} तारीख़ें भी ठीक` : '') + (o.missN ? ` · ${o.missN} ग्राहक ऐप में नहीं मिले: ${o.miss.slice(0, 5).join(', ')}` : '');
     },
   },
   {
