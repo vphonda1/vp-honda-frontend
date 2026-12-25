@@ -221,7 +221,8 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
         ai: (q) => aFetch('/api/assistant/understand', { method: 'POST', body: { q }, signal: ctrl.signal }) });
       if (ctrl.signal.aborted) return;
       if (out.kind === 'card' && out.data?.pick) LAST = out.data.pick;
-      replaceLast(out);
+      replaceLast(text ? { ...out, asked: text } : out);
+      if (text && (out.kind === 'mix' || out.kind === 'miss')) noteMiss(text, 'miss');      // 🆕 🔍 जवाब नहीं मिला → मालिक की सूची में
       if (out.go) go(out.go);
     } catch (e) {
       if (e?.name === 'AbortError') return;
@@ -369,6 +370,10 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
             {msgs.map((m, i) => (
               <Message key={i} m={m} go={go} ask={ask} owner={isOwnerUi} speak={speak} guideAllowed={guideAllowed} user={user} onUnlocked={loadAccess} />
             ))}
+            {!busy && lastBot?.asked && lastBot === msgs[msgs.length - 1] && ['guide', 'report', 'page', 'mix', 'card', 'choose'].includes(lastBot.kind) && (
+              <button type="button" onClick={() => { noteMiss(lastBot.asked, 'bad'); push({ role: 'bot', kind: 'text', text: '✅ लिख लिया। यह सवाल मालिक की "छूटे सवाल" सूची में चला गया। अभी के लिए दूसरे शब्दों में पूछकर देखें।' }); }}
+                style={{ background: 'none', border: 'none', color: C.sub, fontSize: 12.5, fontWeight: 700, padding: '6px 4px 10px', cursor: 'pointer', textDecoration: 'underline' }}>👎 यह जवाब नहीं चाहिए था</button>
+            )}
           </div>
 
           {/* ── लिखते-लिखते सुझाव, नहीं तो इस पन्ने के सवाल ───────────────── */}
@@ -412,6 +417,9 @@ export default function HelpAssistant({ open = true, onClose, user, inline = fal
     </section>
   );
 }
+
+/** 🆕 जो सवाल छूटा, सर्वर पर लिख दो. न लिख पाए तो चुप */
+const noteMiss = (q, kind) => { if (getAssistSession()) aFetch('/api/assistant/miss', { method: 'POST', body: { q: String(q).slice(0, 160), kind } }).catch(() => {}); };
 
 const HeadBtn = ({ children, ...p }) => (
   <button type="button" {...p}
