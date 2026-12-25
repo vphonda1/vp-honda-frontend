@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPost, apiPut } from '../utils/apiConfig';
 import { openForm } from '../utils/formDock';
 import { C, btn, card, chip, fld, rs, fmt, today, num, newId, CopyBtn } from './EntryKit';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 export const IN = '#2a78d6', OUT = '#eb6834';                       // आया / लगा — पूरे पेज पर यही दो रंग
 export const n0 = v => Number(v || 0).toLocaleString('en-IN');
@@ -30,6 +31,7 @@ export function useInventory() {
     load(); window.addEventListener('vp-stock', load);
     return () => window.removeEventListener('vp-stock', load);
   }, [load]);
+  useFresh(load);
   return { data, err, load };
 }
 

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, apiPut } from '../utils/apiConfig';
 import { C, btn, chip, BLUE, ORANGE, GOOD, BAD, small, n0, money, Grid, Stat, Head, None, Months } from './DashKit';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const LS = 'vph_expense_overrides';                         // पुरानी चाबी — पहले किए बदलाव सुरक्षित
 const MN = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
@@ -22,10 +23,12 @@ const left = { textAlign: 'left', fontWeight: 800, position: 'sticky', left: 0, 
 
 export default function PnlBook() {
   const nav = useNavigate(), [rows, setRows] = useState(null), [meta, setMeta] = useState(null), [ov, setO] = useState(getOv), [err, setErr] = useState(''), [yr, setYr] = useState(0), [msg, setMsg] = useState('');
-  useEffect(() => {
-    apiFetch('/api/pnl').then(d => setRows(Array.isArray(d) ? d : [])).catch(e => setErr(e.message));
+  const load = () => {
+    apiFetch('/api/pnl').then(d => setRows(Array.isArray(d) ? d : [])).catch(e => { if (!rows) setErr(e.message); });
     apiFetch('/api/pnl/meta').then(setMeta).catch(() => {});
-  }, []);
+  };
+  useEffect(load, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(load);
   // इस फ़ोन पर हाथ से बदला ख़र्च ऊपर से; महीना "2026-11" के रूप में
   const all = useMemo(() => (rows || []).map(r => {
     const o = ov[`${r.y}-${r.m}`] || {}, x = { ...r, k: `${r.y}-${String(MN[r.m]).padStart(2, '0')}` };

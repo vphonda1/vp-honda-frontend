@@ -15,6 +15,7 @@ import {
 } from '../utils/sopData';
 import { C, btn, fld, card, pill, tFetch, post, Msg, Loading, Stars, ReportForm, ReportView, SopPaper } from './SopCommon';
 import { teamPaper } from '../utils/paperForms';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 const PaperSheet = lazy(() => import('./PaperSheet')), BlankForms = lazy(() => import('./PaperSheet').then(m => ({ default: m.BlankForms })));      // 🆕 📄
 
 export default function SopOwner({ tab, me }) {
@@ -63,6 +64,7 @@ function TeamDay({ me }) {
     tFetch(`/api/sop/day?date=${date}`).then(setD).catch(e => setErr(e.message));
   }, [date]);
   useEffect(() => { setD(null); load(); }, [load]);
+  useFresh(load);
 
   const team = d?.team || [];
   const present = team.filter(s => s.attendance?.in).length;

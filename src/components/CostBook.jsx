@@ -8,13 +8,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../utils/apiConfig';
 import { C, btn, card, chip, fld, ORANGE, small, money, n0, monL, Grid, Stat, Head, None, Months, Bars } from './DashKit';
 import { EXPENSE_CATS } from '../utils/expenseCats';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const KIND = [['', 'सब'], ['staff', '👷 वेतन'], ['rent', '🏠 किराया'], ['home', '🏡 घर'], ['gift', '🎁 Gift'], ['other', '🧾 दुकान का ख़र्च']], NAME = { staff: 'वेतन', rent: 'किराया', home: 'घर', gift: 'Gift', other: 'दुकान का ख़र्च' }, XL = { gift: 'Gift_other', pay: 'Sallery', other: 'Expense' };
 const day = d => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? d.split('-').reverse().join('-') : ''), cat = c => (EXPENSE_CATS.find(x => x[0] === c) || [])[2];
 
 export default function CostBook({ total }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [k, setK] = useState(''), [m, setM] = useState(''), [q, setQ] = useState(''), [n, setN] = useState(30), [by, setBy] = useState('');
-  useEffect(() => { apiFetch('/api/pnl/costs').then(setD).catch(e => setErr(e.message)); }, []);
+  const load = () => apiFetch('/api/pnl/costs').then(setD).catch(e => { if (!d) setErr(e.message); });
+  useEffect(() => { load(); }, []);      // eslint-disable-line react-hooks/exhaustive-deps
+  useFresh(load);
   const all = useMemo(() => [...(d?.rows || []).map(x => ({ ...x, g: x.k === 'pay' ? x.c || 'staff' : x.k })), ...(d?.app || []).map(x => ({ ...x, n: x.n || cat(x.cat) || 'ख़र्च', g: 'other', app: 1 }))], [d]);
   if (err) return <None>⚠️ ख़र्च का ब्योरा नहीं आया: {err}</None>;
   if (!d) return <None>ख़र्च का ब्योरा आ रहा है…</None>;
