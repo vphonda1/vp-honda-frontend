@@ -7,7 +7,7 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, clearAssistSession, requestAssistSession } from '../utils/assistantSession';
-import { b3, cardLook, fldLook, TONES } from '../utils/ui3d';      // 🆕 🎨
+import { b3, cardLook, fldLook, TONES, toneBox } from '../utils/ui3d';      // 🆕 🎨
 import { ROLES, FORMS, CHECKS, fillStats, pct, money, todayIST, addDaysYmd, fmtDay } from '../utils/sopData';
 
 const PaperSheet = lazy(() => import('./PaperSheet'));      // 🆕 📄 A4 PDF
@@ -17,7 +17,7 @@ export function SopPaper({ formKey, report, name, targets, close }) {
   useEffect(() => { import('../utils/paperForms').then(m => setMod(() => fs => m.sopPaper(formKey, fs, { report, name: name || report?.staffName || '', date: report?.date || '', targets }))); }, [formKey, report, name, targets]);
   return mod && <Suspense fallback={null}><PaperSheet title={report ? `📄 ${name || report.staffName || ''} की रिपोर्ट` : '🖨️ ख़ाली फ़ॉर्म'} name={`VP_Honda_SOP_${formKey}_${report?.date || 'Khali'}`} make={mod} blank={!report} close={close} /></Suspense>;
 }
-export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309', bg: '#f1f5f9' };
+export const C = { ink: '#0f172a', sub: '#475569', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309', bg: '#f1f5f9' };
 export const btn = (bg, fg = '#fff', bd) => ({
   ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 11, padding: '9px 13px',
   fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -151,7 +151,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
   const canPickDate = !owner ? [today, addDaysYmd(today, -1)] : null;
 
   const CheckList = ({ title, list, t }) => (
-    <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[t][2]}, #fff 160px)` }}>
+    <div style={{ ...card, ...toneBox(TONES[t]) }}>
       <Band t={t}>{title}</Band>
       {list.map(c => (
         <label key={c.k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '5px 0', fontSize: 13.5, cursor: locked ? 'default' : 'pointer' }}>
@@ -214,7 +214,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
 
           <CheckList t={2} title="🌅 ओपनिंग चेकलिस्ट (दिन की शुरुआत)" list={ck.open} />
 
-          <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[0][2]}, #fff 160px)` }}>
+          <div style={{ ...card, ...toneBox(TONES[0]) }}>
             <Band t={0}>📊 आज का आंकड़ा · टिप्पणी / कारण</Band>
             {f.items.map((it, i) => {
               const v = items[it.k]?.v ?? '';
@@ -252,7 +252,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
 
           <CheckList t={3} title="🌙 क्लोजिंग चेकलिस्ट (दिन का अंत)" list={ck.close} />
 
-          <div style={{ ...card, background: `linear-gradient(180deg, ${TONES[1][2]}, #fff 160px)` }}>
+          <div style={{ ...card, ...toneBox(TONES[1]) }}>
             <Band t={1}><label htmlFor="sop-extra">📝 आज का पूरा काम / ख़ास बात (वैकल्पिक)</label></Band>
             <textarea id="sop-extra" disabled={locked} rows={3} value={extra.work || ''} onChange={e => setExtra(x => ({ ...x, work: e.target.value }))}
               placeholder="आज क्या-क्या किया, कोई ख़ास ग्राहक, कोई समस्या…" style={{ ...fld, width: '100%', marginTop: 5, resize: 'vertical' }} />
@@ -260,7 +260,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
 
           <Msg m={msg} />
           {!locked && (
-            <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 70, background: C.bg, padding: '6px 0' }}>
+            <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 70, background: 'rgba(255,255,255,.72)', borderRadius: 14, padding: 6 }}>
               <button onClick={() => save(false)} disabled={busy} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>💾 सेव (अधूरी)</button>
               <button onClick={() => save(true)} disabled={busy} style={{ ...btn(C.green), flex: 1.4 }}>{busy ? '⏳…' : rep?.status === 'submitted' ? '✅ बदलाव जमा करें' : '✅ मालिक को जमा करें'}</button>
             </div>
