@@ -105,6 +105,7 @@ const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
 const GatePassPage               = lazy(() => import('./pages/GatePassPage'));      // 🆕 🚪
+const ProfitPage = lazy(() => import('./pages/ProfitPage'));      // 🆕 💹 असली मुनाफ़ा
 const DayFormPage                = lazy(() => import('./pages/DayFormPage'));      // 🆕 📋 आज का काम, ख़ाली फ़ॉर्म
 const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
 const StockFormPage              = lazy(() => import('./pages/StockFormPage'));     // 🆕 🔩 Parts / 🎁 Accessories का फ़ॉर्म
@@ -404,6 +405,7 @@ export default function App() {
 
               {/* स्टाफ़ */}
               <Route path="/staff-management"  element={<StaffManagementPage />} />
+              <Route path="/profit" element={<AdminOnly user={user}><ProfitPage /></AdminOnly>} />   {/* 🆕 💹 */}
               <Route path="/salary-management" element={<AdminOnly user={user}><SalaryKhataPage /></AdminOnly>} />   {/* 🆕 सरल खाता */}
               <Route path="/attendance-dashboard" element={<AdminOnly user={user}><AttendanceDashboardPage /></AdminOnly>} />   {/* 🆕 हाज़िरी डैशबोर्ड */}
               <Route path="/salary-management/old" element={<Navigate to="/salary-management" replace />} />   {/* 🆕 एक ही सैलरी पेज */}
