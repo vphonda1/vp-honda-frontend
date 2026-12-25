@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import ReceiptSheet from '../components/ReceiptSheet';   // 🆕 🧾 डाउन पेमेंट की रसीद
 import InviteSheet from '../components/InviteSheet';   // 🆕 📱
+import IntimFields from '../components/IntimFields';   // 🆕 📝
 import SalePaper from '../components/SalePaper';   // 🆕 📄 भरा हुआ ग्राहक फ़ॉर्म
 import VehicleBill from '../components/VehicleBill';   // 🧾 सेव होते ही गाड़ी का Tax Invoice यहीं
 import ItemPick, { Qty } from '../components/ItemPick';
@@ -24,7 +25,7 @@ const empty = () => ({
   formId: newId(), stockId: '', sNoAuto: true, invoiceDate: today(), insDate: today(), insSame: true,
   vehicleModel: '', variant: '', vehicleColor: '', engineNo: '', chassisNo: '', mfgDate: '', keyNo: '', batteryNo: '', price: '', insurance: '', rto: '',
   customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '', nomineePhone: '', email: '', phone2Who: '', phone2Name: '', phone2Rel: '', insNo: '', insCo: '',
-  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [],
+  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [], intim: {},
 });
 const up = s => String(s || '').toUpperCase();
 const clean = s => up(s).replace(/[^A-Z0-9]/g, '');
@@ -45,7 +46,7 @@ const fromRecord = c => {
   const ph = String(c.phone || '').match(/\d{10}/g) || [], z = v => (Number(v) ? String(v) : '');
   return { ...empty(), _id: c._id, formId: '', sNoAuto: false, ...Object.fromEntries(['invoiceDate', 'vehicleModel', 'variant', 'vehicleColor', 'engineNo', 'chassisNo', 'mfgDate', 'keyNo', 'batteryNo', 'customerName', 'fatherName', 'address', 'district', 'pinCode', 'dob', 'aadhar', 'pan', 'sNo', 'registrationNo', 'gift', 'dueDate'].map(k => [k, String(c[k] ?? '')])),
     ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew'].map(k => [k, z(c[k])])),
-    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: c.phone2Who === 'bad' ? '' : c.phone2Who || '', phone2Name: c.phone2Name || '', phone2Rel: c.phone2Rel || '', insNo: c.insNo || '', insCo: c.insCo || '', ...nomSplit(c.nomineeName),
+    acc: Array.isArray(c.acc) ? c.acc : [], intim: c.intim || {}, insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: c.phone2Who === 'bad' ? '' : c.phone2Who || '', phone2Name: c.phone2Name || '', phone2Rel: c.phone2Rel || '', insNo: c.insNo || '', insCo: c.insCo || '', ...nomSplit(c.nomineeName),
     pay: !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()) ? 'CASH' : 'FIN', financeCompany: /^cash$/i.test(String(c.financeCompany || '').trim()) ? '' : c.financeCompany || '' };
 };
 
@@ -231,6 +232,10 @@ export default function SaleFormPage({ user }) {
         )}
       </Section>
 
+      <Section n="5" title="Intimation">
+        <details><summary style={{ fontSize: 14, fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}>📝 Intimation के बाक़ी खाने (वैकल्पिक)</summary><div style={{ marginTop: 8 }}><IntimFields v={f.intim} set={S('intim')} fin={f.pay === 'FIN'} /></div></details>
+      </Section>
+
       <Err>{err}</Err>
       {owner && existing && <button onClick={() => openOld(existing.id)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginBottom: 10 }}>📂 {existing.name} की बिक्री खोलें</button>}
       <button onClick={save} disabled={busy || !op} style={{ ...btn(C.green), width: '100%', fontSize: 17, padding: 14 }}>{busy ? '⏳ सेव हो रहा है…' : f._id ? '✅ बदलाव सेव करें' : '✅ बिक्री सेव करें'}</button>
@@ -281,6 +286,7 @@ function Done({ d, navigate, fresh, edit }) {
       <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
       {d.got > 0 && !ask && <button onClick={() => setAsk(true)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }}>🧾 मिले हुए {rs(d.got)} की रसीद (डाउन पेमेंट)</button>}{ask && <div style={{ marginTop: 10 }}><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>{rs(d.got)} कैसे मिले?</div><Seg v="" set={dp} options={[['cash', 'नक़द'], ['upi', 'UPI'], ['neft', 'बैंक'], ['cheque', 'चेक']]} /></div>}{rErr && <div style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13.5, marginTop: 6 }}>⚠️ {rErr}</div>}
       {rc && <ReceiptSheet r={rc} close={() => setRc(null)} />}
+      <SalePaper kind="intim" id={d.id} name={d.name} style={{ ...btn('#1d4ed8'), width: '100%', marginTop: 10, padding: 12 }} />
       <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }} />
       <button onClick={() => setApp(true)} style={{ ...btn('#c8102e'), width: '100%', marginTop: 10, padding: 12 }}>📱 ग्राहक को उनके ऐप का link भेजें</button>{app && <InviteSheet p={String(d.who.customerPhone || '').replace(/\D/g, '').slice(0, 10)} n={d.name} close={() => setApp(false)} />}
       <div style={{ ...grid2, marginTop: 10 }}>
