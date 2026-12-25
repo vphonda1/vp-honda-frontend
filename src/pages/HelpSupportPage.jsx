@@ -9,9 +9,11 @@
 // यह पन्ना App.jsx में lazy है — helpKnowledge.js सिर्फ़ इसी chunk में आती है.
 // ════════════════════════════════════════════════════════════════════════════
 import { b3 } from '../utils/ui3d';      // 🆕 3D बटन
-import { useMemo, useState, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { GUIDES, GUIDE_BY_KEY, FAQS, HELP_PHONE, HELP_NAME } from '../utils/helpKnowledge';
+import { GUIDES, GUIDE_BY_KEY, FAQS, HELP_PHONE, HELP_NAME, normalize } from '../utils/helpKnowledge';
+import { MORE, TOPICS } from '../utils/helpMore';      // 🆕 रोज़ के सवाल
+import { apiFetch, apiPost } from '../utils/apiConfig';
 
 const HelpAssistant = lazy(() => import('../components/HelpAssistant'));
 
@@ -31,7 +33,7 @@ export default function HelpSupportPage({ user }) {
   const [params, setParams] = useSearchParams();
   const isAdmin = user?.role === 'admin';
 
-  const [tab, setTab] = useState('guides');          // guides | faq
+  const [tab, setTab] = useState(params.get('tab') === 'miss' ? 'miss' : params.get('tab') === 'faq' ? 'faq' : 'guides');          // guides | faq | miss
   const openKey = params.get('guide') || '';
 
   // staff को मालिक वाले पन्नों की गाइड नहीं
@@ -78,7 +80,7 @@ export default function HelpSupportPage({ user }) {
         <>
           {/* टैब */}
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {[['guides', '📘 पूरी गाइड'], ['faq', '❓ सवाल-जवाब']].map(([k, label]) => (
+            {[['guides', '📘 पूरी गाइड'], ['faq', '❓ सवाल-जवाब'], ...(isAdmin ? [['miss', '🔍 छूटे सवाल']] : [])].map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)}
                 style={{
                   ...btn(tab === k ? C.red : '#fff', tab === k ? '#fff' : C.ink),
@@ -89,7 +91,7 @@ export default function HelpSupportPage({ user }) {
             ))}
           </div>
 
-          {tab === 'guides' ? (
+          {tab === 'miss' && isAdmin ? <Missed /> : tab === 'guides' ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
               {guides.map(g => (
                 <button key={g.key} onClick={() => openGuide(g.key)}
@@ -106,20 +108,7 @@ export default function HelpSupportPage({ user }) {
               ))}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {FAQS.map((f, i) => (
-                <details key={i} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 12px' }}>
-                  <summary style={{ fontWeight: 800, fontSize: 13.5, cursor: 'pointer' }}>{f.q}</summary>
-                  <div style={{ fontSize: 13, color: '#334155', marginTop: 8, lineHeight: 1.55 }}>{f.a}</div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                    {f.guide && allowedKeys.has(f.guide) && (
-                      <button onClick={() => openGuide(f.guide)} style={btn(C.blue)}>📘 पूरी गाइड</button>
-                    )}
-                    {f.link && <button onClick={() => navigate(f.link)} style={btn(C.green)}>👉 उस पन्ने पर जाएँ</button>}
-                  </div>
-                </details>
-              ))}
-            </div>
+            <Faqs isAdmin={isAdmin} allowed={allowedKeys} openGuide={openGuide} go={navigate} />
           )}
         </>
       )}
@@ -127,6 +116,39 @@ export default function HelpSupportPage({ user }) {
       <ContactBar />
     </div>
   );
+}
+
+// ── 🆕 ❓ सवाल-जवाब: खोज और विषय के साथ ─────────────────────────────────────────
+const ALLQ = [...MORE, ...FAQS.map(f => ({ ...f, c: 'old', ask: [f.q] }))].map(f => ({ ...f, t: normalize(`${f.ask.join(' ')} ${f.a}`) }));
+function Faqs({ isAdmin, allowed, openGuide, go }) {
+  const [q, setQ] = useState(''), [c, setC] = useState(''), [n, setN] = useState(25), w = normalize(q).split(' ').filter(Boolean);
+  const all = ALLQ.filter(f => (isAdmin || !f.own) && !(f.guide && !allowed.has(f.guide) && f.own)), l = all.filter(f => (w.length || !c || f.c === c) && w.every(x => f.t.includes(x)));
+  useEffect(() => setN(25), [q, c]);
+  return <div>
+    <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 सवाल खोजें: गेट पास, excel, छुट्टी…" aria-label="सवाल खोजें" style={{ width: '100%', boxSizing: 'border-box', border: `2px solid ${C.line}`, borderRadius: 12, padding: '11px 13px', fontSize: 15, marginBottom: 8 }} />
+    {!w.length && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>{[['', '✨ सब'], ...Object.entries(TOPICS)].map(([k, t]) => <button key={k} type="button" aria-pressed={c === k} onClick={() => setC(k)} style={{ ...btn(c === k ? C.navy : '#fff', c === k ? '#fff' : C.ink), border: `1px solid ${c === k ? C.navy : C.line}`, padding: '7px 11px', fontSize: 13 }}>{t}</button>)}</div>}
+    <div style={{ fontSize: 13, color: C.sub, margin: '0 2px 8px' }}>{l.length} सवाल</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{l.slice(0, n).map(f => <details key={f.q} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: 12, padding: '11px 13px' }}>
+      <summary style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.45, cursor: 'pointer' }}>{f.q}</summary><div style={{ fontSize: 14.5, color: '#334155', marginTop: 8, lineHeight: 1.65 }}>{f.a}</div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 9, flexWrap: 'wrap' }}>{f.link && <button type="button" onClick={() => go(f.link)} style={btn(C.green)}>👉 उस पेज पर जाएँ</button>}{f.guide && allowed.has(f.guide) && <button type="button" onClick={() => openGuide(f.guide)} style={btn(C.blue)}>📘 पूरी गाइड</button>}</div></details>)}</div>
+    {!l.length && <p style={{ textAlign: 'center', color: C.sub, fontSize: 14.5, padding: 18 }}>यह सवाल नहीं मिला। ऊपर "कुछ भी मदद" में लिखकर पूछें।</p>}
+    {l.length > n && <button type="button" onClick={() => setN(n + 40)} style={{ ...btn('#fff', C.ink), border: `1px solid ${C.line}`, width: '100%', justifyContent: 'center', marginTop: 10, padding: 12 }}>और {l.length - n} दिखाएँ</button>}
+  </div>;
+}
+// ── 🆕 🔍 जिनका जवाब नहीं मिला (सिर्फ़ मालिक) ─────────────────────────────────────
+function Missed() {
+  const [l, setL] = useState(null), [err, setErr] = useState(''), [ok, setOk] = useState('');
+  const load = () => apiFetch('/api/assistant/misses').then(x => { setL(Array.isArray(x) ? x : []); setErr(''); }).catch(e => setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद दोबारा खोलें।' : e.message)); useEffect(() => { load(); }, []);
+  const clear = async b => { if (b.all && !window.confirm('सारे छूटे सवाल हटाएँ?')) return; try { await apiPost('/api/assistant/misses/clear', b); load(); } catch (e) { setErr(e.message); } };
+  const copy = async () => { const t = `VP Honda ऐप: इन सवालों के जवाब मदद में जोड़ें\n${l.map((x, i) => `${i + 1}. ${x.q}${x.kind === 'bad' ? ' (जवाब ग़लत आया)' : ''}`).join('\n')}`; try { await navigator.clipboard.writeText(t); setOk('✅ copy हो गया, Claude को भेज दें'); } catch { setOk('⚠️ copy नहीं हुआ, हाथ से चुनकर copy करें'); } };
+  if (err) return <p style={{ color: C.red, fontSize: 14.5 }}>⚠️ {err}</p>; if (!l) return <p style={{ color: C.sub }}>⏳ आ रहे हैं…</p>;
+  return <div>
+    <p style={{ fontSize: 14, color: '#334155', lineHeight: 1.6, margin: '0 2px 10px' }}>आपने या स्टाफ़ ने जो पूछा और ठीक जवाब नहीं मिला, वह यहाँ जमा होता है। सूची copy करके भेज दें, उनके जवाब मदद में जुड़ जाएँगे।</p>
+    {l.length > 0 && <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}><button type="button" onClick={copy} style={{ ...btn(C.green), flex: 1, justifyContent: 'center', padding: 12 }}>📋 पूरी सूची copy करें</button><button type="button" onClick={() => clear({ all: true })} style={{ ...btn('#fff', C.red), border: `1px solid ${C.line}` }}>सब हटाएँ</button></div>}
+    {ok && <p role="status" style={{ fontWeight: 800, fontSize: 14, margin: '0 2px 8px' }}>{ok}</p>}
+    {l.map(x => <div key={x.id} style={{ display: 'flex', gap: 10, alignItems: 'center', background: '#fff', border: `1px solid ${C.line}`, borderRadius: 12, padding: '10px 12px', marginBottom: 7 }}><div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 15, overflowWrap: 'anywhere' }}>{x.q}</b><div style={{ fontSize: 12.5, color: C.sub }}>{x.kind === 'bad' ? '👎 जवाब ग़लत लगा' : 'जवाब नहीं मिला'} · {x.n} बार · {x.who} · {new Date(x.at).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' })}</div></div><button type="button" aria-label={`${x.q} हटाएँ`} onClick={() => clear({ id: x.id })} style={{ ...btn('#fff', C.sub), border: `1px solid ${C.line}` }}>✕</button></div>)}
+    {!l.length && <p style={{ textAlign: 'center', color: C.sub, fontSize: 14.5, padding: 18 }}>✅ अभी कोई छूटा सवाल नहीं।</p>}
+  </div>;
 }
 
 // ── पूरी गाइड ─────────────────────────────────────────────────────────────────
