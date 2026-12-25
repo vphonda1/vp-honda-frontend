@@ -13,3 +13,12 @@
     --ring: 222.2 84% 4.9%;
   }
 }
+
+/* 🆕 3D बटन और रंगीन खाने: शैली utils/ui3d.js से, यहाँ सिर्फ़ दबाने और लिखने का असर */
+[style*="--b3"] { transition: transform .08s ease, filter .12s ease; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (hover: hover) { [style*="--b3"]:hover:not(:disabled) { filter: brightness(1.06); } }
+[style*="--b3"]:active:not(:disabled) { transform: translateY(2px); filter: brightness(.94); }
+[style*="--b3"]:disabled { filter: grayscale(.35) opacity(.75); }
+[style*="--b3"]:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+[style*="--fld"]:focus { outline: none; border-color: #2563eb !important; background: #fff !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, .18) !important; }
+@media (prefers-reduced-motion: reduce) { [style*="--b3"] { transition: none; } }
