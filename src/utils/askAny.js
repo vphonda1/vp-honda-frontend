@@ -6,11 +6,12 @@
 // कोई भी सवाल ख़ाली नहीं लौटता: ठीक जवाब न हो तो सबसे नज़दीकी ग्राहक, पेज, पार्ट और गाइड दिखते हैं.
 // आँकड़े हमेशा सर्वर से; कौन क्या देखे, सर्वर तय करता है. यहाँ कोई AI नहीं.
 // ════════════════════════════════════════════════════════════════════════════
-import { normalize, routeQuestion, parseReportQuestion, parseDataQuestion, searchHelp, GUIDE_BY_KEY, MODEL_NAMES, PART_NAMES, HELP_PHONE, bestMore, moreAnswer } from './helpKnowledge';
+import { normalize, routeQuestion, parseReportQuestion, parseDataQuestion, searchHelp, GUIDE_BY_KEY, MODEL_NAMES, PART_NAMES, HELP_PHONE, bestMore, moreAnswer, topMore, alike } from './helpKnowledge';
 import { pageOf, findPages, PAGES } from './askPages';
+import { bestPage, pageAnswer, pageNamed } from './helpPages';      // 🆕 📄 हर पेज के हर तरह के सवाल
 
 // ── 1) mic जो अक्सर ग़लत लिखता है ───────────────────────────────────────────────
-const FIX = [[/\bआर\s*टी\s*ओ\b|(^|\s)आर टी ओ(?=\s|$)|\br\s*t\s*o\b/gi, ' rto '], [/(^|\s)(ई|इ)\s*(डब्ल्यू|डब्लू|डबल्यू)(?=\s|$)|\be w\b/gi, ' ew '], [/(^|\s)ई\s*एम\s*आई(?=\s|$)/g, ' emi '], [/(^|\s)पी\s*डी\s*एफ(?=\s|$)/g, ' pdf '], [/(^|\s)एस\s*ओ\s*पी(?=\s|$)/g, ' sop '], [/(^|\s)जी\s*पी\s*एस(?=\s|$)/g, ' gps '],
+const FIX = [[/\b(?:battery|बैटरी)\s*(?:number|no|नंबर)(?=\s|$)|(^|\s)बैटरी\s*(?:number|no|नंबर)(?=\s|$)/gi, ' बैटरी नंबर '], [/\bआर\s*टी\s*ओ\b|(^|\s)आर टी ओ(?=\s|$)|\br\s*t\s*o\b/gi, ' rto '], [/(^|\s)(ई|इ)\s*(डब्ल्यू|डब्लू|डबल्यू)(?=\s|$)|\be w\b/gi, ' ew '], [/(^|\s)ई\s*एम\s*आई(?=\s|$)/g, ' emi '], [/(^|\s)पी\s*डी\s*एफ(?=\s|$)/g, ' pdf '], [/(^|\s)एस\s*ओ\s*पी(?=\s|$)/g, ' sop '], [/(^|\s)जी\s*पी\s*एस(?=\s|$)/g, ' gps '],
   [/डाउन\s*(पेमेंट|पेमेन्ट|पैमेंट)|down\s*-?\s*payment/gi, ' डाउन पेमेंट '], [/(पेमेन्ट|पैमेंट|पैमेन्ट|पेयमेंट|pement|paymant|paymnt)/gi, 'पेमेंट'], [/(रिसेप्टर|रिसिप्ट|रिसेप्ट|रिसीट|रिसिट|रिसीव्ड|रीसिप्ट|reciept|recipt)/gi, 'रसीद'], [/(बेलेंस|बैलेन्स|बेलेन्स|बैलंस|ballance|balence)/gi, 'बैलेंस'], [/(इन्शुरन्स|इंश्योरेन्स|इंसुरेंस|इन्सुरेंस|इंशोरेंस|इन्शुरेंस|insurence|insurense|insurans)/gi, 'insurance'], [/(सेलरी|सैलेरी|सेलेरी|sallary|sallery|sailary)/gi, 'सैलरी'], [/(अटेंडेंस|अटेंडेन्स|अटेन्डेंस|attendence)/gi, 'attendance'], [/(इस्टॉक|स्टोक|सटॉक|स्टाक)/g, 'स्टॉक'], [/(कोटेसन|कोटेशन|क्वोटेशन|qoutation|quatation|kotation)/gi, 'कोटेशन'], [/(सर्विश|सर्विसे|सरविस|servis|servise)(?=\s|$)/gi, 'सर्विस'], [/(डेशबोर्ड|डैसबोर्ड|देशबोर्ड|dashbord)/gi, 'डैशबोर्ड'], [/(कलेंडर|केलेंडर|calender)/gi, 'कैलेंडर'], [/(कस्टमार|कस्टूमर|costumer|custmer)/gi, 'ग्राहक'], [/(स्टेटमेन्ट)/g, 'स्टेटमेंट'], [/(मुनाफ़ा|मुनाफा|प्राफिट|प्रोफिट|प्रॉफिट|प्रॉफ़िट)/g, 'मुनाफ़ा'],
   [/आज तक/g, 'अब तक'], [/(^|\s)टोटल(?=\s|$)/g, '$1कुल'], [/(शाइन|साइन|shine) (सौ|हंड्रेड|हन्ड्रेड|hundred)(?=\s|$)/gi, '$1 100'], [/(एक सौ पच्चीस|सवा सौ|वन ट्वेंटी फाइव)/g, '125'],
   [/(^|\s)पेट (कर|करना|करने|कर दिया|हुआ|हो)/g, '$1पे $2'], [/(^|\s)(सन|son) (ऑफ|आफ|of) /gi, ' '], [/\s(s|w|d)\s*\/\s*o\s/gi, ' '], [/(^|\s)(पुत्र|वल्द|putra) (?=\S)/gi, ' '], [/(^|\s)(पिता|father) (?!का|की|के|को|नाम|कौन|ka|ki|name|naam)(?=\S)/gi, ' ']];
@@ -113,7 +114,7 @@ export function moreReport(text, name) {
   if (!name && has('जगह|storage|स्टोरेज|space|मेमोरी|database|डेटाबेस') && has('कितनी|कितना|बची|भरी|ख़ाली|खाली|full|kitni|बचा|भर')) return R('space');
   // 🏘️ गाँव
   if (!name && has('गांव|गाँव|गांवों|village|इलाका|इलाके|शहर|area|एरिया')) return R('area');
-  if (name && base.type === 'customers' && !has('नाम|naam')) return R('area', { part: name });
+  if (name && base.type === 'customers' && !has('नाम|naam|है क्या|नहीं|गलत|दिया|दी|आया|आई|मांगा|चाहिए|रखूं|मंगवानी|करवाई|कार्ड|कागज|फोटो|घर') && name.split(' ').length < 3 && !BANKS.some(l => l.some(b => t.includes(` ${normalize(b)} `)))) return R('area', { part: name });
   // 🏍️ आख़िरी, पहली, रंग, कैश, फ़ाइनेंस
   if (!name && has('सबसे कम|sabse kam') && has('बिकी|बिका|बिक्री|सेल|biki')) return R('sales', { status: 'least', range: when || 'all' });
   if (!name && veh && has('किसने|kisne|कौन') && has('ली|लिया|लीं|ख़रीदी|खरीदी|li|kharidi')) return R('sales', { range: when || 'month', model });
@@ -190,8 +191,15 @@ async function demandCard(hit, x) {
   return { role: 'bot', kind: 'page', page, say, ...(open || base === PHOTO ? { go: link } : {}) };
 }
 
+const qty0 = t => / (कितना|कितने|कितनी|kitna|kitne|kitni|कुल|किसका|किसकी|किसके|किससे|किसने|kiska|kiski|kisne) /.test(t);
 /** x = { path, acc, owner, get(path), ai?(q), guideOk(key), last: पिछला खुला ग्राहक 'cust:…' }  → एक संदेश (HelpAssistant दिखाता है). go हो तो पन्ना भी खुलता है */
 export async function askAny(raw, x) {
+  let o = await askCore(raw, x);
+  if (o.kind === 'card' && / (पासवर्ड|password|लॉगिन|login) /i.test(` ${raw} `)) o = await askCore('स्टाफ का पासवर्ड कैसे बदलें', x);      // "पासवर्ड भूल गया सागर": आदमी का पन्ना नहीं, password का तरीक़ा
+  if (o.kind !== 'miss' || x.pick) return o;
+  const asks = topMore(String(raw || ''), 4, e => !e.own || x.owner); return asks.length ? { role: 'bot', kind: 'mix', asks, people: [], parts: [], bills: [], pages: [], guides: [], say: o.say } : o;      // नाम न मिले तो भी पास के सवाल
+}
+async function askCore(raw, x) {
   const addModel = r => { if (r.model && ['sales', 'stock'].includes(r.type)) { const w = normalize(raw).split(' '), i = w.findIndex(z => MODEL_NAMES[z] === r.model), n = i >= 0 && /^\d{3}$/.test(w[i + 1] || '') ? w[i + 1] : ''; if (n && !r.model.includes(n)) r.model = `${r.model} ${n}`; } return r; };
   const report = async rep0 => { const rep = addModel(rep0); if (!x.acc) return { role: 'bot', kind: 'unlock' }; if (!x.acc.allowed?.includes(rep.type) && rep.alt) { rep.type = rep.alt; rep.status = ''; } if (!x.acc.allowed?.includes(rep.type)) return locked(); const d = await x.get(`/api/assistant/report?${enc({ type: rep.type, range: rep.range, status: rep.status, model: rep.model, color: rep.color, q: rep.part, no: rep.no, from: rep.from })}`); return { role: 'bot', kind: 'report', data: d, say: d.say }; };
   const lookup = async (d, o = {}) => {
@@ -213,7 +221,15 @@ export async function askAny(raw, x) {
   const mo = bestMore(text), T0 = ` ${normalize(text)} `, why = / (कैसे|कैसी|कैसा|क्यों|kaise|kese|kyon|kyu|kyun|how|why|कहां|kahan|kaha|तरीका) /.test(T0) || / (करना|करनी|करने|लिखना|लिखनी|लिखें|लिखूं|डालना|डालनी|डालूं|बनाना|बनानी|बदलना|बदलनी|जोड़ना|जोड़नी|जोडना|जोडनी|भेजना|भेजनी|भेजें|दिलानी|हटाना|हटानी|निकालना|निकालनी|काटनी|देना|चाहिए|रखें|कट|करूं) /.test(T0) || / (गलत|बदल गया|बदल गई|दो बार|दोबारा|डबल|failed|error|नया|सफेद) /.test(T0) || / (नहीं|नही|nahi) (हो|आ|आई|आया|खुल|चल|लग|दिख|बन|मिल|कर|है|उठा|पहुंचा|ho|aa|aaya|khul|chal) /.test(T0) || / (क्या|kya) (है|होता|होती|हैं|करें|करूं|करना|hai|hota|hoti|kare) /.test(T0) || / (है|hai) (क्या|kya) /.test(T0), mine = e => (e.own && !x.owner ? locked('🔒 यह काम सिर्फ़ मालिक कर सकते हैं। उनसे कहें।') : { role: 'bot', kind: 'guide', answers: [moreAnswer(e), ...searchHelp(text, x.path).filter(a => (!a.guide || x.guideOk(a.guide)) && a.guide !== e.guide && (a.cover ?? 1) >= 0.8).slice(0, 1)], say: e.a });
   const nm0 = mo && parseDataQuestion(text), who0 = nm0 && nm0.name && !nm0.name.split(' ').every(w => COMMON.has(w)) && new RegExp(` ${nm0.name} (का|की|के|को|ने|ka|ki|ke|ko|ne) `).test(T0);      // "महेश का बीमा कब…" = उसी ग्राहक का
   const qty = / (कितना|कितने|कितनी|kitna|kitne|kitni|कुल) /.test(T0) && !/ (कैसे|क्यों|कहां|कब|मिलती|मिलता|होती|होता|कटता|लगता|बजे|साल|km|kaise|kahan|hoti|hota) /.test(T0);      // "कितने हैं" = आँकड़ा चाहिए, तरीक़ा नहीं
-  if (mo && (!qty || mo.s >= 0.97) && ((mo.s >= 0.9 && mo.n > 1) || (why && mo.s >= 0.62 && !who0))) return mine(mo.e);
+  // 🆕 📄 घुमाकर पूछा: कौन सा पेज + क्या (कहाँ, कैसे, हटाना, PDF…). किसी ग्राहक का नाम, नंबर या "कितने" हो तो नहीं
+  const bp = bestPage(text), pn = bp && parseDataQuestion(text), pw0 = pn?.name ? pn.name.split(' ')[0] : '';
+  const whoP = pn && (pn.digits || pn.regNo || (pw0 && !COMMON.has(pw0) && !` ${bp.w} `.includes(` ${pw0} `) && new RegExp(` ${pw0} (सिंह )?(का|की|के|को|ने|ka|ki|ke|ko|ne) `).test(T0) && !/^(ग्राहक|स्टाफ|किसी|दुकान|आज|कल|नए|नई|सब|ऐप|पेज)/.test(pw0)));
+  const strong = bp && (why || ['who', 'del', 'pdf', 'no', 'edit', 'is'].includes(bp.a) || / (किधर|कहां|kahan|kaha|kidhar|भेजना|भेजूं|कैसे) /.test(T0)), pageOk = bp && strong && !qty0(T0) && !whoP && !(/ (आज|कल|परसों|पिछले|aaj|kal) /.test(T0.replace(` ${bp.w} `, ' ')) && !why);
+  const asPage = () => (bp.p.o && !x.owner ? locked('🔒 यह हिस्सा सिर्फ़ मालिक का है। उनसे कहें।') : { role: 'bot', kind: 'guide', answers: [pageAnswer(bp.p, bp.a), ...(mo && mo.s >= 0.5 && pageNamed(mo.e.q) === bp.p && (!mo.e.own || x.owner) ? [moreAnswer(mo.e)] : [])], say: pageAnswer(bp.p, bp.a).text });
+  const moOk = mo && (!qty || mo.s >= 0.97) && ((mo.s >= 0.9 && mo.n > 1) || (why && mo.s >= 0.62 && !who0));
+  // लिखा हुआ जवाब पहले, पर तभी जब वह उसी पेज और उसी काम का हो
+  if (moOk && (!pageOk || mo.s >= 0.86 || (pageNamed(mo.e.q) === bp.p && (mo.s >= 0.78 || bestPage(mo.e.q)?.a === bp.a)) || !mo.e.ask.some(a => pageNamed(a)))) return mine(mo.e);
+  if (pageOk) return asPage();
 
   const dm = demandAsk(text); if (dm && x.acc) return demandCard(dm, x);      // 🆕 📝
 
@@ -236,7 +252,7 @@ export async function askAny(raw, x) {
   const guide = (min = 4) => searchHelp(text, x.path, min).filter(a => !a.guide || x.guideOk(a.guide)), asGuide = l => ({ role: 'bot', kind: 'guide', answers: l, say: l[0].text });
   if (!name && !hasId && (/ (कितने|कितनी|कितना|कब|kitne|kitna|kitni|kab) .*(लगते|लगता|लगती|होते|होता|होती|lagta|lagti|lagte|hota|hoti) (है|हैं|hai|hain) /.test(t) || / बजे के बाद /.test(t) || (/ (सर्विस|service) /.test(t) && / (किलोमीटर|km|kilometer) /.test(t)))) { const g = guide(); if (g.length && (g[0].cover ?? 1) >= 0.6) return asGuide(g); }
   if (when && !name && !hasId && / (कैसा|कैसी|kaisa) /.test(t) && !/ (मौसम|काम) /.test(t)) return report(when.range === 'today' ? { type: 'summary', range: 'today' } : fix({ type: 'profit', alt: 'sales', range: '' }));
-  const more = moreReport(when ? when.text : text, name); if (more) { if (more.who) return lookup({ name: more.who, intents: ['salary'], range: more.range }); if (more.page && !when && ['', 'today'].includes(more.range)) return showPage(PAGES.find(p => p.link === more.page)); return report(fix(more)); }
+  const more = moreReport(when ? when.text : text, name); if (more) { if (more.who) return lookup({ name: more.who, intents: ['salary'], range: more.range }); if (more.page && !when && ['', 'today'].includes(more.range)) return showPage(PAGES.find(p => p.link === more.page)); const ro = await report(fix(more)); if (!(more.type === 'area' && !ro.data?.total)) return ro; }      // उस गाँव में कोई नहीं = गाँव का सवाल था ही नहीं
   for (const [re, l] of [[/ (एक्सेसरीज|accessories|accessory|accessries) /, / /, '/parts?tab=acc'], [/ (ऐप|एप|app|एप्लीकेशन) /, / (खराबी|खराब|दिक्कत|dikkat|problem|प्रॉब्लम|गडबड|गडबडी|error|एरर|समस्या) /, '/reports'], [/ (बुकिंग|booking|appointment|अपॉइंटमेंट|टेस्ट ड्राइव|test drive) /, / /, '/calendar'], [/ (कल|परसों|kal) (क्या|kya) (है|hai) |^ (\d{1,2} \S+ को )?(क्या|kya) (है|hai) $/, / /, '/calendar'], [/ (शिकायत|शिकायतें|शिकायतों|complaint|complaints) /, / /, '/cust-app'], [/ (स्टाफ|staff|कर्मचारी) /, / (दिखे|दिखना|दिखाना|दिखाई|हक) /, '/perms'], [/ (चैट|chat) /, / /, '/chat'], [/ (मीटिंग|meeting) /, / (आज|कल|कब|है|aaj) /, '/meeting']].map(([a, b, l]) => [a.test(t) && b.test(t) && !d.howto && !name, l])) if (re && !pg) { const q = pageOf({ '/parts?tab=acc': 'accessories', '/reports': 'reports', '/calendar': 'calendar', '/chat': 'chat', '/meeting': 'meeting', '/cust-app': 'customer app', '/perms': 'permission' }[l], x.owner); if (q && !q.locked) return { role: 'bot', kind: 'page', page: q.p, say: q.p.name }; }
   if (pg) return showPage(pg.p);
 
@@ -250,12 +266,13 @@ export async function askAny(raw, x) {
   // "clutch plate", "seat cover": पार्ट का नाम हो तो पार्ट
   const pw = normalize(text).split(' ').filter(w => w.length > 1 && !COMMON.has(w)); if (!d.howto && pw.some(w => PART_NAMES.has(w)) && x.acc?.allowed?.includes('parts')) { const o = await report({ type: 'parts', part: pw.filter(w => PART_NAMES.has(w) || PART_MORE.has(w) || /^[a-z]{3,}$/.test(w) || w === 'प्लेट').join(' '), range: 'month' }); if (o.data?.total) return o; }
   if (mo && mo.s >= 0.55) return mine(mo.e);      // 🆕
-  const l = guide(); if (l.length && !(miss && l[0].score < 7) && (l[0].cover ?? 1) >= 0.5) return asGuide(l);
+  // पक्का मिलता हो तभी सीधा जवाब; नहीं तो नीचे "क्या आप यह पूछ रहे हैं?"
+  const l = guide(), sureL = l.length && !(miss && l[0].score < 7) && (l[0].cover ?? 1) >= 0.5 && (alike(text, l[0].title) >= 0.42 || ((l[0].cover ?? 0) >= 0.95 && alike(text, `${l[0].title} ${l[0].guideTitle || ''}`) >= 0.3)); if (sureL) return asGuide(l);
   if (x.ai && x.acc?.ai) {
     const u = (await x.ai(text))?.result; if (u?.action === 'report' && u.type) return report({ type: u.type, range: u.range, part: u.type === 'parts' ? u.name : '' }); if (u?.action === 'lookup' && u.name) { const o = await lookup({ name: u.name, intents: u.intents }); if (o.kind !== 'miss') return o; }
     if (u?.guide && GUIDE_BY_KEY[u.guide] && x.guideOk(u.guide)) { const g = GUIDE_BY_KEY[u.guide]; return asGuide([{ kind: 'guide', icon: g.icon, guide: g.key, title: g.title, text: g.intro, steps: g.steps.map(s => s.t), link: g.link }]); }
   }
   // ठीक वही नहीं मिला: पास-पास का सब दिखाओ
   const near = l.length ? l : guide(2), s = x.acc && (name || hasId || text.length < 24) && !d.howto ? await x.get(`/api/assistant/suggest?${enc({ q: name || text, more: 1 })}`).catch(e => { if (e.name === 'AbortError') throw e; return null; }) : null, pages = findPages(text, x.owner, 5);
-  return { role: 'bot', kind: 'mix', people: s?.people || [], parts: s?.parts || [], bills: s?.bills || [], pages, guides: near.slice(0, 3), say: (name && miss?.say) || (s?.people?.length || s?.parts?.length || pages.length || near.length ? 'ठीक यही नहीं मिला, इनमें से देखें।' : 'यह नहीं मिला। दूसरे शब्दों में लिखें, या नीचे से चुनें।') };
+  return { role: 'bot', kind: 'mix', asks: topMore(text, 4, e => !e.own || x.owner), people: s?.people || [], parts: s?.parts || [], bills: s?.bills || [], pages, guides: near.slice(0, 3), say: (name && miss?.say) || (s?.people?.length || s?.parts?.length || pages.length || near.length ? 'ठीक यही नहीं मिला, इनमें से देखें।' : 'यह नहीं मिला। दूसरे शब्दों में लिखें, या नीचे से चुनें।') };
 }

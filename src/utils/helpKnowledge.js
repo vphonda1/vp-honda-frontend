@@ -1125,9 +1125,12 @@ function findHelp(q, path, min = 4) {
 }
 
 // ── 🆕 रोज़ के सवाल (helpMore.js): पूरा सवाल किस लिखे हुए सवाल से सबसे ज़्यादा मिलता है ──────────────
-const ROMAN = Object.fromEntries('gate:गेट pass:पास gadi:गाड़ी gaadi:गाड़ी kharcha:खर्च kharch:खर्च munafa:मुनाफा profit:मुनाफा प्रॉफिट:मुनाफा फायदा:मुनाफा घाटा:घाटा ghata:घाटा nuksan:घाटा नुकसान:घाटा loss:घाटा export:एक्सपोर्ट intimation:इंटीमेशन इंटिमेशन:इंटीमेशन इनटीमेशन:इंटीमेशन इन्टीमेशन:इंटीमेशन blank:खाली ब्लैंक:खाली chutti:छुट्टी leave:छुट्टी advance:एडवांस एडवान्स:एडवांस deploy:डिप्लॉय डिप्लॉय:डिप्लॉय upload:अपलोड target:लक्ष्य टारगेट:लक्ष्य goal:लक्ष्य stamp:मुहर मोहर:मुहर मोहर:मुहर logo:लोगो भाषा:भाषा language:भाषा refund:वापस wapas:वापस वापसी:वापस review:रिव्यू रिव्यू:रिव्यू complaint:शिकायत phone:फोन mobile:मोबाइल फ़ोन:फोन बंद:बंद band:बंद close:बंद चालू:चालू chalu:चालू start:चालू discount:छूट free:फ्री फ़्री:फ्री मुफ्त:फ्री warranty:वारंटी वारन्टी:वारंटी depo:डिपो जमा:डिपो payout:पेआउट polisy:policy naam:नाम name:नाम server:सर्वर storage:जगह space:जगह'.split(' ').map(x => { const [a, b] = x.split(':'); return [normalize(a), normalize(b)]; }));
+const ROMAN = Object.fromEntries('gate:गेट pass:पास gadi:गाड़ी gaadi:गाड़ी kharcha:खर्च kharch:खर्च munafa:मुनाफा profit:मुनाफा प्रॉफिट:मुनाफा फायदा:मुनाफा घाटा:घाटा ghata:घाटा nuksan:घाटा नुकसान:घाटा loss:घाटा export:एक्सपोर्ट intimation:इंटीमेशन इंटिमेशन:इंटीमेशन इनटीमेशन:इंटीमेशन इन्टीमेशन:इंटीमेशन blank:खाली ब्लैंक:खाली chutti:छुट्टी leave:छुट्टी advance:एडवांस एडवान्स:एडवांस deploy:डिप्लॉय डिप्लॉय:डिप्लॉय upload:अपलोड target:लक्ष्य टारगेट:लक्ष्य goal:लक्ष्य stamp:मुहर मोहर:मुहर मोहर:मुहर logo:लोगो भाषा:भाषा language:भाषा refund:वापस wapas:वापस वापसी:वापस review:रिव्यू रिव्यू:रिव्यू complaint:शिकायत phone:फोन mobile:मोबाइल फ़ोन:फोन बंद:बंद band:बंद close:बंद चालू:चालू chalu:चालू start:चालू discount:छूट free:फ्री फ़्री:फ्री मुफ्त:फ्री warranty:वारंटी वारन्टी:वारंटी depo:डिपो जमा:डिपो payout:पेआउट polisy:policy naam:नाम name:नाम server:सर्वर storage:जगह space:जगह लड़का:कर्मचारी लड़के:कर्मचारी लड़की:कर्मचारी लड़कों:कर्मचारी नौकर:कर्मचारी वर्कर:कर्मचारी worker:कर्मचारी मंगवानी:मंगाना मंगवाना:मंगाना'.split(' ').map(x => { const [a, b] = x.split(':'); return [normalize(a), normalize(b)]; }));
 const root = w => { const x = ROMAN[w] || w, g = GROUP_OF.get(x); if (g !== undefined) return `g${g}`; return x.length > 3 ? x.replace(/(ाऊंगा|ाएंगे|ाना|ाने|ानी|ाएं|ाओ|ाया|ाई|ाए|ना|नी|ने|ता|ती|ते|या|यी|ये|ूं|ें|ों|ो|ी|ा|े|ं)$/, '') || x : x; };
-const bag = s => { const m = new Map(); for (const w of tokenize(s)) { const k = root(w), v = LIGHT.has(w) || LIGHT.has(ROMAN[w]) ? 0.3 : 1; if (!m.has(k) || m.get(k) < v) m.set(k, v); } return m; };
+// बात घुमाने वाले शब्द: गिनती में नहीं. "लड़का" = कर्मचारी
+const FILL = new Set(normalize('अगर मगर लेकिन मैंने मैने हमने तुम तुमने जो जिस जिसका जिसको जिसकी जिनका जिनकी जिनके जिनको वाला वाली वाले किसी अभी अब तब फिर भाई सर यार प्लीज जरा ज़रा ऐसा ऐसे ऐसी वैसे सारी सारा सारे चीज चीजें उसका उसकी उसको उसके उन उनको उनका यहां वहां बस सिर्फ मतलब बोलो बताना समझ सकूं पाऊं रहूं चुका चुकी चुके होगा होगी होंगे जाए जाता तक दूं देखूं'
+).split(' '));
+const bag = s => { const m = new Map(); for (const w of tokenize(s)) { if (FILL.has(w)) continue; const k = root(w), v = LIGHT.has(w) || LIGHT.has(ROMAN[w]) ? 0.3 : 1; if (!m.has(k) || m.get(k) < v) m.set(k, v); } return m; };
 const MB = MORE.flatMap((e, i) => e.ask.map(a => ({ i, b: bag(a) }))), DF = new Map();
 MORE.forEach(e => new Set(e.ask.flatMap(a => [...bag(a).keys()])).forEach(k => DF.set(k, (DF.get(k) || 0) + 1)));
 const idf = k => 0.45 + Math.log((MORE.length + 1) / ((DF.get(k) || 0) + 1)) / Math.log(MORE.length + 1);
@@ -1137,6 +1140,14 @@ export function bestMore(q) {
   for (const { i, b } of MB) { let hit = 0; for (const [k, v] of Q) if (b.has(k)) hit += Math.min(v, b.get(k)) * idf(k); if (!hit) continue; const s = 2 * hit / (wq + sum(b)); if (!top || s > top.s) top = { i, s }; }
   return top && { e: MORE[top.i], s: top.s, n: Q.size };
 }
+/** सबसे नज़दीकी n सवाल: "क्या आप यह पूछ रहे हैं?" */
+export function topMore(q, n = 4, ok = () => true) {
+  const Q = bag(q); if (!Q.size) return []; const sum = m => { let t = 0; for (const [k, v] of m) t += v * idf(k); return t; }, wq = sum(Q), best = new Map();
+  for (const { i, b } of MB) { let hit = 0, big = 0; for (const [k, v] of Q) if (b.has(k)) { hit += Math.min(v, b.get(k)) * idf(k); if (v === 1) big = 1; } if (!big || !ok(MORE[i])) continue; const s = 2 * hit / (wq + sum(b)); if (s > (best.get(i) || 0)) best.set(i, s); }
+  return [...best].sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 0.24).slice(0, n).map(([i]) => MORE[i].q);
+}
+/** दो वाक्य कितने मिलते हैं (0 से 1) */
+export function alike(a, b) { const A = bag(a), B = bag(b); let h = 0, x = 0, y = 0; for (const [k, v] of A) { x += v * idf(k); if (B.has(k)) h += Math.min(v, B.get(k)) * idf(k); } for (const [k, v] of B) y += v * idf(k); return x + y ? 2 * h / (x + y) : 0; }
 export const moreAnswer = e => ({ kind: 'faq', score: 99, cover: 1, icon: '❓', title: e.q, text: e.a, guide: e.guide, guideTitle: GUIDE_BY_KEY[e.guide]?.title || '', link: e.link, next: null });
 
 function toAnswer(u, score) {
