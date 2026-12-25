@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { GUIDES, GUIDE_BY_KEY, FAQS, HELP_PHONE, HELP_NAME, normalize } from '../utils/helpKnowledge';
 import { MORE, TOPICS } from '../utils/helpMore';      // 🆕 रोज़ के सवाल
+import { PAGE_QS } from '../utils/helpPages';      // 🆕 हर पेज के सवाल
 import { apiFetch, apiPost } from '../utils/apiConfig';
 
 const HelpAssistant = lazy(() => import('../components/HelpAssistant'));
@@ -119,7 +120,7 @@ export default function HelpSupportPage({ user }) {
 }
 
 // ── 🆕 ❓ सवाल-जवाब: खोज और विषय के साथ ─────────────────────────────────────────
-const ALLQ = [...MORE, ...FAQS.map(f => ({ ...f, c: 'old', ask: [f.q] }))].map(f => ({ ...f, t: normalize(`${f.ask.join(' ')} ${f.a}`) }));
+const ALLQ = [...MORE, ...PAGE_QS, ...FAQS.map(f => ({ ...f, c: 'old', ask: [f.q] }))].map(f => ({ ...f, t: normalize(`${f.ask.join(' ')} ${f.a}`) }));
 function Faqs({ isAdmin, allowed, openGuide, go }) {
   const [q, setQ] = useState(''), [c, setC] = useState(''), [n, setN] = useState(25), w = normalize(q).split(' ').filter(Boolean);
   const all = ALLQ.filter(f => (isAdmin || !f.own) && !(f.guide && !allowed.has(f.guide) && f.own)), l = all.filter(f => (w.length || !c || f.c === c) && w.every(x => f.t.includes(x)));
