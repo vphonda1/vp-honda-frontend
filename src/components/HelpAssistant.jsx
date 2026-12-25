@@ -476,13 +476,14 @@ function Message({ m, go, ask, owner, speak: say, guideAllowed, user, onUnlocked
   }
   // 🆕 ठीक वही नहीं मिला → पास-पास का सब
   if (m.kind === 'mix') {
-    const none = !m.people.length && !m.parts.length && !m.bills.length && !m.pages.length && !m.guides.length; return (
+    const none = !m.asks?.length && !m.people.length && !m.parts.length && !m.bills.length && !m.pages.length && !m.guides.length; return (
       <Bubble>
         <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6 }}>🤔 {m.say}</div>
+        {m.asks?.length > 0 && <div style={{ margin: '0 0 8px' }}><div style={{ fontWeight: 800, fontSize: 14, marginBottom: 6 }}>क्या आप यह पूछ रहे हैं?</div>{m.asks.map(q => <button key={q} type="button" onClick={() => ask(q)} style={{ display: 'block', width: '100%', textAlign: 'left', background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe', borderRadius: 11, padding: '10px 12px', marginBottom: 6, fontSize: 14, fontWeight: 700, lineHeight: 1.4, cursor: 'pointer', font: 'inherit' }}>{q}</button>)}</div>}
         {m.people.map(o => <Pick key={o.pick} o={o} on={() => ask('', { pick: o.pick, intents: [], label: o.name })} />)}
         {[...m.parts.map(p => ({ ...p, i: '🔩' })), ...m.bills.map(p => ({ ...p, i: '🧾' }))].map((o, i) => <Pick key={i} o={{ ...o, name: `${o.i} ${o.name}` }} on={() => go(o.link)} />)}
         {m.pages.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0' }}>{m.pages.map(p => <button key={p.link} type="button" onClick={() => go(p.link)} style={chip('#f0fdf4', C.green, '#bbf7d0')}>{p.icon} {p.name}</button>)}</div>}
-        {m.guides.map((a, i) => <button key={i} type="button" onClick={() => go(a.guide && guideAllowed(a.guide) ? `/help?guide=${a.guide}` : a.link)} style={{ ...chip('#eff6ff', C.blue, '#bfdbfe'), whiteSpace: 'normal', textAlign: 'left', borderRadius: 12, margin: '0 6px 6px 0' }}>📘 {a.kind === 'step' ? `${a.guideTitle}: ${a.title}` : a.title}</button>)}
+        {m.guides.slice(0, m.asks?.length ? 2 : 3).map((a, i) => <button key={i} type="button" onClick={() => go(a.guide && guideAllowed(a.guide) ? `/help?guide=${a.guide}` : a.link)} style={{ ...chip('#eff6ff', C.blue, '#bfdbfe'), whiteSpace: 'normal', textAlign: 'left', borderRadius: 12, margin: '0 6px 6px 0' }}>📘 {a.kind === 'step' ? `${a.guideTitle}: ${a.title}` : a.title}</button>)}
         {none && <Topics owner={owner} ask={ask} few />}
         <Contact />
       </Bubble>
