@@ -14,6 +14,7 @@ import { api, apiPost } from './apiConfig';
 import { parsePriceWorkbook, mergeIntoSharedRatePrices, comparePriceLists } from './priceListParser';
 import { findStockSheets, readSheet, importStockSheets } from './stockExcel';
 import { readSummary, saveSummary, serverPnlKeys, fmtINR } from './summaryExcel';
+import { readCosts } from './costExcel';      // 🆕 🧾 Gift, ख़र्च, वेतन, किराया
 import { autoDetectCategory } from './partCategory';
 import { readPurchases } from './purchaseExcel';
 import { readBills } from './billExcel';
@@ -554,6 +555,22 @@ export const IMPORTERS = [
       if (s.dupKeys.length) throw new Error(`दो बार आए महीने: ${s.dupKeys.join(', ')} — Excel ठीक करें`);
       const o = await saveSummary(s.rows, s.meta, s.stale);
       return `${o.added} नए + ${o.updated} बदले महीने` + (o.removed?.length ? ` · हटाए: ${o.removed.join(', ')}` : '') + (o.metaSaved ? ' · मॉडल-वार तालिका भी' : '');
+    },
+  },
+  // 🆕 🧾 मुनाफ़े का ख़र्च वाला हिस्सा, एक-एक पंक्ति
+  {
+    key: 'costs', title: '🧾 Gift, ख़र्च, वेतन और किराया', page: '/salary-management?tab=exp',
+    detect: async (XLSX, wb) => {
+      const s = readCosts(XLSX, wb, parseExcelDate); if (!s.ok) return { ...s, error: s.error || 'कोई ख़र्च नहीं मिला' };
+      const N = { gift: 'Gift_other', pay: 'Sallery', other: 'Expense' };
+      return { ...s,
+        warn: [...s.diffs.map(x => `${N[x.k]} sheet, ${x.m.split('-').reverse().join('-')}: Excel का जोड़ ${fmtINR(x.xl)}, पंक्तियों का ${fmtINR(x.real)}। मुनाफ़े में पंक्तियों वाला लगेगा`), ...(s.odd.length ? [`तारीख़ देख लें: ${s.odd.slice(0, 6).join(', ')}। महीना सही गिना गया है`] : [])],
+        line: `${s.rows.length} ख़र्च · Gift ${fmtINR(s.totals.gift)} · वेतन, किराया ${fmtINR(s.totals.pay)} · दुकान का ख़र्च ${fmtINR(s.totals.other)}` };
+    },
+    save: async (s, { fileName }) => {
+      const body = { rows: s.rows, months: s.months, diffs: s.diffs, file: fileName }; let o;
+      try { o = await postJSON('/api/pnl/costs', body); } catch (e) { if (!/इस file में सिर्फ़/.test(e.message) || !window.confirm(`${e.message}\n\nफिर भी यही रखें?`)) throw e; o = await postJSON('/api/pnl/costs', { ...body, force: true }); }
+      return `${o.total} ख़र्च सेव, ${o.months} महीने। मुनाफ़ा इन्हीं से बनेगा`;
     },
   },
 ];
