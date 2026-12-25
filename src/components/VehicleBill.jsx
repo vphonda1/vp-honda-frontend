@@ -7,25 +7,33 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiConfig';
+import { isOwner } from '../utils/owner';
 import BillActions from './BillActions';
 import { invoiceSums, makeVehicleInvoice, saleToBill, suggestVehicleNo, NO_FROM, getStamp, setStamp } from '../utils/vehicleInvoice';
 import { C, btn, card, fld, grid2 } from './EntryKit';
 
-export default function VehicleBill({ saleId }) {
-  const [d, setD] = useState(null), [no, setNo] = useState(''), [from, setFrom] = useState(''), [made, setMade] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+/** 🆕 auto = बिक्री सेव होते ही ख़ुद बने. बना हुआ bill सबको दिखे, बदलना सिर्फ़ मालिक (server पर भी यही ताला) */
+export default function VehicleBill({ saleId, auto = false, edited = false, ready }) {
+  const [d, setD] = useState(null), [no, setNo] = useState(''), [from, setFrom] = useState(''), [made, setMade] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [pdfBill, setPdfBill] = useState(false), ran = useRef(false), owner = isOwner();
   const open = async () => {
     setBusy(true); setErr('');
     try {
       const b = saleToBill(await apiFetch(`/api/entry/sale/${saleId}`)); setD(b);
       const s = await suggestVehicleNo({ frameNo: b.chassisNo, customerId: saleId }); setFrom(s?.from || 'none'); if (s?.next) setNo(s.next);
-    } catch (e) { setErr(e.message); }
+      if (s?.from === 'bill' && s.id) { setPdfBill(!!s.fromPdf); setMade({ saved: true, bill: await apiFetch(`/api/invoices/${s.id}`) }); ready?.(true); }
+      else if (auto) {
+        const why = !(Number(b.price) > 0) ? 'Ex-Showroom दाम नहीं भरा, इसलिए bill अपने-आप नहीं बना।' : String(b.chassisNo || '').length < 17 ? 'चेसिस नंबर के 17 अंक पूरे नहीं, इसलिए bill अपने-आप नहीं बना। पहले बिक्री में पूरा नंबर भरें।' : !s?.next ? 'bill का नंबर नहीं मिला, नीचे लिखें।' : '';
+        if (why) { setErr(why); ready?.(false); } else { const m = await makeVehicleInvoice(b, s.next, saleId); setMade(m); ready?.(m.saved); }
+      }
+    } catch (e) { setErr(e.message); if (auto) ready?.(false); }
     setBusy(false);
   };
+  useEffect(() => { if (auto && !ran.current) { ran.current = true; open(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const make = async () => {
     if (!(Number(d.price) > 0)) return setErr('Ex-Showroom दाम भरें।');
     if (!no.trim()) return setErr('Invoice No लिखें, जैसे SMH/25-26 301');
     setBusy(true); setErr('');
-    try { setMade(await makeVehicleInvoice(d, no.trim(), saleId)); } catch (e) { setErr(e.message); }
+    try { const m = await makeVehicleInvoice(d, no.trim(), saleId); setMade(m); ready?.(m.saved); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   if (!d) return <><button type="button" onClick={open} disabled={busy} style={{ ...btn(C.navy), width: '100%', fontSize: 15, padding: '12px' }}>{busy ? '⏳…' : '🧾 Tax Invoice बनाएँ'}</button>{err && <p role="alert" style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13.5 }}>❌ {err}</p>}</>;
@@ -34,8 +42,9 @@ export default function VehicleBill({ saleId }) {
     <div style={{ ...card, background: C.soft, marginTop: 4 }}>
       <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 6 }}>🧾 गाड़ी का Tax Invoice</div>
       {made ? <>
-        <div style={{ fontWeight: 800, color: made.saved ? '#166534' : '#b45309', marginBottom: 8, fontSize: 14 }}>{made.saved ? `✅ bill #${no} सेव हो गया` : `⚠️ ${made.msg}`}</div>
+        <div style={{ fontWeight: 800, color: made.saved ? '#166534' : '#b45309', marginBottom: 8, fontSize: 14 }}>{made.saved ? `✅ Tax Invoice #${no} बना है और सेव है` : `⚠️ ${made.msg}`}</div>
         <BillActions bill={made.bill} />
+        {owner && made.saved && !pdfBill && <button type="button" onClick={() => { setMade(null); setErr(''); }} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 8 }}>{edited ? '✏️ बिक्री बदली है, bill भी नई जानकारी से बनाएँ' : '✏️ bill सुधारें (सिर्फ़ मालिक)'}</button>}
       </> : <>
         <div style={grid2}>
           <label style={{ fontSize: 13, fontWeight: 800 }}>Invoice No<input value={no} onChange={e => setNo(e.target.value)} placeholder="SMH/25-26 301" style={fld} /></label>

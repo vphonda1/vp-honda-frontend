@@ -52,6 +52,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Profit/Loss',   path:'/dashboard?open=profit',show: isAdmin, icon:'💹' },
     { label:'Veh Sales',     path:'/veh-dashboard',      show: isAdmin, icon:'🏍️' },
     { label:'गाड़ी स्टॉक',    path:'/vehicle-stock',      show: isStaff, icon:'🚚' },
+    { label:'गेट पास',        path:'/gate-pass',          show: isStaff, icon:'🚪' },   // 🆕 गाड़ी किसने, कब, किसको दी
     { label:'RTO बाक़ी',      path:'/rto',                show: isStaff, icon:'🚗' },   // 🆕
     { label:'Customers',     path:'/customers',          show: isStaff, icon:'👥' },
     { label:'Reminders',     path:'/reminders',          show: isStaff, icon:'🔔' },
@@ -66,6 +67,7 @@ export default function Navbar({ user, onLogout }) {
     { label:'Visitors',        path:'/visitors',             show: isStaff, icon:'👁️' },
     { label:'Pickup-Drop',     path:'/pickup-drop',          show: isStaff, icon:'🛵' },
     { label:'Price List',      path:'/price-list',           show: isStaff, icon:'🏷️' },
+    { label:'ख़ाली फ़ॉर्म (छपाई)', path:'/blank-forms',      show: isStaff, icon:'🖨️' },   // 🆕
     { label:'Calendar',        path:'/calendar',             show: isStaff, icon:'📅' },
     { label:'ग्राहक संदेश',     path:'/reminders?v=auto',     show: isAdmin, icon:'📨' },   // 🆕 SMS, ईमेल, अपने-आप
     { label:'नंबर, ईमेल सूची',  path:'/reminders?v=list',     show: isStaff, icon:'📇' },   // 🆕

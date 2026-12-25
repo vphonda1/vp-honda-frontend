@@ -192,7 +192,6 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
             {rep && <button type="button" onClick={() => setPaper('full')} style={{ ...btn('#fff', C.blue, C.line), flex: 1 }}>📤 PDF देखें, भेजें</button>}
-            <button type="button" onClick={() => setPaper('blank')} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>🖨️ ख़ाली फ़ॉर्म</button>
           </div>
           {paper && <SopPaper formKey={formKey} report={paper === 'full' ? rep : null} targets={targets} close={() => setPaper('')} />}
 

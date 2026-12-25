@@ -4,7 +4,7 @@
 //   <BlankForms close />  — ग्राहक फ़ॉर्म और 5 SOP फ़ॉर्म, ख़ाली (प्रिंटिंग प्रेस / किताब के लिए)
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { intimPaper, onePage, salePaper, sopPaper } from '../utils/paperForms';
+import { gatePaper, intimPaper, onePage, salePaper, sopAllPaper, sopPaper } from '../utils/paperForms';
 import { ROLES, ROLE_KEYS } from '../utils/sopData';
 import { C, btn, chip } from './EntryKit';
 import BottomSheet from './BottomSheet';
@@ -47,7 +47,8 @@ export function Paper({ title, name, make, from = 13, blank, mail }) {
 export default function PaperSheet({ close, ...p }) { return <BottomSheet title={p.title} close={close} wide><Paper {...p} /></BottomSheet>; }
 
 const BLANK = [['intim', '📝 Intimation', fs => intimPaper(null, fs), 'VP_Honda_Intimation_Khali'], ['sale', '🏍️ ग्राहक फ़ॉर्म', fs => salePaper(null, fs), 'VP_Honda_Grahak_Form_Khali'],
-  ...ROLE_KEYS.map(k => [k, `${ROLES[k].icon} ${ROLES[k].label}`, fs => sopPaper(k, fs), `VP_Honda_SOP_${k}_Khali`])];
+  ['sop5', '📘 SOP पाँचों एक पन्ने पर', fs => sopAllPaper(Math.min(fs, 11.5)), 'VP_Honda_SOP_5_in_1_Khali'], ['gate', '🚪 गेट पास', fs => gatePaper(null, fs), 'VP_Honda_Gate_Pass_Khali'],
+  ...ROLE_KEYS.map(k => [k, `${ROLES[k].icon} ${ROLES[k].label} (अलग)`, fs => sopPaper(k, fs), `VP_Honda_SOP_${k}_Khali`])];
 export function BlankList() {
   const [k, setK] = useState('intim'), x = BLANK.find(b => b[0] === k);
   return <>
