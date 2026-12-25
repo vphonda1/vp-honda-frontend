@@ -119,7 +119,7 @@ export async function fillBack(file, D) {
   const cd = await S('cost_detl'), H = cd.head(), A = H.get('costname') || 'A', SN = H.get('sno') || 'C', cols = [...COST.map(([h, f, t]) => [H.get(flat(h)), f, t]), ...EXTRA.map(([h, f, t]) => [H.get(flat(h)), f, t === 'date' ? 'd' : t === 'list' || t === 'yes' ? t : ''])].filter(x => x[0]), CH = H.get('chassisno'), get = (c, f) => (f.startsWith('i:') ? c.intim?.[f.slice(2)] : f === 'loseBaki' && !c.loseBaki && c.dueAmount > 0 ? -c.dueAmount : f === 'financeCompany' ? c[f] || 'CASH' : c[f]);
   let last = 1; const byCh = new Map(), bySn = new Map(), full17 = new Map(), onlySn = new Map(), names = new Set(), ch = s => { const x = flat(s); return x.length >= 6 ? x : ''; }; for (let r = 2, M = cd.max(); r <= M; r++) { const n = String(cd.val(r, A)); if (!n.trim()) continue; if (six(cd.val(r, CH)) || typeof cd.val(r, H.get('date') || 'D') === 'number') last = r; names.add(n.toUpperCase()); if (ch(cd.val(r, CH))) full17.set(ch(cd.val(r, CH)), r); if (flat(cd.val(r, SN))) onlySn.set(flat(cd.val(r, SN)), r); if (six(cd.val(r, CH))) byCh.set(`${six(cd.val(r, CH))}|${NM(n)}`, r); bySn.set(`${String(cd.val(r, SN)).trim().toUpperCase()}|${NM(n)}`, r); }
   const fresh = [], nmOf = c => c.customerName || c.name || '';
-  const twice = new Set();
+  const twice = new Set(), late = [];      // late: cost_detl में आ चुके, पर बीमा / RTO / Finance में पिछली बार जगह नहीं मिली थी
   for (const c of D.cust) {
     let r = byCh.get(`${six(c.chassisNo)}|${NM(nmOf(c))}`) || bySn.get(`${String(c.sNo || '').trim().toUpperCase()}|${NM(nmOf(c))}`); 
     if (!r) {      // नाम ऐप में सुधारा हो तो चेसिस से, या (जो Excel में आ चुका) S No से वही पंक्ति: दूसरी पंक्ति न बने
@@ -132,6 +132,7 @@ export async function fillBack(file, D) {
       const k = ch(c.chassisNo); if (k && twice.has(k)) { rep('cost_detl', 'skip', { n: nmOf(c).trim(), why: 'यही गाड़ी ऐप में दो बार है, एक ही बार लिखी' }); continue; }
       twice.add(k); fresh.push(c); continue;
     }
+    if (c.source === 'app' && day(c.invoiceDate) && !late.some(x => x.r === r)) late.push({ c, n: String(cd.val(r, A)), no: String(cd.val(r, SN)), r, late: 1 });
     const mine = new Set(c.appFields || []), did = [];
     for (const [col, f, t] of cols) { const v = as(get(c, f), t), was = cd.val(r, col); if (v === '' || (t === 'n' && !v) || (cd.isF(r, col) && !mine.has(f)) || f === 'loseBaki' && !c.loseBaki) continue; const empty = !String(was).trim(); if ((empty && !cd.isF(r, col)) || (mine.has(f) && String(was).trim().toUpperCase() !== String(v).toUpperCase())) { put(cd, r, col, v, last); did.push(COST.find(x => x[1] === f)?.[0] || EXTRA.find(x => x[1] === f)?.[0] || f); } }
     if (did.length) rep('cost_detl', 'fix', `${nmOf(c).trim()}: ${did.join(', ')}`);
@@ -151,13 +152,18 @@ export async function fillBack(file, D) {
 
   // ── 2) Insurence, RTO, Fin / Cash में नाम, और बीमे / RTO की तारीख़
   const ins = await S('Insurence'), rto = await S('RTO'), findSn = (sh, c, k) => { const m = new Map(); if (sh) for (let r = 2, M = sh.max(); r <= M; r++) { const n = NM(sh.val(r, k)); if (n) m.set(`${String(sh.val(r, c)).trim().toUpperCase()}|${n}`, r); } return m; };
-  const place = async (name, sh, mc, kc, x, after) => { if (!sh) return 0; const g = gaps(sh, mc, kc, x.c.invoiceDate.slice(0, 7)); if (!g.free?.length) { rep(name, 'skip', { n: x.n.trim(), why: g.why }); return 0; } const r = g.free[0]; like(sh, r, g.tpl); put(sh, r, kc, x.n, g.tpl); after?.(r, g.tpl); rep(name, 'add', x.n.trim()); return r; };
+  /** यह बिक्री उस sheet में पहले से है? पूरा नाम (आगे के space सहित) या S No + नाम से */
+  const memo = new Map(), there = (name, sh, sc, kc, x) => {
+    if (!sh) return 0; if (!memo.has(name)) { const m = new Map(); for (let r = 2, M = sh.max(); r <= M; r++) { const n = String(sh.val(r, kc)); if (!n.trim()) continue; const a = `n:${n.toUpperCase()}`, b = `s:${String(sh.val(r, sc)).trim().toUpperCase()}|${NM(n)}`; if (!m.has(a)) m.set(a, r); if (!m.has(b)) m.set(b, r); } memo.set(name, m); }
+    const m = memo.get(name); return m.get(`n:${x.n.toUpperCase()}`) || (x.no && m.get(`s:${x.no.trim().toUpperCase()}|${NM(x.n)}`)) || 0;
+  };
+  const place = async (name, sh, mc, kc, x, after) => { if (!sh) return 0; const was = x.late && there(name, sh, name === 'Fin' || name === 'Cash' ? 'B' : 'A', kc, x); if (was) return was; const g = gaps(sh, mc, kc, x.c.invoiceDate.slice(0, 7)); if (!g.free?.length) { rep(name, 'skip', { n: x.n.trim(), why: g.why }); return 0; } const r = g.free[0]; like(sh, r, g.tpl); put(sh, r, kc, x.n, g.tpl); after?.(r, g.tpl); rep(name, 'add', x.n.trim()); return r; };
   const cache = (sh, r, c, v) => { if (v !== '' && v !== undefined && sh.isF(r, c)) sh.set(r, c, { v, f: sh.formula(r, c) }); };
-  for (const x of made) {
+  for (const x of [...late, ...made]) {
     const c = x.c; let ir = 0;
     ir = await place('Insurence', ins, 'A', 'B', x, (r, t) => { cache(ins, r, 'A', x.no); cache(ins, r, 'C', c.vehicleModel); cache(ins, r, 'D', c.vehicleColor); cache(ins, r, 'F', Number(c.insurance) || ''); if (c.insDepo) put(ins, r, 'G', c.insDepo, t); if (c.insPay) put(ins, r, 'I', c.insPay, t); if (day(c.insDate)) put(ins, r, 'K', serial(c.insDate), t, { s: ins.style(t, 'K') ?? ins.style(r, 'K') }); if (c.insNote) put(ins, r, 'L', c.insNote, t); });
     await place('RTO', rto, 'A', 'B', x, (r, t) => { cache(rto, r, 'A', x.no); cache(rto, r, 'C', c.vehicleModel); cache(rto, r, 'D', c.vehicleColor); cache(rto, r, 'J', c.registrationNo); cache(rto, r, 'M', c.fatherName); if (ir) rto.set(r, 'L', { f: `IFERROR((Insurence!K${ir}),"")`, v: day(c.insDate) ? serial(c.insDate) : '', s: rto.style(r, 'L') ?? rto.style(t, 'L') }); const q = D.rto.find(q2 => q2.customerId === c._id)?.rtoDate; if (day(q)) put(rto, r, 'K', serial(q), t, { s: rto.style(t, 'K') ?? rto.style(r, 'K') }); });
-    const cash = !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()), nm = cash ? 'Cash' : 'Fin'; await place(nm, await S(nm), cash ? 'A' : 'B', 'C', x);
+    const cash = !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()), nm = cash ? 'Cash' : 'Fin', other = cash ? 'Fin' : 'Cash'; if (!(x.late && there(other, await S(other), 'B', 'C', x))) await place(nm, await S(nm), cash ? 'A' : 'B', 'C', x);
   }
   const is = findSn(ins, 'A', 'B'), rs = findSn(rto, 'A', 'B'), blank = (sh, r, c) => !String(sh.val(r, c)).trim() && !sh.isF(r, c), newN = new Set(made.map(x => x.c._id));
   for (const c of D.cust) { if (newN.has(c._id)) continue; const r = is.get(`${String(c.sNo || '').trim().toUpperCase()}|${NM(nmOf(c))}`); if (!r) continue; const did = []; for (const [col, v, l] of [['G', c.insDepo, 'Depo'], ['I', c.insPay, 'Pay Out'], ['K', day(c.insDate) ? serial(c.insDate) : 0, 'तारीख़'], ['L', c.insNote, 'नोट']]) if (v && blank(ins, r, col)) { put(ins, r, col, v, r - 1); did.push(l); } if (did.length) rep('Insurence', 'fix', `${nmOf(c).trim()}: ${did.join(', ')}`); }
