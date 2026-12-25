@@ -16,6 +16,8 @@
 // नई गाइड जोड़नी हो तो सिर्फ़ GUIDES में एक object जोड़ें — खोज अपने-आप पकड़ेगी.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { MORE } from './helpMore';      // 🆕 रोज़ के 130+ सवाल, कई-कई शब्दों में
+
 export const HELP_PHONE = '9713394738';          // 📞 / 💬 WhatsApp — बदलना हो तो सिर्फ़ यहाँ
 export const HELP_NAME  = 'VP Honda कार्यालय';
 
@@ -148,6 +150,47 @@ export const GUIDES = [
     link: '/sale-form',
   },
   {
+    key: 'gate-pass', icon: '🚪', title: 'गेट पास: गाड़ी किसने, कब और किसको दी',
+    intro: 'गाड़ी दुकान से निकलने से पहले ऐप जाँचता है कि काग़ज़ और पैसे पूरे हैं, फिर गेट पास बनता है और मालिक को ईमेल जाता है।',
+    before: ['बिक्री सेव हो', 'Tax Invoice बना हो', 'बीमे की तारीख़ भरी हो', 'पैसे का हिसाब पूरा हो'],
+    steps: [
+      { t: 'गेट पास का डिब्बा खोलें', d: ['बिक्री सेव होते ही उसी पन्ने पर "🚪 गेट पास" आता है। पुरानी बिक्री का: बिक्री फ़ॉर्म → "🔍 पुरानी खोलें"।'] },
+      { t: 'जो बाक़ी हो पूरा करें', d: ['हर जाँच के आगे ✅ या बाक़ी लिखा है। ठीक करके "🔄 फिर जाँचें" दबाएँ।'] },
+      { t: '"🚪 गेट पास बनाएँ" दबाएँ', d: ['GP नंबर मिलता है और ईमेल जाता है। कुछ बाक़ी हो तब भी देना हो तो मालिक "👑 मेरी मंज़ूरी से बनाएँ" दबा सकते हैं।'] },
+      { t: 'गाड़ी सौंपते समय दर्ज करें', d: ['"🏍️ गाड़ी ग्राहक को दे दी" → किसने ली, ग्राहक के कौन हैं, टिप्पणी → "✅ हाँ, गाड़ी दे दी"। आपका नाम और समय अपने-आप लगता है और बाद में नहीं बदलता।'] },
+      { t: 'पूरी सूची देखें', d: ['मेनू → 🏍️ बिक्री → "गेट पास": किसने दी, किसको दी, कब, और पास किसने बनाया।'] },
+    ],
+    tips: ['मालिक गेट पास पेज पर चुन सकते हैं कि ईमेल किन-किन स्टाफ़ को जाए।', 'गेट पास रद्द सिर्फ़ मालिक कर सकते हैं।'],
+    link: '/gate-pass',
+  },
+  {
+    key: 'paper-forms', icon: '🖨️', title: 'Intimation, ग्राहक फ़ॉर्म और ख़ाली फ़ॉर्म छापना',
+    intro: 'हर फ़ॉर्म A4 खड़े पन्ने पर है: भरा हुआ बिक्री से, और ख़ाली हाथ से भरने के लिए।',
+    before: [],
+    steps: [
+      { t: 'भरा हुआ Intimation', d: ['बिक्री सेव होते ही "📝 Intimation तैयार है" दबाएँ। ग्राहक, गाड़ी और पैसे का ब्योरा भरा मिलता है।'] },
+      { t: 'छूटे खाने भरें', d: ['सर्विस Book नंबर, Loan रक़म, महीने, फ़ाइनेंस Executive और साथ में दिया सामान बिक्री फ़ॉर्म के Intimation वाले हिस्से में भरें।'] },
+      { t: 'छापें या भेजें', d: ['"🖨️ छापें", "📄 PDF उतारें या भेजें", या ग्राहक के ईमेल पर भेजें।'] },
+      { t: 'ख़ाली फ़ॉर्म', d: ['मेनू → 🗂️ दफ़्तर → "ख़ाली फ़ॉर्म": ग्राहक फ़ॉर्म, Intimation, SOP के फ़ॉर्म, "SOP पाँचों एक पन्ने पर" और गेट पास। छपवाकर किताब भी बनवा सकते हैं।'] },
+    ],
+    tips: ['छापते समय Paper A4, Portrait और Scale 100% रखें।'],
+    link: '/blank-forms',
+  },
+  {
+    key: 'excel-back', admin: true, icon: '📤', title: 'ऐप का data अपनी उसी Excel (.xlsm) में वापस भरना',
+    intro: 'ऐप में भरी नई बिक्री, बीमा, RTO, Finance/Cash, Parts, RAJ, Akash, Accessories और ख़र्च आपकी ही Excel की ख़ाली पंक्तियों में भर जाते हैं। Header, formula, रंग और macro नहीं बदलते।',
+    before: ['अपनी सबसे नई Veh_Details.xlsm', 'उस महीने के ब्लॉक में कुछ ख़ाली पंक्तियाँ'],
+    steps: [
+      { t: 'इंपोर्ट केंद्र खोलें', d: ['मेनू → 🗂️ दफ़्तर → "इंपोर्ट केंद्र" → "📤 ऐप से वापस उसी Excel में"। ऊपर लिखा रहता है कि कितनी बिक्री और ख़रीद अभी Excel में नहीं है।'] },
+      { t: 'अपनी Excel चुनें', d: ['कुछ सेकंड में हर sheet का नतीजा दिखता है: कितनी नई पंक्तियाँ भरीं, कितनी में सुधार हुआ, और कौन सी नहीं भरी जा सकीं, वजह के साथ।'] },
+      { t: 'नई file उतारें', d: ['"⬇️ उतारें" दबाएँ। आपकी पुरानी file वैसी ही रहती है।'] },
+      { t: 'Excel में खोलकर Save करें', d: ['एक बार कंप्यूटर के Excel में खोलें और Save करें, तब सारे जोड़ ताज़ा होते हैं। आगे इसी file में काम करें।'] },
+      { t: 'कुछ छूटा हो तो', d: ['उस महीने के जोड़ के ऊपर ख़ाली पंक्तियाँ जोड़ें या नया ब्लॉक बनाएँ, फिर दोबारा भरें। सिर्फ़ छूटी हुई भरेंगी।'] },
+    ],
+    tips: ['वेतन, Gift, Old Bike, Ledger और Challan sheet ऐप नहीं भरता।', 'ऐप में नाम सुधारा हो तो Excel में नाम आप ख़ुद बदलें, क्योंकि बाक़ी sheet उसी नाम से जुड़ी हैं।', 'Excel "repair" पूछे तो Save न करें।'],
+    link: '/data-import',
+  },
+  {
     key: 'service-entry', icon: '🔧', title: 'गाड़ी की सर्विस दर्ज करना',
     intro: 'दाईं तरफ़ 🔎 के नीचे हरे "📝 फ़ॉर्म" बटन से खुलता है। गाड़ी नंबर, मोबाइल या नाम लिखते ही ग्राहक और पिछली सर्विस दिख जाती है।',
     before: ['गाड़ी नंबर या मोबाइल', 'गाड़ी कितने KM चली'],
@@ -214,7 +257,7 @@ export const GUIDES = [
       { t: 'मालिक — टीम का दिन', d: ['"👥 टीम का दिन": हर कर्मचारी की हाज़िरी, रिपोर्ट, लक्ष्य %, चेकलिस्ट, काम, फ़ीडबैक; ★ देकर समीक्षा।', '"📅 लेखा-जोखा": एक कर्मचारी का पूरा महीना, दिन-ब-दिन।'] },
       { t: 'बैठक और स्टॉक मिलान', d: ['हर सोमवार "🗓️ साप्ताहिक बैठक" — एजेंडा, मिनट्स, एक्शन आइटम (जिम्मेदार के रिमाइंडर में काम बनता है)।', 'हर महीने का अंतिम शनिवार "📦 स्टॉक मिलान" — बुक स्टॉक Parts से अपने-आप।'] },
     ],
-    tips: ['मालिक "⚙️ पद व लक्ष्य" में हर कर्मचारी का फॉर्म और दिन का लक्ष्य तय करें।', 'मैकेनिक की रिपोर्ट सर्विस मैनेजर "🛠️ मैकेनिक रिपोर्ट" में जाँचते हैं।'],
+    tips: ['6:45 पर रिपोर्ट न भरने वालों को याद जाती है, 7 बजे मालिक को पूरी टीम का पन्ना।', 'मालिक "⚙️ पद व लक्ष्य" में हर कर्मचारी का फॉर्म और दिन का लक्ष्य तय करें।', 'मैकेनिक की रिपोर्ट सर्विस मैनेजर "🛠️ मैकेनिक रिपोर्ट" में जाँचते हैं।'],
     link: '/sop',
   },
   {
@@ -908,7 +951,7 @@ export const FAQS = [
   { q: 'किस ग्राहक ने एक भी सर्विस नहीं कराई?', a: 'Vehicle Sales → "🔧 किसने कितनी बार सर्विस कराई" → "एक भी नहीं" पर दबाएँ। वहीं से call और WhatsApp हो जाता है।', guide: 'veh-sales' },
   { q: 'सर्विस का मुनाफ़ा कैसे गिना जाता है?', a: 'सर्विस bill की रक़म से GST हटाई, फिर उसमें लगे parts की ख़रीद लागत घटाई। लेबर, धुलाई और consumable की कोई ख़रीद नहीं, इसलिए वे पूरे मुनाफ़े में। मैकेनिक का वेतन, किराया और बिजली इसमें नहीं घटते, वे P&L में हैं।', guide: 'veh-sales' },
   { q: 'बाहर की गाड़ियों के ग्राहक (जो हमारे यहाँ से नहीं बिके) कहाँ हैं?', a: 'ग्राहक पेज → "🔧 बाहर की गाड़ियाँ"। सर्विस फ़ॉर्म या जॉब कार्ड में भरते ही वहाँ आ जाती हैं, अलग से जोड़ना नहीं पड़ता।', guide: 'customers' },
-  { q: 'ग्राहकों के जन्मदिन कहाँ दिखते हैं?', a: '🎂 जन्मदिन पेज पर (मेनू → ⚡ Smart)। आज वाले Dashboard, Calendar और स्टाफ़ के popup में भी आते हैं। 💬 दबाने से बधाई का संदेश WhatsApp में तैयार खुलता है।', guide: 'birthday' },
+  { q: 'ग्राहकों के जन्मदिन कहाँ दिखते हैं?', a: '🎂 जन्मदिन पेज पर (मेनू → 👥 ग्राहक)। आज वाले Dashboard, Calendar और स्टाफ़ के popup में भी आते हैं। 💬 दबाने से बधाई का संदेश WhatsApp में तैयार खुलता है।', guide: 'birthday' },
   { q: 'त्योहार की बधाई या ऑफ़र सब ग्राहकों को एक साथ कैसे भेजें?', a: 'रिमाइंडर → "📣 सबको भेजें"। लोग चुनें (गाड़ी ली, सर्विस वाले, Quotation…), "त्योहार की बधाई" या "ऑफ़र" चुनें और लगाएँ। जिनका ईमेल है उन्हें ईमेल जाता है, बाक़ी की WhatsApp सूची बनती है। हर त्योहार पर अपने-आप भेजना हो तो "⚡ अपने-आप" में उस त्योहार का बटन चालू करें।', guide: 'messages', link: '/reminders?v=send' },
   { q: 'अपने-आप जाने वाले संदेश कैसे बंद करें या रोकें?', a: 'रिमाइंडर → "⚡ अपने-आप" → सबसे ऊपर का बटन बंद करें, उसी पल सब रुक जाता है। सिर्फ़ एक तरह का रोकना हो तो उसी का बटन बंद करें। एक आदमी का रोकना हो तो "✋ रोकें"। भेजी जा रही सूची में "⏸️ रोकें" और "⛔ बंद करें" हैं।', guide: 'messages', link: '/reminders?v=auto' },
   { q: 'ग्राहक को SMS या ईमेल नहीं जा रहा, क्यों? DLT क्या है?', a: 'रिमाइंडर → "⚡ अपने-आप" में ऊपर "रास्ते" खोलें, वहीं लिखा है क्या बाक़ी है। ईमेल के लिए Render में BREVO_API_KEY और EMAIL_FROM चाहिए। SMS के लिए FAST2SMS_API_KEY, DLT का Entity ID और हर SMS का मंज़ूर Template ID। DLT सरकार का नियम है: दुकान और SMS के शब्द पहले दर्ज कराने पड़ते हैं। तब तक WhatsApp से भेजें।', guide: 'messages', link: '/reminders?v=auto' },
@@ -1000,6 +1043,9 @@ GUIDES.forEach(g => {
 FAQS.forEach((f, i) => UNITS.push({ kind: 'faq', faq: i, guide: f.guide, heading: f.q, body: f.a }));
 UNITS.forEach(u => { u.h = tokSet(u.heading); u.t = tokSet(u.title || ''); u.b = tokSet(u.body); });
 
+// 🆕 कौन सा शब्द कितना ख़ास: "गेट", "मुनाफ़ा" भारी; "बनाना", "गया", "पता" हल्के. पहले सब बराबर थे, इसलिए "गेट पास कैसे बनाएँ" पर "गलत entry" वाला जवाब आ जाता था
+const LIGHT = new Set(normalize('कैसे क्यों कहां कौन कौनसा कितना कितने कितनी सब गया गई गए गयी आया आई आए आ जा जाए जाएगा जाता जाती बन बना बनी बनाना बनाएं बनाएँ बनाओ बनाने जोड़ें जोड़ना जोड़े जोड़ लिखें लिखना लिखे लिखूं डालें डालना डालूं डाले डालो निकालें निकालना निकाले भरें भरना भरे दिखे दिख दिखता दिखना दिखाई देखें देखना देखे देख चले चलता रहा रही रहे नहीं नही ना पता साथ अलग नया नई नए लगाएं लगाएँ लगाना लगे मिले मिला मिलता मिलेगा रखना लेना देना दिया दी दिए ले लें लिए काम बात चीज पेज पन्ना पन्ने ऐप एप app page बदलें बदलना बदले हटाएं हटाएँ हटाना खोलें खोलना बारे kaise kese kaisa kyon kyu kyun kaun kitna kitne kitni nahi nahin gaya gayi aaya aayi raha rahi rahe banaye banaya bana banana kahan kaha dale dalna likhe likhna nikale dekhe naya nayi new how why add').split(' '));
+const wt = w => (LIGHT.has(w) ? 0.3 : 1);
 function hasAny(set, words) {
   for (const w of words) {
     if (set.has(w)) return true;
@@ -1013,12 +1059,12 @@ const PATH_GUIDES = [
   ['/veh-dashboard', ['veh-sales', 'new-sale', 'vehicle-stock']], ['/calendar', ['calendar', 'reminders']], ['/vehicle-stock', ['vehicle-stock']],
   ['/customer', ['customers', 'custapp']], ['/cust-app', ['custapp']], ['/visit-form', ['visitform', 'enquiry']],
   ['/job-cards', ['jobcard', 'parts']], ['/parts', ['parts', 'parts-entry', 'demand', 'partphoto']], ['/demand-form', ['demand', 'partphoto']],
-  ['/data-import', ['import-center', 'invoices']], ['/invoice', ['invoices', 'import-center']], ['/rto', ['rto']], ['/sop', ['sop']],
+  ['/data-import', ['import-center', 'excel-back', 'invoices']], ['/gate-pass', ['gate-pass', 'new-sale']], ['/blank-forms', ['paper-forms', 'gate-pass']], ['/profit', ['true-profit', 'pnl', 'expenses']], ['/invoice', ['invoices', 'import-center']], ['/rto', ['rto']], ['/sop', ['sop']],
   ['/attendance-dashboard', ['attendance-dashboard', 'attendance']],
   ['/payments', ['payment-tracker', 'receipt']], ['/received-payments', ['receipt', 'payment-tracker']],
   ['/documents', ['documents']], ['/reminders', ['reminders', 'notifications', 'messages', 'followup']], ['/visitors', ['enquiry', 'visitform']],
   ['/quotation', ['quotation', 'followup', 'price-list']], ['/price-list', ['price-list', 'quotation']],
-  ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'vehicle-stock']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
+  ['/leave', ['leave', 'attendance']], ['/sale-form', ['new-sale', 'gate-pass', 'paper-forms']], ['/service-form', ['service-entry', 'jobcard']], ['/parts-form', ['parts-entry', 'parts']], ['/accessory-form', ['acc-entry', 'parts-entry']],
   ['/staff-management', ['attendance', 'my-salary', 'incentive-penalty', 'leave']], ['/salary-management', ['salary', 'salary-slip', 'salary-structure', 'rent', 'expenses']],
   ['/chat', ['chat', 'meeting']], ['/meeting', ['meeting', 'chat']], ['/birthdays', ['birthday', 'customers']], ['/pickup-drop', ['pickup']],
   ['/surana', ['surana', 'ew', 'import-center']], ['/ew', ['ew', 'surana']], ['/dashboard', ['dashboard', 'pnl', 'import-center']], ['/reports', ['health', 'settings']],
@@ -1045,16 +1091,17 @@ export function searchHelp(q, path = '', min = 4) {
 function findHelp(q, path, min = 4) {
   const words = [...new Set(tokenize(q))].filter(w => !/^\d+$/.test(w) && !['कैसे', 'kaise', 'kese', 'kaisa', 'how'].includes(w));
   if (!words.length) return [];
-  const groups = words.map(expand);
+  const groups = words.map(expand), W = words.map(wt), all = W.reduce((a, b) => a + b, 0);
   const own = new Set(guidesForPath(path));
 
   const scored = UNITS.map(u => {
     let s = 0, m = 0;
-    for (const g of groups) {
-      if (hasAny(u.h, g)) { s += 3; m++; }
-      else if (hasAny(u.t, g)) { s += 2; m++; }    // कदम में गाइड का नाम
-      else if (hasAny(u.b, g)) { s += 1; m++; }
-    }
+    groups.forEach((g, i) => {
+      const k = W[i];
+      if (hasAny(u.h, g)) { s += 3 * k; m += k; }
+      else if (hasAny(u.t, g)) { s += 2 * k; m += k; }    // कदम में गाइड का नाम
+      else if (hasAny(u.b, g)) { s += k; m += k; }
+    });
     if (m === 0) return null;
     s += m * m;                                       // ज़्यादा शब्द मिले = बड़ा bonus
     if (u.guide && own.has(u.guide)) s += 1.5;
@@ -1069,13 +1116,28 @@ function findHelp(q, path, min = 4) {
   const out = [];
   for (const { u, s, m } of scored) {
     if (s < top * 0.6 || out.length >= 3) break;
-    if (m < topM) continue;                           // जितना पूछा उतना ही — कम शब्द मिले वाले नहीं
+    if (m < topM - 0.35) continue;                           // जितना पूछा उतना ही — कम शब्द मिले वाले नहीं
     if (u.guide && usedGuides.has(u.guide)) continue; // एक गाइड से एक ही जवाब
     if (u.guide) usedGuides.add(u.guide);
-    out.push({ ...toAnswer(u, s), cover: m / groups.length });
+    out.push({ ...toAnswer(u, s), cover: m / all });
   }
   return out;
 }
+
+// ── 🆕 रोज़ के सवाल (helpMore.js): पूरा सवाल किस लिखे हुए सवाल से सबसे ज़्यादा मिलता है ──────────────
+const ROMAN = Object.fromEntries('gate:गेट pass:पास gadi:गाड़ी gaadi:गाड़ी kharcha:खर्च kharch:खर्च munafa:मुनाफा profit:मुनाफा प्रॉफिट:मुनाफा फायदा:मुनाफा घाटा:घाटा ghata:घाटा nuksan:घाटा नुकसान:घाटा loss:घाटा export:एक्सपोर्ट intimation:इंटीमेशन इंटिमेशन:इंटीमेशन इनटीमेशन:इंटीमेशन इन्टीमेशन:इंटीमेशन blank:खाली ब्लैंक:खाली chutti:छुट्टी leave:छुट्टी advance:एडवांस एडवान्स:एडवांस deploy:डिप्लॉय डिप्लॉय:डिप्लॉय upload:अपलोड target:लक्ष्य टारगेट:लक्ष्य goal:लक्ष्य stamp:मुहर मोहर:मुहर मोहर:मुहर logo:लोगो भाषा:भाषा language:भाषा refund:वापस wapas:वापस वापसी:वापस review:रिव्यू रिव्यू:रिव्यू complaint:शिकायत phone:फोन mobile:मोबाइल फ़ोन:फोन बंद:बंद band:बंद close:बंद चालू:चालू chalu:चालू start:चालू discount:छूट free:फ्री फ़्री:फ्री मुफ्त:फ्री warranty:वारंटी वारन्टी:वारंटी depo:डिपो जमा:डिपो payout:पेआउट polisy:policy naam:नाम name:नाम server:सर्वर storage:जगह space:जगह'.split(' ').map(x => { const [a, b] = x.split(':'); return [normalize(a), normalize(b)]; }));
+const root = w => { const x = ROMAN[w] || w, g = GROUP_OF.get(x); if (g !== undefined) return `g${g}`; return x.length > 3 ? x.replace(/(ाऊंगा|ाएंगे|ाना|ाने|ानी|ाएं|ाओ|ाया|ाई|ाए|ना|नी|ने|ता|ती|ते|या|यी|ये|ूं|ें|ों|ो|ी|ा|े|ं)$/, '') || x : x; };
+const bag = s => { const m = new Map(); for (const w of tokenize(s)) { const k = root(w), v = LIGHT.has(w) || LIGHT.has(ROMAN[w]) ? 0.3 : 1; if (!m.has(k) || m.get(k) < v) m.set(k, v); } return m; };
+const MB = MORE.flatMap((e, i) => e.ask.map(a => ({ i, b: bag(a) }))), DF = new Map();
+MORE.forEach(e => new Set(e.ask.flatMap(a => [...bag(a).keys()])).forEach(k => DF.set(k, (DF.get(k) || 0) + 1)));
+const idf = k => 0.45 + Math.log((MORE.length + 1) / ((DF.get(k) || 0) + 1)) / Math.log(MORE.length + 1);
+/** → { e, s } सबसे मिलता रोज़ का सवाल; s 0 से 1. e.own = सिर्फ़ मालिक का */
+export function bestMore(q) {
+  const Q = bag(q); if (!Q.size) return null; const sum = m => { let t = 0; for (const [k, v] of m) t += v * idf(k); return t; }, wq = sum(Q); let top = null;
+  for (const { i, b } of MB) { let hit = 0; for (const [k, v] of Q) if (b.has(k)) hit += Math.min(v, b.get(k)) * idf(k); if (!hit) continue; const s = 2 * hit / (wq + sum(b)); if (!top || s > top.s) top = { i, s }; }
+  return top && { e: MORE[top.i], s: top.s, n: Q.size };
+}
+export const moreAnswer = e => ({ kind: 'faq', score: 99, cover: 1, icon: '❓', title: e.q, text: e.a, guide: e.guide, guideTitle: GUIDE_BY_KEY[e.guide]?.title || '', link: e.link, next: null });
 
 function toAnswer(u, score) {
   if (u.kind === 'faq') {
@@ -1570,7 +1632,10 @@ const CHIPS = {
   '/dashboard':        [['आज का हाल', 'summary'], ['आज कितनी गाड़ियाँ बिकीं', 'sales'], ['इस महीने का मुनाफ़ा', 'profit'], ['किसका पैसा बाक़ी है', 'pending'], ['किसको कितना वेतन देना है', 'profit'], ['RTO किसका बाक़ी', 'rto']],
   '/veh-dashboard':    [['इस महीने की सेल', 'sales'], ['इस महीने Activa की सेल', 'sales'], ['कुल स्टॉक', 'stock'], ['नई गाड़ी की बिक्री कैसे दर्ज करें', null]],
   '/vehicle-stock':    [['कुल स्टॉक', 'stock'], ['Shine लाल स्टॉक में है?', 'stock'], ['Activa स्टॉक में कितनी', 'stock'], ['Challan Excel कैसे import करें', null]],
-  '/data-import':      [['डबल bill कितने हैं', 'bills'], ['इस महीने कितने bill', 'bills'], ['PDF bill कैसे import करें', null], ['डबल bill कैसे हटाएँ', null]],
+  '/gate-pass':        [['गेट पास कैसे बनाएँ', null], ['गेट पास नहीं बन रहा, क्यों?', null], ['गाड़ी किसने किसको दी, कैसे देखें?', null]],
+  '/profit':           [['Excel में घाटा और ऐप में अलग क्यों', null], ['मुनाफ़ा कैसे गिना जाता है?', null], ['इस महीने का मुनाफ़ा', 'profit'], ['इस महीने का ख़र्च', 'expense']],
+  '/blank-forms':      [['ख़ाली फ़ॉर्म कैसे छापें?', null], ['Intimation पन्ना कैसे निकालें?', null], ['SOP के पाँचों फ़ॉर्म एक पन्ने पर कैसे निकालें?', null]],
+  '/data-import':      [['Excel में वापस कैसे भरें', null], ['डबल bill कितने हैं', 'bills'], ['इस महीने कितने bill', 'bills'], ['PDF bill कैसे import करें', null], ['डबल bill कैसे हटाएँ', null]],
   '/invoice':          [['इस महीने गाड़ी के bill', 'bills'], ['इस महीने पार्ट्स के bill', 'bills'], ['डबल bill कितने हैं', 'bills'], ['डबल bill कैसे हटाएँ', null]],
   '/rto':              [['RTO किसका बाक़ी', 'rto'], ['RTO पेनल्टी किस पर', 'rto'], ['RTO होने पर कैसे दर्ज करें', null]],
   '/sop':              [['आज किसने रिपोर्ट भरी', 'sop'], ['कल किसने रिपोर्ट भरी', 'sop'], ['दैनिक रिपोर्ट कैसे भरें', null]],
