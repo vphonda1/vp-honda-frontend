@@ -47,7 +47,7 @@ export const MENU = [
   { id: 'desk', icon: '🗂️', label: 'दफ़्तर', color: '#475569', items: [
     { icon: '📂', label: 'Documents', sub: 'काग़ज़ और नोट', path: '/documents' },
     { icon: '🖨️', label: 'ख़ाली फ़ॉर्म', sub: 'छपाई के लिए', path: '/blank-forms' },
-    { icon: '📥', label: 'इंपोर्ट केंद्र', sub: 'Excel और PDF लाएँ', path: '/data-import' },
+    { icon: '📥', label: 'इंपोर्ट केंद्र', sub: 'Excel लाएँ, उसी में वापस भरें, PDF', path: '/data-import' },
     { icon: '🩺', label: 'Reports', sub: 'क्या ख़राब है, कैसे ठीक हो', path: '/reports', own: 1 },
     { icon: '⚙️', label: 'सारी सेटिंग्स', sub: 'हर सेटिंग एक जगह', path: '/reports?tab=set', own: 1 },
     { icon: '🧰', label: 'औज़ार, backup', sub: 'data की कॉपी', path: '/reports?tab=tools', own: 1 },

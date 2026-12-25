@@ -16,6 +16,7 @@
 //   तरह रुकें, तभी 15 मिनट बाद Render सो पाएगा.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { useEffect, useRef } from 'react';
 import { api } from './apiConfig';
 
 /**
@@ -96,6 +97,31 @@ export function changedInterval(fn, ms = 180000) {
     if ((await fn()) === false) seen = '';                   // सूची नहीं आई → अगली बार फिर कोशिश
   }, ms);
   return () => { on = false; stop(); };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 🆕 🔗 useFresh(load) — पन्ना खुला रहे और data कहीं और से बदले, तो यह पन्ना ख़ुद ताज़ा
+// ════════════════════════════════════════════════════════════════════════════
+// इसी फ़ोन पर कुछ सेव हुआ → 1.5 सेकंड में. दूसरे tab / फ़ोन से बदला → इस पन्ने पर लौटते ही, या 2 मिनट में.
+// पहले 1 KB का /api/pulse पूछता है; कुछ न बदला हो तो सूची नहीं मँगाता. कोई खाना भर रहे हों तो रुकता है, ताकि लिखा हुआ न हिले.
+const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !/^(button|checkbox|radio|submit)$/.test(a.type || ''); };
+export function useFresh(load, ms = 120000) {
+  const fn = useRef(load);
+  useEffect(() => { fn.current = load; });
+  useEffect(() => {
+    let seen = '', on = true, t = null;
+    const mark = s => s && `${s}|${new Date().toDateString()}`;
+    askPulse().then(s => { seen = seen || mark(s); });
+    const check = async () => {
+      const now = mark(await askPulse());
+      if (!on || !now || now === seen || typing()) return;      // net नहीं / कुछ नहीं बदला / लिख रहे हैं → अभी कुछ नहीं
+      seen = now; fn.current();
+    };
+    const saved = () => { clearTimeout(t); t = setTimeout(() => { asked = { at: 0, p: null }; check(); }, 1500); };
+    const stop = visibleInterval(check, ms);
+    window.addEventListener('vp-saved', saved);
+    return () => { on = false; clearTimeout(t); stop(); window.removeEventListener('vp-saved', saved); };
+  }, [ms]);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
