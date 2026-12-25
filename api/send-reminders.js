@@ -47,6 +47,7 @@ export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers?.authorization !== `Bearer ${secret}` && req.query?.key !== secret) return res.status(401).json({ error: 'Unauthorized' });
   const slot = Number(req.query?.slot) || null;
+  if (req.query?.type === 'sop') return res.status(200).json({ ok: true, via: 'render', render: await askRender(null) });      // 🆕 6:45 और 7 बजे का काम Render करता है (utils/sopDay.js); यह बस उसे जगाता है
 
   let db;
   try { db = await getDb(); }
