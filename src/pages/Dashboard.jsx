@@ -181,7 +181,7 @@ function Profit({ d, x, user }) {
       </div>
       <Went d={d.went} x={x} />
       <div style={{ ...small, marginTop: 8 }}>कमाई और ख़रीद Excel की Summary से है। Gift, वेतन, किराया और ख़र्च एक-एक पंक्ति के जोड़ से। "कितना गया" ऐप में दर्ज भुगतान से है, इसलिए वह अलग है।</div>
-      <Acts><button type="button" aria-expanded={cost} onClick={() => setCost(!cost)} style={chip(cost)}>🧾 Gift, वेतन, किराया, ख़र्च का ब्योरा</button><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
+      <Acts><Go to="/profit">💹 असली मुनाफ़ा देखें →</Go><button type="button" aria-expanded={cost} onClick={() => setCost(!cost)} style={chip(cost)}>🧾 Gift, वेतन, किराया, ख़र्च का ब्योरा</button><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
       {cost && <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 14, paddingTop: 12 }}><Suspense fallback={<None>ब्योरा खुल रहा है…</None>}><CostBook total={d.total} /></Suspense></div>}
       {book && <Suspense fallback={<None>खाता खुल रहा है…</None>}><PnlBook user={user} /></Suspense>}
     </>
