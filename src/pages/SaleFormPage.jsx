@@ -26,7 +26,7 @@ const empty = () => ({
   formId: newId(), stockId: '', sNoAuto: true, invoiceDate: today(), insDate: today(), insSame: true,
   vehicleModel: '', variant: '', vehicleColor: '', engineNo: '', chassisNo: '', mfgDate: '', keyNo: '', batteryNo: '', price: '', insurance: '', rto: '',
   customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '', nomineePhone: '', email: '', phone2Who: '', phone2Name: '', phone2Rel: '', insNo: '', insCo: '',
-  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [], intim: {},
+  pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', insDepo: '', insPay: '', insNote: '', acc: [], intim: {},
 });
 const up = s => String(s || '').toUpperCase();
 const clean = s => up(s).replace(/[^A-Z0-9]/g, '');
@@ -46,8 +46,8 @@ const nomSplit = s => {
 const fromRecord = c => {
   const ph = String(c.phone || '').match(/\d{10}/g) || [], z = v => (Number(v) ? String(v) : '');
   return { ...empty(), _id: c._id, formId: '', sNoAuto: false, ...Object.fromEntries(['invoiceDate', 'vehicleModel', 'variant', 'vehicleColor', 'engineNo', 'chassisNo', 'mfgDate', 'keyNo', 'batteryNo', 'customerName', 'fatherName', 'address', 'district', 'pinCode', 'dob', 'aadhar', 'pan', 'sNo', 'registrationNo', 'gift', 'dueDate'].map(k => [k, String(c[k] ?? '')])),
-    ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew'].map(k => [k, z(c[k])])),
-    acc: Array.isArray(c.acc) ? c.acc : [], intim: c.intim || {}, insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: c.phone2Who === 'bad' ? '' : c.phone2Who || '', phone2Name: c.phone2Name || '', phone2Rel: c.phone2Rel || '', insNo: c.insNo || '', insCo: c.insCo || '', ...nomSplit(c.nomineeName),
+    ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew', 'insDepo', 'insPay'].map(k => [k, z(c[k])])),
+    acc: Array.isArray(c.acc) ? c.acc : [], intim: c.intim || {}, insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: c.phone2Who === 'bad' ? '' : c.phone2Who || '', phone2Name: c.phone2Name || '', phone2Rel: c.phone2Rel || '', insNo: c.insNo || '', insCo: c.insCo || '', insNote: c.insNote || '', ...nomSplit(c.nomineeName),
     pay: !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()) ? 'CASH' : 'FIN', financeCompany: /^cash$/i.test(String(c.financeCompany || '').trim()) ? '' : c.financeCompany || '' };
 };
 
@@ -86,7 +86,7 @@ export default function SaleFormPage({ user }) {
     const m = op?.models.find(x => x.model === model), l = op?.last?.[up(model)];
     const s = v => (v ? String(v) : '');
     return { vehicleModel: model, variant: m?.cc || l?.cc || '', price: s(m?.price || l?.price), insurance: s(m?.insurance || l?.insurance), rto: s(m?.rto || l?.rto),
-      ...(owner ? { swAccsr: s(l?.swAccsr), helmet: s(l?.helmet), ew: s(l?.ew) } : {}), ...over };
+      ...(owner ? { swAccsr: s(l?.swAccsr), helmet: s(l?.helmet), ew: s(l?.ew), insDepo: s(l?.insDepo), insPay: s(l?.insPay) } : {}), ...over };
   };
   const pickCar = c => { setManual(false); setBad(''); setErr(''); set(withModel(c.model, { stockId: c.id, vehicleColor: c.saleColor, engineNo: c.fullEngine || c.engine, chassisNo: c.chassis, keyNo: c.keyNo, batteryNo: c.batteryNo, mfgDate: '', prefix: c.prefixes[0] || '' })); };
   const setMfg = (d, prefix = f.prefix) => { const full = car && fullChassis(prefix, d, car.chassis); set({ mfgDate: d, prefix, ...(full ? { chassisNo: full } : {}) }); };
@@ -220,11 +220,20 @@ export default function SaleFormPage({ user }) {
         </div>
       </Section>
 
-      <Section n="4" title="तारीख़ और नंबर">
+      {/* 🆕 🛡️ बीमा एक जगह. पुरानी बिक्री में Excel की Insurence sheet से, नई में इसी मॉडल के पिछले बीमे से */}
+      <Section n="4" title="बीमा">
+        <div style={grid2}>
+          <F l="बीमे की तारीख़" type="date" v={f.insSame ? f.invoiceDate : f.insDate} set={v => set({ insDate: v, insSame: false })} />
+          <F l="बीमा कंपनी" placeholder="जैसे: HDFC ERGO" v={f.insCo} set={S('insCo')} /><F l="बीमा policy नंबर" placeholder="बाद में भी भर सकते हैं" v={f.insNo} set={v => set({ insNo: up(v).trim() })} />
+          {owner && <><Money l="कंपनी में जमा (Depo)" v={f.insDepo} set={S('insDepo')} /><Money l="कंपनी से मिला (Pay Out)" v={f.insPay} set={S('insPay')} /></>}
+        </div>
+        {owner && <F l="नोट (Remark)" v={f.insNote} set={S('insNote')} />}
+        {owner && num(f.insurance) > 0 && num(f.insDepo) > 0 && <div style={{ background: C.soft, borderRadius: 9, padding: '8px 10px', fontSize: 14 }}>बीमे से बचा: <b style={{ fontSize: 17 }}>{rs(num(f.insurance) - num(f.insDepo) + num(f.insPay))}</b><span style={{ color: C.sub }}> · प्रीमियम में से {rs(num(f.insurance) - num(f.insDepo))}, Pay Out {rs(num(f.insPay))}</span>{!f._id && <span style={{ display: 'block', fontSize: 12, color: C.sub }}>जमा और Pay Out इसी मॉडल के पिछले बीमे से भरे हैं, असली रक़म से बदल दें।</span>}<span style={{ display: 'block', fontSize: 12, color: C.sub }}>जमा, Pay Out और नोट सिर्फ़ आपको दिखते हैं।</span></div>}
+      </Section>
+
+      <Section n="5" title="तारीख़ और नंबर">
         <div style={grid2}>
           <F name="invoiceDate" l="बिक्री की तारीख़" need type="date" max={today()} v={f.invoiceDate} set={S('invoiceDate')} bad={bad === 'invoiceDate'} />
-          <F l="Insurance की तारीख़" type="date" v={f.insSame ? f.invoiceDate : f.insDate} set={v => set({ insDate: v, insSame: false })} />
-          <F l="बीमा कंपनी" placeholder="जैसे: HDFC ERGO" v={f.insCo} set={S('insCo')} /><F l="बीमा policy नंबर" placeholder="बाद में भी भर सकते हैं" v={f.insNo} set={v => set({ insNo: up(v).trim() })} />
           <F l="S No (bill नंबर)" v={f.sNo} set={v => set({ sNo: v, sNoAuto: false })} />
           <F name="registrationNo" l="गाड़ी नंबर" placeholder="बाद में भी भर सकते हैं" v={f.registrationNo} set={v => set({ registrationNo: up(v) })} bad={bad === 'registrationNo'} />
         </div>
