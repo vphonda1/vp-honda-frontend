@@ -23,7 +23,6 @@ export default function DayFormPage({ user, kind = 'day' }) {
       <div style={{ fontSize: 14 }}>यह फ़ॉर्म हर कर्मचारी अपने login से भरता है। भरा हुआ काम आपको यहाँ मिलेगा:</div>
       <button type="button" onClick={() => nav('/sop?tab=team&sheet=1')} style={btn(C.green)}>📄 आज पूरी टीम का एक पन्ना</button>
       <button type="button" onClick={() => nav('/sop?tab=team')} style={btn('#fff', C.ink, C.line)}>👥 टीम का दिन</button>
-      <button type="button" onClick={() => nav('/blank-forms')} style={btn('#fff', C.ink, C.line)}>🖨️ ख़ाली फ़ॉर्म छापें</button>
     </div> : pin ? <PinCard user={user} onDone={load} /> : <><Msg m={err && `⚠️ ${err}`} />{me ? <StaffReport me={me} /> : !err && <Loading />}</>}
   </Page>;
 }

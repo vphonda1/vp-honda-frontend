@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import ReceiptSheet from '../components/ReceiptSheet';   // 🆕 🧾 डाउन पेमेंट की रसीद
 import InviteSheet from '../components/InviteSheet';   // 🆕 📱
-import IntimFields from '../components/IntimFields';   // 🆕 📝
+import IntimFields, { EXTRA_AMT } from '../components/IntimFields';   // 📝
+import GatePass from '../components/GatePass';   // 🆕 🚪
 import SalePaper from '../components/SalePaper';   // 🆕 📄 भरा हुआ ग्राहक फ़ॉर्म
 import VehicleBill from '../components/VehicleBill';   // 🧾 सेव होते ही गाड़ी का Tax Invoice यहीं
 import ItemPick, { Qty } from '../components/ItemPick';
@@ -90,7 +91,8 @@ export default function SaleFormPage({ user }) {
   const pickCar = c => { setManual(false); setBad(''); setErr(''); set(withModel(c.model, { stockId: c.id, vehicleColor: c.saleColor, engineNo: c.fullEngine || c.engine, chassisNo: c.chassis, keyNo: c.keyNo, batteryNo: c.batteryNo, mfgDate: '', prefix: c.prefixes[0] || '' })); };
   const setMfg = (d, prefix = f.prefix) => { const full = car && fullChassis(prefix, d, car.chassis); set({ mfgDate: d, prefix, ...(full ? { chassisNo: full } : {}) }); };
 
-  const road = num(f.price) + num(f.insurance) + num(f.rto);
+  const intim = part => <IntimFields part={part} v={f.intim} set={S('intim')} />;      // 📝 Intimation वाले खाने
+  const road = num(f.price) + num(f.insurance) + num(f.rto) + EXTRA_AMT.reduce((s, k) => s + num(f.intim?.[k]), 0);
   const got = num(f.downPay) + (f.pay === 'FIN' ? num(f.disburse) : 0) + num(f.oldVehAmt);
   const chassis = clean(f.chassisNo), carWrong = car && chassis && !chassis.endsWith(car.chassis.replace(/\D/g, '').slice(-6));
 
@@ -163,9 +165,11 @@ export default function SaleFormPage({ user }) {
               <F l="Key नंबर" v={f.keyNo} set={S('keyNo')} />
             </div>
             <F l="Battery नंबर" v={f.batteryNo} set={v => set({ batteryNo: up(v) })} />
+            {intim('veh')}
             <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr 1fr', gap: 8 }}>
               <Money l="Ex-Showroom" v={f.price} set={S('price')} /><Money l="Insurance" v={f.insurance} set={S('insurance')} /><Money l="RTO" v={f.rto} set={S('rto')} />
             </div>
+            {intim('price')}
             <div style={{ background: C.soft, borderRadius: 9, padding: '8px 10px', fontSize: 14 }}>On-road कुल: <b style={{ fontSize: 17 }}>{rs(road)}</b>{op.priceDate && <span style={{ color: C.sub, fontSize: 12 }}> · दाम {fmt(String(op.priceDate).slice(0, 10))} वाली Rate List से</span>}</div>
           </>
         )}
@@ -207,6 +211,8 @@ export default function SaleFormPage({ user }) {
           {f.pay === 'FIN' && <Money l="फ़ाइनेंस से (Disburse)" v={f.disburse} set={S('disburse')} />}
           <Money l="पुरानी गाड़ी के" v={f.oldVehAmt} set={S('oldVehAmt')} />
         </div>
+        {(num(f.oldVehAmt) > 0 || f.intim?.exModel || f.intim?.exReg) && intim('old')}
+        {f.pay === 'FIN' && intim('fin')}
         <div style={{ background: C.soft, borderRadius: 9, padding: '8px 10px', fontSize: 14, marginBottom: 10 }}>कुल मिला: <b style={{ fontSize: 17 }}>{rs(got)}</b>{road > 0 && got > 0 && <span style={{ color: C.sub }}> · on-road {rs(road)} से {got >= road ? `${rs(got - road)} ज़्यादा` : `${rs(road - got)} कम`}</span>}</div>
         <div style={grid2}>
           <Money l="ग्राहक पर बाक़ी" v={f.dueAmount} set={S('dueAmount')} />
@@ -223,17 +229,15 @@ export default function SaleFormPage({ user }) {
           <F name="registrationNo" l="गाड़ी नंबर" placeholder="बाद में भी भर सकते हैं" v={f.registrationNo} set={v => set({ registrationNo: up(v) })} bad={bad === 'registrationNo'} />
         </div>
         <AccGiven list={f.acc || []} set={S('acc')} />
+        {intim('give')}
         <F l="गिफ़्ट" v={f.gift} set={S('gift')} />
+        {intim('end')}
         {owner && (
           <details><summary style={{ fontSize: 13.5, fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}>दुकान का हिसाब (सिर्फ़ मालिक को दिखता है)</summary>
             <div style={{ ...grid2, marginTop: 8 }}><Money l="S W/ Accsr" v={f.swAccsr} set={S('swAccsr')} /><Money l="Helmat" v={f.helmet} set={S('helmet')} /><Money l="Fincr Pay" v={f.fincrPay} set={S('fincrPay')} /><Money l="EW" v={f.ew} set={S('ew')} /></div>
             <div style={{ fontSize: 11.5, color: C.sub }}>इसी मॉडल की पिछली बिक्री से भरे हैं — Excel की तरह ख़र्च minus (−) में।</div>
           </details>
         )}
-      </Section>
-
-      <Section n="5" title="Intimation">
-        <details><summary style={{ fontSize: 14, fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}>📝 Intimation के बाक़ी खाने (वैकल्पिक)</summary><div style={{ marginTop: 8 }}><IntimFields v={f.intim} set={S('intim')} fin={f.pay === 'FIN'} /></div></details>
       </Section>
 
       <Err>{err}</Err>
@@ -269,6 +273,7 @@ function StockPicker({ cars, pick, manual }) {
 
 // ── ✅ सेव के बाद: कहाँ-कहाँ पहुँचा ────────────────────────────────────────────────
 function Done({ d, navigate, fresh, edit }) {
+  const [bill, setBill] = useState(d.edited ? false : null);      // null = बन रहा, true = सेव, false = नहीं बना. पुरानी बिक्री सुधारी हो तो bill और गेट पास अपने-आप नहीं बनते
   const [rc, setRc] = useState(null), [rErr, setRErr] = useState(''), [ask, setAsk] = useState(false), [app, setApp] = useState(false), dp = async mode => { setRErr(''); try { setRc(await apiPost('/api/payment-receipts', { formId: `dp-${d.id}-${d.got}`, ...d.who, paymentType: 'downpayment', amount: d.got, paymentMethod: mode, balance: d.done?.due || 0 })); } catch (e) { setRErr(e.message); } };      // 🆕 🧾
   const x = d.done || {};
   const rows = [['✅', 'Vehicle Sales, ग्राहक सूची और Dashboard', d.sNo ? `S No ${d.sNo}` : ''],
@@ -283,10 +288,11 @@ function Done({ d, navigate, fresh, edit }) {
       <div style={{ fontSize: 14.5, fontWeight: 700, margin: '2px 0 8px' }}>{d.name} · {d.model}</div>
       {rows.map(([i, a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>{i} <b>{a}</b>{b && <div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div>}</div>)}
       {!d.fullChassis && <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '8px 10px', fontSize: 13, color: '#854d0e', margin: '6px 0' }}>चेसिस नंबर अभी अधूरा है। Tax Invoice से पहले "सुधारें" में पूरा भरें, या Excel import से अपने-आप आ जाएगा।</div>}
-      <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
+      <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} auto={!d.edited} edited={d.edited} ready={setBill} /></div>
+      <SalePaper kind="intim" id={d.id} name={d.name} label="📝 Intimation तैयार है: देखें, ग्राहक को भेजें" style={{ ...btn('#1d4ed8'), width: '100%', marginTop: 10, padding: 13, fontSize: 15 }} />
+      <div style={{ marginTop: 10 }}><GatePass key={`${d.id}-${bill}`} saleId={d.id} auto={!d.edited} wait={bill === null} /></div>
       {d.got > 0 && !ask && <button onClick={() => setAsk(true)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }}>🧾 मिले हुए {rs(d.got)} की रसीद (डाउन पेमेंट)</button>}{ask && <div style={{ marginTop: 10 }}><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>{rs(d.got)} कैसे मिले?</div><Seg v="" set={dp} options={[['cash', 'नक़द'], ['upi', 'UPI'], ['neft', 'बैंक'], ['cheque', 'चेक']]} /></div>}{rErr && <div style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13.5, marginTop: 6 }}>⚠️ {rErr}</div>}
       {rc && <ReceiptSheet r={rc} close={() => setRc(null)} />}
-      <SalePaper kind="intim" id={d.id} name={d.name} style={{ ...btn('#1d4ed8'), width: '100%', marginTop: 10, padding: 12 }} />
       <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }} />
       <button onClick={() => setApp(true)} style={{ ...btn('#c8102e'), width: '100%', marginTop: 10, padding: 12 }}>📱 ग्राहक को उनके ऐप का link भेजें</button>{app && <InviteSheet p={String(d.who.customerPhone || '').replace(/\D/g, '').slice(0, 10)} n={d.name} close={() => setApp(false)} />}
       <div style={{ ...grid2, marginTop: 10 }}>
@@ -347,8 +353,8 @@ function ExcelLeft() {
     <details style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>
       <summary style={{ fontWeight: 900, fontSize: 14.5, cursor: 'pointer' }}>📋 ऐप से भरी {l.length} बिक्री Excel में नहीं है</summary>
       {l.map(c => <div key={c.id} style={{ fontSize: 13.5, padding: '6px 0', borderBottom: '1px dashed #fde68a' }}><b>{c.name}</b> · {c.model} · {fmt(c.date)}</div>)}
-      <div style={{ fontSize: 13, lineHeight: 1.6, margin: '8px 0' }}>Laptop पर cost_detl की अगली ख़ाली पंक्ति में: ① को <b>A</b> कॉलम पर चिपकाएँ, फिर ② को उसी पंक्ति के <b>AB</b> कॉलम पर। बीच के W–AA में Excel के अपने formula रहने दें।</div>
-      <div style={{ display: 'flex', gap: 8 }}><CopyBtn text={tsv(l, 'a')}>① A से V कॉपी</CopyBtn><CopyBtn text={tsv(l, 'b')}>② AB से AJ कॉपी</CopyBtn></div>
+      <div style={{ fontSize: 13, lineHeight: 1.6, margin: '8px 0' }}>Laptop पर cost_detl की अगली ख़ाली पंक्ति में: ① को <b>A</b> कॉलम पर चिपकाएँ, फिर ② को उसी पंक्ति के <b>AB</b> कॉलम पर, और नए कॉलम जोड़े हों तो ③ को <b>CT</b> पर। बीच के W–AA में Excel के अपने formula रहने दें।</div>
+      <div style={{ display: 'flex', gap: 8 }}><CopyBtn text={tsv(l, 'a')}>① A से V कॉपी</CopyBtn><CopyBtn text={tsv(l, 'b')}>② AB से AJ कॉपी</CopyBtn><CopyBtn text={tsv(l, 'c')}>③ CT से DY कॉपी</CopyBtn></div>
       <div style={{ fontSize: 12, color: C.sub, marginTop: 6 }}>Excel import होते ही ये यहाँ से हट जाएँगी — record वही रहेगा, दूसरा नहीं बनेगा।</div>
     </details>
   );

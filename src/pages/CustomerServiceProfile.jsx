@@ -17,6 +17,8 @@ import { Page, topBtn, Err, F, today } from '../components/EntryKit';
 import { C, btn, card, fmt, small, n0, Grid, Stat, None, leftText, tel, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
+import GatePass from '../components/GatePass';      // 🆕 🚪
+import { can } from '../utils/perms';
 import SalePaper from '../components/SalePaper';      // 🆕 📄
 import DobSheet from '../components/DobSheet';
 
@@ -68,7 +70,7 @@ export default function CustomerServiceProfile() {
         <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
         <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
         <button type="button" onClick={() => openForm('demand', new URLSearchParams({ ...(d.kind === 'sale' ? { cid: d.id } : {}), n: d.name, p: p || '', model: c.model || '', reg: c.reg || '', ch: c.chassis || '' }).toString())} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🔩 Part चाहिए</button>
-        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}{d.kind === 'sale' && <SalePaper kind="intim" id={d.id} name={d.name} style={{ ...btn('#1d4ed8'), flex: '1 1 130px' }} />}{d.kind === 'sale' && <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }} />}
+        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}{d.kind === 'sale' && can('sale') && <button type="button" onClick={() => setSheet('gate')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🚪 गेट पास</button>}{d.kind === 'sale' && <SalePaper kind="intim" id={d.id} name={d.name} style={{ ...btn('#1d4ed8'), flex: '1 1 130px' }} />}{d.kind === 'sale' && <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }} />}
       </div>
 
       <Grid min={128}>
@@ -140,6 +142,7 @@ export default function CustomerServiceProfile() {
 
       <details style={card}><summary style={{ cursor: 'pointer', fontWeight: 900, fontSize: 15 }}>📇 पूरी जानकारी</summary><div style={{ marginTop: 6 }}>{facts.map(([a, b]) => <div key={a} style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: 8, borderTop: `1px solid ${C.line}`, padding: '6px 0', fontSize: 13.5 }}><span style={{ color: C.sub }}>{a}</span><b style={{ overflowWrap: 'anywhere' }}>{b}</b></div>)}{!facts.length && <None>और कुछ दर्ज नहीं।</None>}{owner && key && !noIns && <button type="button" onClick={() => setSheet('fixins')} style={{ ...act, marginTop: 10 }}>✏️ बीमे की तारीख़ सुधारें</button>}</div></details>
 
+      {sheet === 'gate' && <BottomSheet title="🚪 गेट पास" close={() => setSheet('')}><GatePass saleId={d.id} /></BottomSheet>}
       {sheet === 'bill' && <BottomSheet title="🧾 गाड़ी का Tax Invoice" wide close={() => { setSheet(''); load(); }}><VehicleBill saleId={d.id} /></BottomSheet>}
       {sheet === 'app' && <Suspense fallback={null}><InviteSheet p={p} n={d.name} close={() => setSheet('')} /></Suspense>}
       {sheet === 'msg' && <Suspense fallback={null}><MsgOne who={{ p, n: d.name, e: d.email, veh: c.model, reg: c.reg, stop: d.stop }} start={{ t: s.last ? 'after' : 'thanks', v: { d: s.last?.date || s.next?.d || '' } }} close={() => setSheet('')} done={() => {}} /></Suspense>}
