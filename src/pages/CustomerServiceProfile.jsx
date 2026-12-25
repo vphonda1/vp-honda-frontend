@@ -17,6 +17,7 @@ import { Page, topBtn, Err, F, today } from '../components/EntryKit';
 import { C, btn, card, fmt, small, n0, Grid, Stat, None, leftText, tel, GOOD, BAD } from '../components/DashKit';
 import BottomSheet from '../components/BottomSheet';
 import VehicleBill from '../components/VehicleBill';
+import SalePaper from '../components/SalePaper';      // 🆕 📄
 import DobSheet from '../components/DobSheet';
 
 const InviteSheet = lazy(() => import('../components/InviteSheet'));      // 🆕 📱
@@ -67,7 +68,7 @@ export default function CustomerServiceProfile() {
         <button type="button" onClick={() => nav(`/service-form?q=${encodeURIComponent(find)}`)} style={{ ...btn('#0f766e'), flex: '1 1 130px' }}>🔧 सर्विस करें</button>
         <button type="button" onClick={() => nav(`/job-cards?new=${encodeURIComponent(find)}`)} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🎫 गाड़ी जमा करें</button>
         <button type="button" onClick={() => openForm('demand', new URLSearchParams({ ...(d.kind === 'sale' ? { cid: d.id } : {}), n: d.name, p: p || '', model: c.model || '', reg: c.reg || '', ch: c.chassis || '' }).toString())} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>🔩 Part चाहिए</button>
-        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}
+        {p && <button type="button" onClick={() => setSheet('msg')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>✉️ संदेश भेजें</button>}{p && <button type="button" onClick={() => setSheet('app')} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }}>📱 {d.app ? 'ऐप जुड़ा है ✓' : 'ऐप का link'}</button>}{d.kind === 'sale' && <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), flex: '1 1 130px' }} />}
       </div>
 
       <Grid min={128}>

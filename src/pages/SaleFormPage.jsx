@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import ReceiptSheet from '../components/ReceiptSheet';   // 🆕 🧾 डाउन पेमेंट की रसीद
 import InviteSheet from '../components/InviteSheet';   // 🆕 📱
+import SalePaper from '../components/SalePaper';   // 🆕 📄 भरा हुआ ग्राहक फ़ॉर्म
 import VehicleBill from '../components/VehicleBill';   // 🧾 सेव होते ही गाड़ी का Tax Invoice यहीं
 import ItemPick, { Qty } from '../components/ItemPick';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Pick, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId, CopyBtn } from '../components/EntryKit';
@@ -22,7 +23,7 @@ const REL_HI = Object.fromEntries(Object.entries(REL_EN).map(([h, e]) => [e.toLo
 const empty = () => ({
   formId: newId(), stockId: '', sNoAuto: true, invoiceDate: today(), insDate: today(), insSame: true,
   vehicleModel: '', variant: '', vehicleColor: '', engineNo: '', chassisNo: '', mfgDate: '', keyNo: '', batteryNo: '', price: '', insurance: '', rto: '',
-  customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '', nomineePhone: '', email: '', phone2Who: '', phone2Name: '', insNo: '', insCo: '',
+  customerName: '', fatherName: '', phone: '', phone2: '', address: '', district: '', pinCode: '', dob: '', aadhar: '', pan: '', nomName: '', nomRel: '', nomDob: '', nomineePhone: '', email: '', phone2Who: '', phone2Name: '', phone2Rel: '', insNo: '', insCo: '',
   pay: 'CASH', financeCompany: '', downPay: '', disburse: '', oldVehAmt: '', dueAmount: '', dueDate: '', sNo: '', registrationNo: '', gift: '', swAccsr: '', helmet: '', fincrPay: '', ew: '', acc: [],
 });
 const up = s => String(s || '').toUpperCase();
@@ -44,7 +45,7 @@ const fromRecord = c => {
   const ph = String(c.phone || '').match(/\d{10}/g) || [], z = v => (Number(v) ? String(v) : '');
   return { ...empty(), _id: c._id, formId: '', sNoAuto: false, ...Object.fromEntries(['invoiceDate', 'vehicleModel', 'variant', 'vehicleColor', 'engineNo', 'chassisNo', 'mfgDate', 'keyNo', 'batteryNo', 'customerName', 'fatherName', 'address', 'district', 'pinCode', 'dob', 'aadhar', 'pan', 'sNo', 'registrationNo', 'gift', 'dueDate'].map(k => [k, String(c[k] ?? '')])),
     ...Object.fromEntries(['price', 'insurance', 'rto', 'downPay', 'disburse', 'oldVehAmt', 'dueAmount', 'swAccsr', 'helmet', 'fincrPay', 'ew'].map(k => [k, z(c[k])])),
-    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: '', phone2Name: '', insNo: c.insNo || '', insCo: c.insCo || '', ...nomSplit(c.nomineeName),
+    acc: Array.isArray(c.acc) ? c.acc : [], insDate: c.insDate || '', insSame: false, phone: ph[0] || '', phone2: ph[1] || '', email: c.email || '', nomineePhone: c.nomineePhone || '', phone2Who: c.phone2Who === 'bad' ? '' : c.phone2Who || '', phone2Name: c.phone2Name || '', phone2Rel: c.phone2Rel || '', insNo: c.insNo || '', insCo: c.insCo || '', ...nomSplit(c.nomineeName),
     pay: !c.financeCompany || /^cash$/i.test(c.financeCompany.trim()) ? 'CASH' : 'FIN', financeCompany: /^cash$/i.test(String(c.financeCompany || '').trim()) ? '' : c.financeCompany || '' };
 };
 
@@ -53,7 +54,7 @@ export default function SaleFormPage({ user }) {
   const sp = useFormQuery();
   const owner = user?.role === 'admin';
   const [op, setOp] = useState(null);
-  const [f, setF] = useState(() => D.get()?.f || empty());
+  const [f, setF] = useState(() => ({ ...empty(), ...(D.get()?.f || {}) }));
   const [restored, setRestored] = useState(() => !!D.get()?.f?.customerName || !!D.get()?.f?.vehicleModel);
   const [manual, setManual] = useState(false);
   const [find, setFind] = useState(false);
@@ -100,6 +101,12 @@ export default function SaleFormPage({ user }) {
     if (!f.customerName.trim()) return stop('customerName', 'ग्राहक का नाम भरें।');
     if (!/^\d{10}$/.test(f.phone.replace(/\D/g, ''))) return stop('phone', 'मोबाइल नंबर 10 अंकों का भरें।');
     if (f.phone2 && !/^\d{10}$/.test(f.phone2.replace(/\D/g, ''))) return stop('phone2', 'दूसरा मोबाइल भी 10 अंकों का हो, या ख़ाली छोड़ें।');
+    if (f.phone2) {      // 🆕 किसका नंबर है, यह भी
+      if (!f.phone2Who) return stop('phone2Who', 'दूसरा मोबाइल किसका है, यह चुनें।');
+      if (f.phone2Who !== 'self' && !f.phone2Name.trim()) return stop('phone2Name', 'दूसरा मोबाइल जिनका है, उनका नाम भरें।');
+      if (f.phone2Who === 'fam' && !f.phone2Rel) return stop('phone2Rel', 'दूसरे मोबाइल वाले का ग्राहक से रिश्ता चुनें।');
+    }
+    if (!f.email.trim() && !f._id) return stop('email', 'ईमेल भरना ज़रूरी है।');      // 🆕 (पुरानी बिक्री सुधारते समय छूट)
     if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(f.email.trim())) return stop('email', 'ईमेल पता सही लिखें, जैसे ram@gmail.com');
     if (f.nomineePhone && !/^\d{10}$/.test(f.nomineePhone)) return stop('nomineePhone', 'नॉमिनी का मोबाइल 10 अंकों का हो, या ख़ाली छोड़ें।');
     if (f.pay === 'FIN' && !f.financeCompany) return stop('financeCompany', 'फ़ाइनेंस कंपनी चुनें।');
@@ -171,8 +178,13 @@ export default function SaleFormPage({ user }) {
           <F name="phone" l="मोबाइल" need type="tel" inputMode="numeric" maxLength={14} v={f.phone} set={S('phone')} bad={bad === 'phone'} />
           <F name="phone2" l="दूसरा मोबाइल" type="tel" inputMode="numeric" maxLength={14} v={f.phone2} set={S('phone2')} bad={bad === 'phone2'} />
         </div>
-        {String(f.phone2 || '').replace(/\D/g, '').length === 10 && <div style={{ marginBottom: 9 }}><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4 }}>दूसरा मोबाइल किसका है?</div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[['self', 'ख़ुद का'], ['nom', 'नॉमिनी का'], ['fam', 'परिवार में किसी का'], ['other', 'कोई और']].map(([k, l]) => <button key={k} type="button" aria-pressed={f.phone2Who === k} onClick={() => set({ phone2Who: k, ...(k === 'nom' && !f.nomineePhone ? { nomineePhone: String(f.phone2).replace(/\D/g, '') } : {}) })} style={{ ...chip(f.phone2Who === k), padding: '7px 10px' }}>{l}</button>)}</div>{['fam', 'other'].includes(f.phone2Who) && <div style={{ marginTop: 7 }}><F l="उनका नाम" v={f.phone2Name} set={S('phone2Name')} /></div>}</div>}
-        <F name="email" l="ईमेल" type="email" inputMode="email" autoCapitalize="none" placeholder="ram@gmail.com" v={f.email} set={v => set({ email: v.trim() })} bad={bad === 'email'} hint="सर्विस, बीमा और त्योहार के संदेश इसी पर मुफ़्त जाएँगे" />
+        {String(f.phone2 || '').trim() ? <div data-f="phone2Who" style={{ background: C.soft, border: `1px solid ${['phone2Who', 'phone2Name', 'phone2Rel'].includes(bad) ? '#dc2626' : C.line}`, borderRadius: 11, padding: 10, marginBottom: 9 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>दूसरा मोबाइल किसका है? <span style={{ color: C.red }}>*</span></div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[['self', 'ख़ुद का'], ['nom', 'नॉमिनी का'], ['fam', 'परिवार में किसी का'], ['other', 'कोई और']].map(([k, l]) => <button key={k} type="button" aria-pressed={f.phone2Who === k} onClick={() => set({ phone2Who: k, ...(k === 'nom' && !f.nomineePhone ? { nomineePhone: String(f.phone2).replace(/\D/g, '').slice(0, 10) } : {}), ...(k === 'nom' && f.nomName ? { phone2Name: f.nomName, phone2Rel: f.nomRel } : {}) })} style={{ ...chip(f.phone2Who === k), padding: '7px 10px' }}>{l}</button>)}</div>
+          {f.phone2Who && f.phone2Who !== 'self' && <div style={{ ...grid2, marginTop: 8 }}><F name="phone2Name" l="उनका नाम" need v={f.phone2Name} set={v => set({ phone2Name: v, ...(f.phone2Who === 'nom' && (!f.nomName || f.nomName === f.phone2Name) ? { nomName: v } : {}) })} bad={bad === 'phone2Name'} />
+            {f.phone2Who === 'other' ? <F l="कौन हैं (दोस्त, पड़ोसी…)" v={f.phone2Rel} set={S('phone2Rel')} /> : <Pick name="phone2Rel" l="ग्राहक से रिश्ता" need={f.phone2Who === 'fam'} v={f.phone2Rel} set={v => set({ phone2Rel: v, ...(f.phone2Who === 'nom' && !f.nomRel ? { nomRel: v } : {}) })} options={RELATIONS} bad={bad === 'phone2Rel'} />}</div>}
+        </div> : <div style={{ fontSize: 12, color: C.sub, margin: '-4px 0 9px' }}>दूसरा मोबाइल भरेंगे तो किसका है और उनका नाम भी भरना होगा।</div>}
+        <F name="email" l="ईमेल" need type="email" inputMode="email" autoCapitalize="none" placeholder="ram@gmail.com" v={f.email} set={v => set({ email: v.trim() })} bad={bad === 'email'} hint="सर्विस, बीमा और त्योहार के संदेश इसी पर मुफ़्त जाएँगे" />
         <F l="पता" v={f.address} set={S('address')} />
         <div style={grid2}>
           <F l="ज़िला" v={f.district} set={v => set({ district: up(v) })} list="vp-dist" /><F l="पिन कोड" inputMode="numeric" maxLength={6} v={f.pinCode} set={S('pinCode')} />
@@ -269,6 +281,7 @@ function Done({ d, navigate, fresh, edit }) {
       <div style={{ marginTop: 10 }}><VehicleBill key={d.id} saleId={d.id} /></div>
       {d.got > 0 && !ask && <button onClick={() => setAsk(true)} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }}>🧾 मिले हुए {rs(d.got)} की रसीद (डाउन पेमेंट)</button>}{ask && <div style={{ marginTop: 10 }}><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 5 }}>{rs(d.got)} कैसे मिले?</div><Seg v="" set={dp} options={[['cash', 'नक़द'], ['upi', 'UPI'], ['neft', 'बैंक'], ['cheque', 'चेक']]} /></div>}{rErr && <div style={{ color: '#b91c1c', fontWeight: 700, fontSize: 13.5, marginTop: 6 }}>⚠️ {rErr}</div>}
       {rc && <ReceiptSheet r={rc} close={() => setRc(null)} />}
+      <SalePaper id={d.id} name={d.name} style={{ ...btn('#fff', C.ink, C.line), width: '100%', marginTop: 10, padding: 12 }} />
       <button onClick={() => setApp(true)} style={{ ...btn('#c8102e'), width: '100%', marginTop: 10, padding: 12 }}>📱 ग्राहक को उनके ऐप का link भेजें</button>{app && <InviteSheet p={String(d.who.customerPhone || '').replace(/\D/g, '').slice(0, 10)} n={d.name} close={() => setApp(false)} />}
       <div style={{ ...grid2, marginTop: 10 }}>
         <button onClick={fresh} style={btn(C.green)}>➕ एक और बिक्री</button>{edit && <button onClick={edit} style={btn('#fff', C.ink, C.line)}>✏️ सुधारें</button>}

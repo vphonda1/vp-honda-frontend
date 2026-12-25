@@ -82,7 +82,7 @@ export default function SopPage({ user }) {
 // ════════════════════════════════════════════════════════════════════════════
 // 📋 कर्मचारी — आज की रिपोर्ट
 // ════════════════════════════════════════════════════════════════════════════
-function StaffReport({ me }) {
+export function StaffReport({ me }) {
   const [pick, setPick] = useState(() => { try { return localStorage.getItem('vpSopForm') || ''; } catch { return ''; } });
   const formKey = me.role || pick;
   if (!formKey) {
