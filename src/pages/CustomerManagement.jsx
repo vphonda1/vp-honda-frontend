@@ -1,3 +1,4 @@
+import { pageBg } from '../utils/ui3d';      // 🆕 🎨
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -425,7 +426,7 @@ export default function CustomerManagement({ user }) {
   if (loading) return <div style={{ minHeight: '60vh', background: C.bg, color: C.sub, textAlign: 'center', padding: 50, fontWeight: 700 }}>⏳ ग्राहक आ रहे हैं…</div>;
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '12px 10px 110px' }}><div style={{ maxWidth: 1080, margin: '0 auto' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#0369a1'), color: C.ink, padding: '12px 10px 110px' }}><div style={{ maxWidth: 1080, margin: '0 auto' }}>
       {/* Admin Modal (same as before) */}
       {showAdminModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">

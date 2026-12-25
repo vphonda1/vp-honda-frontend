@@ -6,6 +6,7 @@
 //   ?tab=      (ख़ाली) जाँच · set सेटिंग्स · tools औज़ार       ?open=att|leave|goal|service|popup|stamp|notif|login   सीधे वही सेटिंग
 // server: GET /api/home/health (utils/health.js) · POST /api/home/fix · GET/PUT /api/home/settings (routes/home.js)
 // ════════════════════════════════════════════════════════════════════════════
+import { pageBg } from '../utils/ui3d';      // 🆕 🎨
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, apiFetch, apiPost, apiPut, API_BASE } from '../utils/apiConfig';
@@ -225,7 +226,7 @@ export default function ReportsPage({ user }) {
   const [sp, setSp] = useSearchParams(), tab = TABS.some(t => t[0] === sp.get('tab')) ? sp.get('tab') : '', open = sp.get('open') || '';
   const go = (t, o = '') => setSp({ ...(t ? { tab: t } : {}), ...(o ? { open: o } : {}) }, { replace: true });
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '12px 10px 110px', fontSize: 14 }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#7c3aed'), color: C.ink, padding: '12px 10px 110px', fontSize: 14 }}>
       <div style={{ maxWidth: 860, margin: '0 auto' }}>
         <header style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '13px 66px 13px 14px', marginBottom: 10 }}>
           <h1 style={{ margin: 0, fontSize: 18.5, fontWeight: 900 }}>🩺 Reports और सेटिंग्स</h1><div style={{ fontSize: 13, opacity: .93, marginTop: 2 }}>ऐप में क्या ख़राबी है, कैसे ठीक होगी, और हर सेटिंग एक जगह</div>

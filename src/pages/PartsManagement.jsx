@@ -3,6 +3,7 @@
 //   📊 डैशबोर्ड · 📝 डिमांड 🆕 · 🏍️ तस्वीर से code 🆕 · 🔩 Parts ख़रीद · 🎁 Accessories · 📦 stock सूची · 🔄 आना-जाना · 🏍️ गाड़ी-वार सर्विस     (हिस्से: components/Inventory.jsx, BuyBook.jsx)
 // ऐप में stock की एक ही संख्या है — फ़ॉर्म, जॉब कार्ड, PDF, Excel, बिक्री सब यही बदलते हैं और यहीं दिखता है.
 // ════════════════════════════════════════════════════════════════════════════
+import { pageBg } from '../utils/ui3d';      // 🆕 🎨
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiPost, apiPut, apiDelete } from '../utils/apiConfig';
@@ -57,7 +58,7 @@ export default function PartsManagement({ user }) {
   const showFrom = (s, d = '') => { if (s === 'moves') { setDir(d); return go('moves'); } setShow(s); setQ(''); setCat('All'); go('list'); };
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '14px 10px 110px' }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#0f766e'), color: C.ink, padding: '14px 10px 110px' }}>
       <div style={{ maxWidth: 1080, margin: '0 auto' }}>
         <div style={{ background: `linear-gradient(135deg, ${C.navy}, #1d4ed8)`, color: '#fff', borderRadius: 16, padding: '12px 14px', marginBottom: 10 }}>
           <div style={{ paddingRight: 54 }}><h1 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>📦 पार्ट्स इन्वेंटरी</h1><div style={{ fontSize: 12, opacity: .9 }}>आया तो +, bill बना तो −. फ़ॉर्म, जॉब कार्ड, PDF, Excel सब यहीं जुड़ते हैं</div></div>

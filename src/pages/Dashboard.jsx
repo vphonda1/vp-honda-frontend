@@ -12,6 +12,7 @@
 // सारे आँकड़े एक ही request से: GET /api/home (server: utils/homeData.js). वही हिसाब जो हर पेज पर और "कुछ भी मदद" में है.
 // पुराने link भी चलते हैं: /dashboard?tab=profit, /reports …   सीधा कोई हिस्सा: /dashboard?open=staff
 // ════════════════════════════════════════════════════════════════════════════
+import { pageBg } from '../utils/ui3d';      // 🆕 🎨
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch, apiPut } from '../utils/apiConfig';
@@ -163,6 +164,13 @@ function Money({ d, x }) {
 const Went = ({ d, x }) => (d.total ? <><Head right={`कुल ${money(d.total)}`}>💸 {x.label} कितना गया</Head><Bars color={ORANGE} rows={d.list.filter(l => l.v).map(l => ({ l: l.k, v: l.v }))} val={money} /></> : null);
 
 // ── 💹 मुनाफ़ा ────────────────────────────────────────────────────────────────
+/** 🆕 असली मुनाफ़ा पेज का आँकड़ा, यहीं एक लाइन में */
+function RealLine({ range }) {
+  const nav = useNavigate(), [t, setT] = useState(null); useEffect(() => { let on = true; apiFetch('/api/pnl/true').then(v => on && setT(v)).catch(() => {}); return () => { on = false; }; }, []);
+  if (!t || t.none) return null;
+  const [a, b = a] = String(range || '').split('|'), l = t.months.filter(m => !a || (m.k >= a && m.k <= b)), v = l.reduce((s, m) => s + m.real, 0); if (!l.length) return null;
+  return <button type="button" onClick={() => nav('/profit')} style={{ ...btn(v < 0 ? '#b91c1c' : '#15803d'), width: '100%', textAlign: 'left', marginBottom: 12, padding: '11px 14px', lineHeight: 1.45 }}><span style={{ fontSize: 15 }}>💹 इसी समय का असली {v < 0 ? 'घाटा' : 'मुनाफ़ा'}: {money(Math.abs(v))}</span><span style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>ऊपर Excel का है। इसमें बचा सामान, पुरानी गाड़ी और दोहरी कटौती ठीक की है। दबाकर देखें →</span></button>;
+}
 function Profit({ d, x, user }) {
   const [book, setBook] = useState(false), [cost, setCost] = useState(false), when = d.label?.includes('|') ? `${monL(d.label.slice(0, 7))} – ${monL(d.label.slice(8))}` : monL(d.label);
   if (d.none) return <><None>P&L अभी नहीं आया। इंपोर्ट केंद्र से Excel की Summary लाएँ, फिर हर महीना यहीं दिखेगा।</None><Went d={d.went} x={x} /><Acts><Go to="/data-import">📥 इंपोर्ट केंद्र</Go></Acts></>;
@@ -174,6 +182,7 @@ function Profit({ d, x, user }) {
         <Stat l="कमाई" v={money(d.inc)} sub={`${d.veh} गाड़ियाँ`} /><Stat l="ख़र्च" v={money(d.exp)} sub={d.inc ? `कमाई का ${share(d.exp, d.inc)}` : ''} />
         <Stat l="फ़ायदे के महीने" v={`${d.good} / ${d.all}`} sub={`अब तक कुल ${money(d.total)}`} />
       </Grid>
+      <RealLine range={d.label} />
       <Head right="ऊपर मुनाफ़ा, नीचे घाटा">📈 महीने-वार</Head>
       <Months data={d.months} sign h={120} series={[{ k: 'v', l: 'मुनाफ़ा', cash: true }]} on={d.label?.slice(-7)} note={m => ` · कमाई ${money(m.inc)} · ख़र्च ${money(m.exp)}`} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: '0 18px' }}>
@@ -181,7 +190,7 @@ function Profit({ d, x, user }) {
       </div>
       <Went d={d.went} x={x} />
       <div style={{ ...small, marginTop: 8 }}>कमाई और ख़रीद Excel की Summary से है। Gift, वेतन, किराया और ख़र्च एक-एक पंक्ति के जोड़ से। "कितना गया" ऐप में दर्ज भुगतान से है, इसलिए वह अलग है।</div>
-      <Acts><Go to="/profit">💹 असली मुनाफ़ा देखें →</Go><button type="button" aria-expanded={cost} onClick={() => setCost(!cost)} style={chip(cost)}>🧾 Gift, वेतन, किराया, ख़र्च का ब्योरा</button><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
+      <Acts><button type="button" aria-expanded={cost} onClick={() => setCost(!cost)} style={chip(cost)}>🧾 Gift, वेतन, किराया, ख़र्च का ब्योरा</button><button type="button" aria-expanded={book} onClick={() => setBook(!book)} style={chip(book)}>📒 पूरा P&L खाता (सुधारें)</button><Sheet what="profit" range="all" name="pnl" label="P&L Excel" /><Sheet what="pays" range={x.range} name="vetan_diya" label="दिया वेतन Excel" /><Go to="/data-import">📥 Excel import →</Go></Acts>
       {cost && <div style={{ borderTop: `2px solid ${C.line}`, marginTop: 14, paddingTop: 12 }}><Suspense fallback={<None>ब्योरा खुल रहा है…</None>}><CostBook total={d.total} /></Suspense></div>}
       {book && <Suspense fallback={<None>खाता खुल रहा है…</None>}><PnlBook user={user} /></Suspense>}
     </>
@@ -349,7 +358,7 @@ export default function Dashboard({ user }) {
   const custom = !RANGES.some(r => r[0] === range);
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: '12px 10px 110px', fontSize: 14 }}>
+    <div style={{ minHeight: '100vh', background: pageBg('#1d4ed8'), color: C.ink, padding: '12px 10px 110px', fontSize: 14 }}>
       <div style={{ maxWidth: 1080, margin: '0 auto' }}>
         <header style={{ background: `linear-gradient(135deg, ${C.navy}, ${C.red})`, color: '#fff', borderRadius: 16, padding: '13px 66px 13px 14px', marginBottom: 10 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
