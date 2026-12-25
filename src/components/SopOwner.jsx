@@ -7,13 +7,15 @@
 //   📦 स्टॉक मिलान     — Excel शीट 7; बुक स्टॉक Parts से अपने-आप
 //   ⚙️ पद व लक्ष्य     — किसका कौन-सा फॉर्म, दिन के लक्ष्य
 // ════════════════════════════════════════════════════════════════════════════
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ROLES, ROLE_KEYS, FORMS, KEY_ITEMS, OWNER_DAY, MEETING_AGENDA,
   fillStats, pct, money, todayIST, addDaysYmd, fmtDay, isMonday, nextMonday, lastSaturday,
 } from '../utils/sopData';
-import { C, btn, fld, card, pill, tFetch, post, Msg, Loading, Stars, ReportForm, ReportView } from './SopCommon';
+import { C, btn, fld, card, pill, tFetch, post, Msg, Loading, Stars, ReportForm, ReportView, SopPaper } from './SopCommon';
+import { teamPaper } from '../utils/paperForms';
+const PaperSheet = lazy(() => import('./PaperSheet')), BlankForms = lazy(() => import('./PaperSheet').then(m => ({ default: m.BlankForms })));      // 🆕 📄
 
 export default function SopOwner({ tab, me }) {
   if (tab === 'team') return <TeamDay me={me} />;
@@ -50,9 +52,12 @@ function DateBar({ date, setDate, today, children }) {
 // ════════════════════════════════════════════════════════════════════════════
 function TeamDay({ me }) {
   const today = me.today || todayIST();
-  const [date, setDate] = useState(today);
+  const [sp] = useSearchParams(), asked = /^\d{4}-\d\d-\d\d$/.test(sp.get('date') || '') && sp.get('date') <= today ? sp.get('date') : today;      // 🆕 7 बजे की सूचना से उसी दिन का पन्ना खुले
+  const [sheet, setSheet] = useState(sp.get('sheet') ? 'team' : '');
+  const [date, setDate] = useState(asked);
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const make = useCallback(fs => teamPaper(d, fs), [d]);
   const load = useCallback(() => {
     setErr('');
     tFetch(`/api/sop/day?date=${date}`).then(setD).catch(e => setErr(e.message));
@@ -87,6 +92,14 @@ function TeamDay({ me }) {
               </div>
             ))}
           </div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            <button type="button" onClick={() => setSheet('team')} style={{ ...btn(C.green), flex: 1.5, padding: 12 }}>📄 पूरी टीम एक पन्ने पर</button>
+            <button type="button" onClick={() => setSheet('blank')} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>🖨️ ख़ाली फ़ॉर्म</button>
+          </div>
+          <Suspense fallback={null}>
+            {sheet === 'team' && <PaperSheet title={`📄 टीम का दिन, ${fmtDay(d.date)}`} name={`VP_Honda_Team_${d.date}`} make={make} from={12} close={() => setSheet('')} />}
+            {sheet === 'blank' && <BlankForms close={() => setSheet('')} />}
+          </Suspense>
           {team.length === 0 && <div style={card}>स्टाफ़ सूची ख़ाली है।</div>}
           {team.map(s => <StaffDayCard key={s.id} s={s} date={date} me={me} targets={d.targets} reload={load} />)}
         </>
@@ -98,7 +111,7 @@ function TeamDay({ me }) {
 function StaffDayCard({ s, date, me, targets, reload }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState(false), [paper, setPaper] = useState(false);
   const role = s.role;
   const rep = s.reports.find(r => r.formKey === role) || s.reports[0] || null;
   const fk = rep?.formKey || role;
@@ -174,6 +187,7 @@ function StaffDayCard({ s, date, me, targets, reload }) {
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         {rep && <button onClick={() => setOpen(o => !o)} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 10px', fontSize: 12 }}>{open ? '▲ बंद' : '▼ पूरी रिपोर्ट + समीक्षा'}</button>}
+        {rep && <button onClick={() => setPaper(true)} style={{ ...btn('#fff', C.blue, C.line), padding: '6px 10px', fontSize: 12 }}>📤 PDF</button>}{paper && <SopPaper formKey={fk} report={rep} name={s.name} targets={tg} close={() => setPaper(false)} />}
         {(role || rep) && <button onClick={() => setEdit(e => !e)} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 10px', fontSize: 12 }}>✏️ {rep ? 'बदलें' : 'उसकी ओर से भरें'}</button>}
         <button onClick={() => navigate(`/sop?tab=ledger&staff=${encodeURIComponent(s.id)}`)} style={{ ...btn('#fff', C.blue, C.line), padding: '6px 10px', fontSize: 12 }}>📅 महीने का लेखा-जोखा</button>
       </div>

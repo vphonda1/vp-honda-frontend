@@ -4,11 +4,18 @@
 //   ReportForm (दैनिक रिपोर्ट भरना — ओपनिंग चेकलिस्ट → आँकड़े + टिप्पणी → क्लोजिंग),
 //   ReportView (पढ़ने के लिए), Stars (समीक्षा)
 // ════════════════════════════════════════════════════════════════════════════
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, clearAssistSession, requestAssistSession } from '../utils/assistantSession';
 import { ROLES, FORMS, CHECKS, fillStats, pct, money, todayIST, addDaysYmd, fmtDay } from '../utils/sopData';
 
+const PaperSheet = lazy(() => import('./PaperSheet'));      // 🆕 📄 A4 PDF
+/** 📄 एक कर्मचारी की रिपोर्ट का A4 पन्ना (report न हो तो ख़ाली फ़ॉर्म) */
+export function SopPaper({ formKey, report, name, targets, close }) {
+  const [mod, setMod] = useState(null);
+  useEffect(() => { import('../utils/paperForms').then(m => setMod(() => fs => m.sopPaper(formKey, fs, { report, name: name || report?.staffName || '', date: report?.date || '', targets }))); }, [formKey, report, name, targets]);
+  return mod && <Suspense fallback={null}><PaperSheet title={report ? `📄 ${name || report.staffName || ''} की रिपोर्ट` : '🖨️ ख़ाली फ़ॉर्म'} name={`VP_Honda_SOP_${formKey}_${report?.date || 'Khali'}`} make={mod} blank={!report} close={close} /></Suspense>;
+}
 export const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', red: '#DC0000', navy: '#1e1b4b', blue: '#2563eb', green: '#16a34a', amber: '#b45309', bg: '#f1f5f9' };
 export const btn = (bg, fg = '#fff', bd) => ({
   background: bg, color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '9px 13px',
@@ -102,6 +109,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [paper, setPaper] = useState('');        // 🆕 📄 full | blank
   const f = FORMS[formKey];
   const ck = CHECKS[formKey] || { open: [], close: [] };
   const locked = !me?.owner && !!rep?.review;
@@ -182,6 +190,11 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
             <span style={pill('#eff6ff', C.blue)}>खाने {st.filled}/{st.total}</span>
             <span style={pill('#f0fdf4', C.green)}>चेकलिस्ट {st.checks}/{st.checksTotal}</span>
           </div>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+            {rep && <button type="button" onClick={() => setPaper('full')} style={{ ...btn('#fff', C.blue, C.line), flex: 1 }}>📤 PDF देखें, भेजें</button>}
+            <button type="button" onClick={() => setPaper('blank')} style={{ ...btn('#fff', C.ink, C.line), flex: 1 }}>🖨️ ख़ाली फ़ॉर्म</button>
+          </div>
+          {paper && <SopPaper formKey={formKey} report={paper === 'full' ? rep : null} targets={targets} close={() => setPaper('')} />}
 
           {rep?.review && (
             <div style={{ ...card, borderColor: '#fcd34d', background: '#fffbeb' }}>
