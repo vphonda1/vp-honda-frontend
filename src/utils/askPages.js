@@ -40,6 +40,7 @@ const L = [
   ['/parts?tab=acc', '🎁', 'Accessories', 'accessories | accessory | एक्सेसरीज', { more: [['➕ Accessories की entry', '/accessory-form']] }],
   ['/parts?tab=moves', '🔄', 'Parts का आना-जाना', 'parts आना जाना | आना जाना'],
   ['/parts?tab=vehicles', '🏍️', 'गाड़ी-वार सर्विस और parts', 'गाड़ी वार सर्विस'],
+  ['/profit', '💹', 'असली मुनाफ़ा: घाटा या फ़ायदा, बचा सामान', 'असली मुनाफ़ा | सही प्रॉफिट | profit loss | पी एंड एल | कितना सामान है | बचा सामान | stock की क़ीमत | दुकान का घाटा', { own: 1 }],
   ['/veh-dashboard', '🏍️', 'Vehicle Sales: बिक्री का पूरा हिसाब', 'vehicle sales | veh sales | veh details | बिक्री | गाड़ी बिक्री | sale | sales | सेल | सेल्स | गाड़ी | गाड़ियाँ', { rep: 'sales', more: [['✍️ नई बिक्री लिखें', '/sale-form'], ['कौन सी गाड़ी सबसे ज़्यादा बिकी', '?कौन सी गाड़ी सबसे ज़्यादा बिकी'], ['आख़िरी बिक्री', '?आख़िरी बिक्री']] }],
   ['/vehicle-stock', '🚚', 'गाड़ी स्टॉक', 'stock | स्टॉक | गाड़ी स्टॉक | vehicle stock | challan | चालान | चलान', { rep: 'stock', more: [['📥 Challan Excel डालें', '/data-import'], ['🏷️ Price List', '/price-list']] }],
   ['/invoice-management', '🧾', 'Tax Invoice (bill)', 'bill | bills | बिल | invoice | invoices | tax invoice | इनवॉइस | टैक्स इनवॉइस | टैक्स बिल | gst bill | जीएसटी बिल | gst invoice', { rep: 'bills', more: [['✍️ सर्विस का bill बनाएँ', '/service-form'], ['✍️ गाड़ी की बिक्री लिखें', '/sale-form'], ['गाड़ी के bill', '/invoice-management?type=vehicle'], ['सर्विस / parts के bill', '/invoice-management?type=service'], ['📥 PDF bill डालें', '/data-import']] }],

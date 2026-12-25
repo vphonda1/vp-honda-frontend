@@ -1,7 +1,13 @@
-// menu.js — 🧭 सारे पन्ने, काम के हिसाब से 6 हिस्सों में 🆕
+// menu.js — 🧭 सारे पन्ने, काम के हिसाब से 7 हिस्सों में 🆕
 // ऊपर का मेनू, फ़ोन का मेनू और पन्ने के ऊपर की "साथ के पन्ने" पट्टी, तीनों यहीं से बनते हैं. नया पन्ना जोड़ना हो तो एक पंक्ति.
 // own = सिर्फ़ मालिक. किस कर्मचारी को क्या दिखे, वह पहले की तरह utils/perms.js से.
 export const MENU = [
+  { id: 'profit', icon: '💹', label: 'मुनाफ़ा', color: '#15803d', items: [
+    { icon: '💹', label: 'असली मुनाफ़ा', sub: 'घाटा या फ़ायदा, सही-सही', path: '/profit', own: 1 },
+    { icon: '📅', label: 'महीने-वार', sub: 'ग्राफ़ और पूरी टेबल', path: '/profit?tab=month', own: 1 },
+    { icon: '📦', label: 'मेरे पास क्या है', sub: 'गाड़ी, parts, उधार', path: '/profit?tab=have', own: 1 },
+    { icon: '🧾', label: 'ख़र्च', sub: 'किस पर कितना गया', path: '/profit?tab=cost', own: 1 },
+    { icon: '📗', label: 'Excel वाला P&L', sub: 'Summary sheet जैसा', path: '/dashboard?open=profit', own: 1 }] },
   { id: 'sale', icon: '🏍️', label: 'बिक्री', color: '#DC0000', items: [
     { icon: '📈', label: 'गाड़ी बिक्री', sub: 'महीने और मॉडल से', path: '/veh-dashboard', own: 1 },
     { icon: '🚚', label: 'गाड़ी स्टॉक', sub: 'कौन सी गाड़ी खड़ी है', path: '/vehicle-stock' },
@@ -18,17 +24,16 @@ export const MENU = [
     { icon: '📱', label: 'ग्राहक ऐप', sub: 'शिकायत, बुकिंग', path: '/cust-app' },
     { icon: '📨', label: 'ग्राहक संदेश', sub: 'SMS, ईमेल अपने-आप', path: '/reminders?v=auto', own: 1 },
     { icon: '📇', label: 'नंबर, ईमेल सूची', sub: 'सबके संपर्क', path: '/reminders?v=list' }] },
-  { id: 'work', icon: '🔧', label: 'सर्विस, Parts', color: '#0f766e', items: [
+  { id: 'work', icon: '🔧', label: 'सर्विस', color: '#0f766e', items: [
     { icon: '🎫', label: 'Job Cards', sub: 'सर्विस में आई गाड़ियाँ', path: '/job-cards' },
     { icon: '📦', label: 'Parts इन्वेंटरी', sub: 'stock, डिमांड, ख़रीद', path: '/parts' },
     { icon: '🛵', label: 'Pickup-Drop', sub: 'घर से लाना, छोड़ना', path: '/pickup-drop' }] },
   { id: 'cash', icon: '💰', label: 'पैसा', color: '#b45309', items: [
-    { icon: '💹', label: 'Profit / Loss', sub: 'महीने का मुनाफ़ा', path: '/dashboard?open=profit', own: 1 },
     { icon: '💰', label: 'Payments', sub: 'किससे कितना लेना', path: '/payments' },
     { icon: '🧾', label: 'रसीदें', sub: 'आया हुआ पैसा', path: '/received-payments' },
     { icon: '📄', label: 'सारे bill', sub: 'गाड़ी, सर्विस, पार्ट्स', path: '/invoice-management', own: 1 },
     { icon: '💵', label: 'वेतन, किराया', sub: 'किसका कितना बाक़ी', path: '/salary-management', own: 1 },
-    { icon: '🎁', label: 'ख़र्च और Gift', sub: 'एक-एक ख़र्च का ब्योरा', path: '/salary-management?tab=exp', own: 1 },
+    { icon: '🎁', label: 'ख़र्च लिखें', sub: 'बिजली, मरम्मत, Gift', path: '/salary-management?tab=exp', own: 1 },
     { icon: '🤝', label: 'सुराना पोर्टल', sub: 'Statement का मिलान', path: '/surana', own: 1 }] },
   { id: 'team', icon: '👔', label: 'स्टाफ़', color: '#7e22ce', items: [
     { icon: '📋', label: 'आज का काम', sub: 'किसे क्या करना है', path: '/dashboard?brief=1' },
