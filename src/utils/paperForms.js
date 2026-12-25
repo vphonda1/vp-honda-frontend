@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 //   sopPaper(key, fs, {report, name, date, targets})  — एक कर्मचारी की दैनिक रिपोर्ट (report न दें तो ख़ाली)
 //   teamPaper(day, fs)                                — पूरी टीम का दिन, एक ही पन्ने पर (GET /api/sop/day)
+//   intimPaper(c, fs)                                 — 📝 Intimation (Excel की Intimation sheet, खड़े A4 पन्ने पर)
 //   salePaper(c, fs)                                  — ग्राहक फ़ॉर्म (c न दें तो ख़ाली)
 // fs = अक्षर का नाप. onePage() इसे तब तक छोटा करता है जब तक सब एक ही पन्ने में न आ जाए. PDF हर बार data से बनती है, database में नहीं रखी जाती.
 // खाने SOP के utils/sopData.js से आते हैं: वहाँ बदले तो पन्ना भी बदलेगा.
@@ -30,7 +31,9 @@ th{background:#e5e7eb;font-weight:700}.h{background:#1e1b4b;color:#fff;font-weig
 .s{color:#4b5563;font-size:.86em}@media print{@page{size:A4 portrait;margin:0}}</style></head><body><div class="pg">${body}</div></body></html>`;
 const head = (t, right = '') => `<div class="hd"><div><b>V P HONDA</b><div class="s">नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल &nbsp; 9713394738</div></div><div class="t">${t}${right ? `<div style="font-weight:400;font-size:12px">${right}</div>` : ''}</div></div>`;
 const sign = (...l) => `<div class="sg">${l.map(x => `<div>${x}</div>`).join('')}</div>`;
-const tick = on => `<span class="c">${on ? '✓' : '&nbsp;'}</span>`;
+// टिक वाला डिब्बा तस्वीर से: PDF में ✓ अक्षर अपने पीछे डिब्बे की लाइन मिटा देता है
+const YES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24"><rect width="24" height="24" fill="#fff"/><path d="M1 1h22v22H1z" fill="none" stroke="#374151" stroke-width="2"/><path d="M5 12.5l5 5L19 7" fill="none" stroke="#111827" stroke-width="3.6"/></svg>')}`;
+const tick = on => (on ? `<img src="${YES}" alt="✓" style="width:1.05em;height:1.05em;margin-right:.4em;vertical-align:-.15em">` : '<span class="c">&nbsp;</span>');
 
 /** 📋 एक कर्मचारी की दैनिक रिपोर्ट */
 export function sopPaper(key, fs = 13, { report = null, name = '', date = '', targets = {} } = {}) {
@@ -81,6 +84,34 @@ ${S('2. ग्राहक')}${T([row(['ग्राहक का नाम *', 
 ${S('3. पैसा (रुपये)')}${T([row(['Ex-Showroom', n(x.price)], ['Insurance', n(x.insurance)]), row(['RTO', n(x.rto)], ['On-road कुल', n(road)]), row([cash ? 'नकद मिला' : 'डाउन पेमेंट', n(x.downPay)], ['पुरानी गाड़ी के', n(x.oldVehAmt)]), row(['फ़ाइनेंस कंपनी', x.financeCompany], ['फ़ाइनेंस से', n(x.disburse)]), row(['ग्राहक पर बाक़ी', n(x.dueAmount)], ['कब देगा', dmy(x.dueDate)])])}
 ${S('4. बीमा और सामान')}${T([row(['बीमा कंपनी', x.insCo], ['बीमे की तारीख़', dmy(x.insDate)]), row(['Policy नंबर', x.insNo], ['गिफ़्ट', x.gift]), row(['एक्सेसरीज', (x.acc || []).map(a => `${a.name}${a.qty > 1 ? ` x${a.qty}` : ''}`).join(', '), 3])])}
 <div style="flex:1"></div>${sign('ग्राहक के हस्ताक्षर', 'सेल्स स्टाफ़', 'V P HONDA')}`);
+}
+
+// ── 📝 Intimation: Excel की sheet वाला ही ढाँचा. बाईं तरफ़ दाम और सामान, दाईं तरफ़ गाड़ी, ग्राहक, फ़ाइनेंस ──────────
+export const FIT = ['Seat Cover', 'No Plates', 'Buzzer', 'Foot Step', 'Side Stand', 'All Round', 'Fr. Beeding', 'Bumper', 'Inner Box', 'Stepny', 'Basket', 'Leg Guard', 'Sari Guard', 'Helmet', 'Rain Cover', 'Grip Cover', 'Wheel Lock'];
+export const SOURCES = ['Walk-in', 'Reference', 'DM', 'Demo', 'SLEM', 'Paper Ad', 'TV', 'Magazine', 'Road Show', 'SMS', 'CSD'];
+const flat = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+/** "Ram Lal (Father) 01-02-1980" → नाम, रिश्ता, जन्म */
+const nomOf = v => { const t = String(v || ''), d = t.match(/\d{1,2}[-/.]\d{1,2}[-/.]\d{4}/)?.[0] || '', r = t.match(/\(([^)]*)\)/)?.[1] || ''; return [t.replace(/\([^)]*\)/, '').replace(d, '').trim(), r, d]; };
+const TERMS = ['मैं, क्रेता, पूर्ण रूप से और बिना किसी शर्त के स्वीकार करता हूँ कि:', '1. मैंने गाड़ी की कीमत, डाउन पेमेंट, बकाया, ब्याज, सर्विस चार्ज आदि सब कुछ पूरी तरह समझ लिया है।', '2. अब मैं किसी भी भविष्य के समय में यह दावा कभी नहीं करूँगा कि: (A) मुझसे ज्यादा डाउन पेमेंट लिया गया. (B) ज्यादा ब्याज लगाया गया. (C) मुझे पूरी जानकारी नहीं दी गई. (D) कोई मौखिक वादा किया गया था.', '3. यदि मैं ऐसा कोई भी बहाना बनाता हूँ, तो वह कानूनी रूप से अमान्य (Null & Void) माना जाएगा और मुझे तुरंत पूरी बकाया + 5% पेनल्टी + सभी खर्च अदा करने होंगे।', '4. इस समझौते पर हस्ताक्षर करने से पहले मुझे सब कुछ पढ़कर समझ लिया गया है। अब कोई भी “बाद में बहाना” मुझ पर लागू नहीं होगा'];
+export function intimPaper(c = null, fs = 12) {
+  const x = c || {}, i = x.intim || {}, ph = String(x.phone || '').match(/\d{10}/g) || [], N = v => Number(String(v ?? '').replace(/[₹,\s]/g, '')) || 0, n = v => (N(v) ? N(v).toLocaleString('en-IN') : ''), [nn, nr, nd] = nomOf(x.nomineeName), h = 25;
+  const cash = /^cash$/i.test(String(x.financeCompany || '').trim()), fin = !!x.financeCompany && !cash, given = [...(i.fit || []), ...(x.acc || []).map(a => a.name)].map(flat), got = f => given.some(g => g && g.includes(flat(f))), WHO = { self: 'ख़ुद का', nom: 'नॉमिनी', fam: 'परिवार', other: 'अन्य' };
+  const price = [['Ex Showroom', x.price], ['RTO', x.rto], ['Insurance', x.insurance], ['Zero Dep', i.zero], ['एक्सेसरीज', i.accAmt], ['EW', i.ewAmt], ['AMC', i.amc], ['अन्य', i.other]], total = price.reduce((t, p) => t + N(p[1]), 0);
+  const cell = (l, v, s = 1) => `<td colspan="${s}" style="height:28px;padding:.15em .45em"><span class="l">${l}</span> <b>${esc(v)}</b></td>`, row = (...p) => `<tr>${p.join('')}</tr>`;
+  const T = rows => `<table style="margin-bottom:6px"><colgroup><col span="6" style="width:16.66%"></colgroup>${rows.join('')}</table>`, on = v => tick(v === true || /^(1|yes|हाँ)$/i.test(String(v || '')));
+  const left = `<table style="margin-bottom:6px"><colgroup><col style="width:52%"><col></colgroup><tr><th colspan="2">दाम (रुपये)</th></tr>${price.map(([l, v]) => `<tr><td class="l" style="height:${h}px;padding:.15em .4em">${l}</td><td class="v" style="text-align:right;padding:.15em .4em">${n(v)}</td></tr>`).join('')}<tr><th style="height:${h}px">कुल</th><th style="text-align:right">${n(total)}</th></tr></table>
+<div style="border:1px solid #6b7280"><div style="background:#e5e7eb;font-weight:700;padding:.28em .5em">एक्सेसरीज</div><div style="padding:.35em .5em">${[...FIT, 'EW', 'AMC'].map(f => `<div style="height:22px">${tick(f === 'EW' ? N(i.ewAmt) : f === 'AMC' ? N(i.amc) : got(f))}${f}</div>`).join('')}${c ? '' : '<div style="height:22px">अन्य ______________</div>'}</div></div>`;
+  const right = T([row(cell('चेसिस नंबर', x.chassisNo, 6)), row(cell('इंजन नंबर', x.engineNo, 6)), row(cell('मॉडल', x.vehicleModel, 3), cell('Variant', x.variant, 3)), row(cell('रंग', x.vehicleColor, 3), cell('KM', i.kms, 3)), row(cell('Key नंबर', x.keyNo, 3), cell('Battery नंबर', x.batteryNo, 3)), row(cell('सर्विस नंबर', i.svcNo, 3), cell('सर्विस Book नंबर', i.svcBook, 3)), row(cell('निर्माण तारीख़', dmy(x.mfgDate), 3), cell('गाड़ी नंबर', x.registrationNo, 3))])
+    + T([row(cell('ग्राहक का नाम', x.customerName, 6)), row(cell('पिता / पति', x.fatherName, 4), cell('जन्म', dmy(x.dob), 2)), `<tr><td colspan="6" style="height:42px;vertical-align:top;padding:.3em .45em"><span class="l">पता</span> <b>${esc([x.address, x.district, x.pinCode].filter(Boolean).join(', '))}</b></td></tr>`, row(cell('मोबाइल', ph[0], 3), cell('ईमेल', x.email, 3)), row(cell('दूसरा मोबाइल', ph[1], 3), cell('किसका', ph[1] ? [WHO[x.phone2Who], x.phone2Rel, x.phone2Name].filter(Boolean).join(', ') : '', 3)), row(cell('नॉमिनी', nn, 3), cell('रिश्ता', nr, 1), cell('जन्म', nd, 2))])
+    + T([row(cell('HP / फ़ाइनेंस', fin ? x.financeCompany : cash ? 'CASH' : '', 6)), row(cell('डाउन पेमेंट (DP)', n(x.downPay), 3), cell('DISB. / DO', n(x.disburse), 3)), row(cell('EMI', i.emi || i.emiN ? `${n(i.emi)} x ${i.emiN || ''}` : c ? '' : '_________ x ______', 3), cell('Loan रक़म', n(i.loan), 3)), row(cell('फ़ाइनेंस Executive', i.fe, 3), cell('मोबाइल', i.feMob, 3)), row(cell('गाड़ी की फ़ाइनेंस क़ीमत', n(i.finPrice), 3), cell('ग्राहक पर बाक़ी', [n(x.dueAmount), x.dueDate && N(x.dueAmount) ? dmy(x.dueDate) : ''].filter(Boolean).join(', '), 3))])
+    + T([row(cell('Insurance C.N. No.', x.insNo, 6)), row(cell('बीमा कंपनी', x.insCo, 3), cell('बीमा तारीख़', dmy(x.insDate), 3)), row(cell('Invoice No.', x.billNo, 3), cell('तारीख़', dmy(x.billDate), 3)), row(cell('Exchange रक़म', n(x.oldVehAmt), 2), cell('गाड़ी', i.exModel, 2), cell('नंबर', i.exReg, 2)), row(cell(`${on(i.rc)}RC Card`, '', 2), cell(`${on(i.noc)}NOC`, '', 2), cell(`${on(i.tool)}Tool Kit`, '', 2)), row(cell('पते का प्रमाण', i.proof, 3), cell('गिफ़्ट', x.gift, 3))]);
+  return page('VP_Honda_Intimation', fs, `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #b91c1c;padding-bottom:5px;margin-bottom:6px"><div style="display:flex;align-items:center;gap:10px"><img src="/logo.png" width="46" height="46" style="display:block"><div><div style="font-size:22px;font-weight:700;line-height:1.15">V P HONDA</div><div style="font-size:11px">PARWALIYA SADAK, BHOPAL &nbsp; 9713394738</div></div></div><div style="text-align:right"><div style="font-size:16px;font-weight:700">INTIMATION</div><div>${tick(fin)}FIN &nbsp; ${tick(cash)}CASH</div></div></div>
+${T([row(cell('S No', x.sNo, 2), cell('तारीख़', dmy(x.invoiceDate), 2), cell('समय', i.time || x.soldAt, 1), cell('Enq No', i.enq, 1))])}
+<div style="margin-bottom:6px"><b>कहाँ से आए:</b> ${SOURCES.map(s => `<span style="white-space:nowrap;margin-right:.55em">${tick(i.src === s)}${s}</span>`).join(' ')}</div>
+<div style="display:flex;gap:8px"><div style="width:182px;flex:none">${left}</div><div style="flex:1;min-width:0">${right}</div></div>
+<table style="margin-top:6px"><tr><td style="width:50%;height:${h}px">पहली सर्विस <b>${dmy(x.firstService) || '______________'}</b> या 1000 KM, जो पहले हो</td><td>बीमा <b>${dmy(x.insTill) || '______________'}</b> से पहले Renew</td></tr><tr><td colspan="2" style="height:${h}px">Remarks <b>${esc(i.note)}</b></td></tr></table>
+<div style="border:1px solid #6b7280;margin-top:6px;padding:.35em .6em;font-size:.9em">${TERMS.map((t, k) => `<div>${k ? t : `<b>${t}</b>`}</div>`).join('')}</div>
+<div style="flex:1"></div>${sign('Sales Executive', 'ग्राहक के हस्ताक्षर, तारीख़', 'V P HONDA')}<div class="s" style="margin-top:4px">E. & O. E. &nbsp; All Disputes are Subject to Bhopal Jurisdiction.</div>`);
 }
 
 /** अक्षर उतने छोटे कि सब एक ही A4 पन्ने में आए. make = fs => html */
