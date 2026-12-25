@@ -8,7 +8,6 @@ export const FORMS = [
   { key: 'demand',  path: '/demand-form',    icon: '📝', label: 'Part की डिमांड', sub: 'ग्राहक को कौन सा part चाहिए, आते ही बता देंगे' },
   { key: 'visit',   path: '/visit-form',     icon: '👁️', label: 'Showroom में आए लोग', sub: 'नाम, नंबर, साथ वाले, स्वागत का WhatsApp' },
   { key: 'acc',     path: '/accessory-form', icon: '🎁', label: 'Accessories की entry', sub: 'Helmet, Leg guard, Matty…' },
-  { key: 'blank',   path: '/blank-forms',    icon: '🖨️', label: 'ख़ाली फ़ॉर्म (छपाई)', sub: 'Intimation, ग्राहक और SOP फ़ॉर्म, A4 पन्ना' },      // 🆕
 ];
 /** openForm('parts') या openForm('sale', 'id=…') */
 export const openForm = (key = '', query = '') => window.dispatchEvent(new CustomEvent('vp-form', { detail: { key, query } }));

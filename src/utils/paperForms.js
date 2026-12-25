@@ -4,11 +4,12 @@
 //   sopPaper(key, fs, {report, name, date, targets})  — एक कर्मचारी की दैनिक रिपोर्ट (report न दें तो ख़ाली)
 //   teamPaper(day, fs)                                — पूरी टीम का दिन, एक ही पन्ने पर (GET /api/sop/day)
 //   intimPaper(c, fs)                                 — 📝 Intimation (Excel की Intimation sheet, खड़े A4 पन्ने पर)
+//   sopAllPaper(fs) = पाँचों SOP एक पन्ने पर (ख़ाली) · gatePaper(g, fs) = गेट पास, दो कॉपी
 //   salePaper(c, fs)                                  — ग्राहक फ़ॉर्म (c न दें तो ख़ाली)
 // fs = अक्षर का नाप. onePage() इसे तब तक छोटा करता है जब तक सब एक ही पन्ने में न आ जाए. PDF हर बार data से बनती है, database में नहीं रखी जाती.
 // खाने SOP के utils/sopData.js से आते हैं: वहाँ बदले तो पन्ना भी बदलेगा.
 // ════════════════════════════════════════════════════════════════════════════
-import { FORMS, CHECKS, ROLES, KEY_ITEMS, money, pct } from './sopData';
+import { FORMS, CHECKS, ROLES, ROLE_KEYS, KEY_ITEMS, money, pct } from './sopData';
 
 const H = 1118;                       // A4 = 794 × 1123
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -71,19 +72,47 @@ ${T.map(one).join('')}<div style="flex:1"></div>${sign('मालिक के �
 }
 
 /** 🏍️ ग्राहक फ़ॉर्म. c = GET /api/entry/sale/:id */
-export function salePaper(c = null, fs = 13) {
-  const x = c || {}, ph = String(x.phone || '').match(/\d{10}/g) || [], h = c ? 27 : 35, n = v => (Number(v) ? Number(v).toLocaleString('en-IN') : ''), cash = /^cash$/i.test(String(x.financeCompany || '').trim());
-  const WHO = { self: 'ख़ुद का', nom: 'नॉमिनी का', fam: 'परिवार का', other: 'कोई और' };
-  const row = (...p) => `<tr>${p.map(([l, v, span]) => `<td class="l" style="height:${h}px">${l}</td><td class="v"${span ? ` colspan="${span}"` : ''}>${esc(v)}</td>`).join('')}</tr>`;
-  const T = r => `<table><colgroup><col style="width:19%"><col style="width:31%"><col style="width:19%"><col style="width:31%"></colgroup>${r.join('')}</table>`, S = t => `<div class="h">${t}</div>`;
-  const road = (Number(x.price) || 0) + (Number(x.insurance) || 0) + (Number(x.rto) || 0);
+export function salePaper(c = null, fs = 12.5) {
+  const x = c || {}, i = x.intim || {}, ph = String(x.phone || '').match(/\d{10}/g) || [], h = c ? 28 : 30, N = v => Number(String(v ?? '').replace(/[₹,\s]/g, '')) || 0, n = v => (N(v) ? N(v).toLocaleString('en-IN') : ''), cash = /^cash$/i.test(String(x.financeCompany || '').trim());
+  const WHO = { self: 'ख़ुद का', nom: 'नॉमिनी का', fam: 'परिवार का', other: 'कोई और' }, given = [...(i.fit || []), ...(x.acc || []).map(a => a.name)].map(flat), got = f => given.some(g => g && g.includes(flat(f)));
+  const cell = (l, v, s = 2) => `<td colspan="${s}" style="height:${h}px;padding:.12em .45em"><span class="l">${l}</span> <b>${esc(v)}</b></td>`, row = (...p) => `<tr>${p.join('')}</tr>`;
+  const T = r => `<table><colgroup><col span="6" style="width:16.66%"></colgroup>${r.join('')}</table>`, S = t => `<div class="h" style="margin-top:.4em;padding:.15em .6em">${t}</div>`, on = v => tick(!!v);
+  const road = [x.price, x.insurance, x.rto, i.zero, i.accAmt, i.ewAmt, i.amc, i.other].reduce((s, v) => s + N(v), 0);
   return page('VP_Honda_Customer_Form', fs, `${head('ग्राहक फ़ॉर्म', 'नई गाड़ी की बिक्री')}
-${T([row(['S No', x.sNo], ['बिक्री की तारीख़', dmy(x.invoiceDate)])])}
-${S('1. गाड़ी')}${T([row(['मॉडल', [x.vehicleModel, x.variant].filter(Boolean).join(' ')], ['रंग', x.vehicleColor]), row(['चेसिस नंबर', x.chassisNo], ['इंजन नंबर', x.engineNo]), row(['Key नंबर', x.keyNo], ['Battery नंबर', x.batteryNo]), row(['निर्माण की तारीख़', dmy(x.mfgDate)], ['गाड़ी नंबर', x.registrationNo])])}
-${S('2. ग्राहक')}${T([row(['ग्राहक का नाम *', x.customerName, 3]), row(['पिता या पति का नाम', x.fatherName, 3]), row(['मोबाइल *', ph[0]], ['ईमेल *', x.email]), row(['दूसरा मोबाइल', ph[1]], ['किसका है', ph[1] ? [WHO[x.phone2Who], x.phone2Rel].filter(Boolean).join(', ') : '']), row(['उनका नाम', ph[1] ? x.phone2Name || (x.phone2Who === 'self' ? x.customerName : '') : '', 3]), row(['पता', x.address, 3]), row(['ज़िला', x.district], ['पिन कोड', x.pinCode]), row(['जन्म तारीख़', dmy(x.dob)], ['आधार नंबर', x.aadhar]), row(['PAN', x.pan], ['नॉमिनी का मोबाइल', x.nomineePhone]), row(['नॉमिनी, रिश्ता, जन्म तारीख़', x.nomineeName, 3])])}
-${S('3. पैसा (रुपये)')}${T([row(['Ex-Showroom', n(x.price)], ['Insurance', n(x.insurance)]), row(['RTO', n(x.rto)], ['On-road कुल', n(road)]), row([cash ? 'नकद मिला' : 'डाउन पेमेंट', n(x.downPay)], ['पुरानी गाड़ी के', n(x.oldVehAmt)]), row(['फ़ाइनेंस कंपनी', x.financeCompany], ['फ़ाइनेंस से', n(x.disburse)]), row(['ग्राहक पर बाक़ी', n(x.dueAmount)], ['कब देगा', dmy(x.dueDate)])])}
-${S('4. बीमा और सामान')}${T([row(['बीमा कंपनी', x.insCo], ['बीमे की तारीख़', dmy(x.insDate)]), row(['Policy नंबर', x.insNo], ['गिफ़्ट', x.gift]), row(['एक्सेसरीज', (x.acc || []).map(a => `${a.name}${a.qty > 1 ? ` x${a.qty}` : ''}`).join(', '), 3])])}
+${T([row(cell('S No', x.sNo), cell('बिक्री की तारीख़', dmy(x.invoiceDate)), cell('Enq No', i.enq))])}
+${S('1. गाड़ी')}${T([row(cell('मॉडल', [x.vehicleModel, x.variant].filter(Boolean).join(' '), 4), cell('रंग', x.vehicleColor)), row(cell('चेसिस नंबर', x.chassisNo, 3), cell('इंजन नंबर', x.engineNo, 3)), row(cell('Key नंबर', x.keyNo), cell('Battery नंबर', x.batteryNo), cell('निर्माण तारीख़', dmy(x.mfgDate))), row(cell('KM', i.kms), cell('सर्विस नंबर', i.svcNo), cell('सर्विस Book', i.svcBook)), row(cell('गाड़ी नंबर', x.registrationNo, 6))])}
+${S('2. ग्राहक')}${T([row(cell('नाम *', x.customerName, 3), cell('पिता या पति', x.fatherName, 3)), row(cell('मोबाइल *', ph[0], 3), cell('ईमेल *', x.email, 3)), row(cell('दूसरा मोबाइल', ph[1]), cell('किसका', ph[1] ? [WHO[x.phone2Who], x.phone2Rel].filter(Boolean).join(', ') : ''), cell('उनका नाम', ph[1] ? x.phone2Name || '' : '')), row(cell('पता', x.address, 6)), row(cell('ज़िला', x.district), cell('पिन कोड', x.pinCode), cell('जन्म तारीख़', dmy(x.dob))), row(cell('आधार नंबर', x.aadhar), cell('PAN', x.pan), cell('पते का प्रमाण', i.proof)), row(cell('नॉमिनी, रिश्ता, जन्म तारीख़', x.nomineeName, 4), cell('मोबाइल', x.nomineePhone))])}
+${S('3. दाम (रुपये)')}${T([row(cell('Ex-Showroom', n(x.price)), cell('Insurance', n(x.insurance)), cell('RTO', n(x.rto))), row(cell('Zero Dep', n(i.zero)), cell('एक्सेसरीज', n(i.accAmt)), cell('EW', n(i.ewAmt))), row(cell('AMC', n(i.amc)), cell('अन्य', n(i.other)), cell('<b>On-road कुल</b>', n(road)))])}
+${S('4. भुगतान और फ़ाइनेंस')}${T([row(cell(cash ? 'नकद मिला' : 'डाउन पेमेंट', n(x.downPay)), cell('ग्राहक पर बाक़ी', n(x.dueAmount)), cell('कब देगा', dmy(x.dueDate))), row(cell('फ़ाइनेंस कंपनी', x.financeCompany), cell('फ़ाइनेंस से', n(x.disburse)), cell('Loan रक़म', n(i.loan))), row(cell('EMI', n(i.emi)), cell('कितने महीने', i.emiN), cell('फ़ाइनेंस क़ीमत', n(i.finPrice))), row(cell('फ़ाइनेंस Executive', i.fe, 3), cell('उनका मोबाइल', i.feMob, 3)), row(cell('पुरानी गाड़ी', i.exModel), cell('नंबर', i.exReg), cell('उसकी रक़म', n(x.oldVehAmt)))])}
+${S('5. बीमा और सामान')}${T([row(cell('बीमा कंपनी', x.insCo), cell('Policy नंबर', x.insNo), cell('तारीख़', dmy(x.insDate))), `<tr><td colspan="6" style="padding:.3em .45em">${FIT.map(f => `<span style="display:inline-block;width:16.3%;white-space:nowrap">${tick(got(f))}${f}</span>`).join('')}</td></tr>`, `<tr><td colspan="6" style="padding:.3em .45em">${on(i.rc)}RC Card &nbsp;&nbsp; ${on(i.noc)}NOC &nbsp;&nbsp; ${on(i.tool)}Tool Kit</td></tr>`, row(cell('गिफ़्ट', x.gift, 3), cell('Remarks', i.note, 3)), `<tr><td colspan="6" style="padding:.3em .45em"><span class="l">कहाँ से आए</span> ${SOURCES.map(s => `<span style="white-space:nowrap;margin-right:.35em">${tick(i.src === s)}${s}</span>`).join(' ')}</td></tr>`])}
 <div style="flex:1"></div>${sign('ग्राहक के हस्ताक्षर', 'सेल्स स्टाफ़', 'V P HONDA')}`);
+}
+
+/** 📘 पाँचों पदों का SOP एक ही A4 पन्ने पर (ख़ाली) */
+export function sopAllPaper(fs = 11.5) {
+  const same = CHECKS[ROLE_KEYS[0]].open.filter(c => ROLE_KEYS.every(k => CHECKS[k].open.some(o => o.l === c.l))), low = ROLE_KEYS;
+  const box = l => `<span style="margin-right:.7em">${tick(0)}${esc(l.trim())}</span>`;
+  const one = k => {
+    const f = FORMS[k], ck = CHECKS[k], its = [...f.items.filter(i => i.t !== 'text'), ...f.items.filter(i => i.t === 'text')], rows = []; let r = [], used = 0;
+    const cell = (i, s) => `<td colspan="${s}" style="height:2.35em;padding:.05em .35em;line-height:1.12">${esc(i.l.replace(/ \(हाँ\/नहीं \+ डिटेल\)/, ''))}${i.t === 'yn' ? ` &nbsp;${tick(0)}हाँ ${tick(0)}नहीं` : ':'}</td>`;
+    const flush = () => { if (r.length) { const l = r[r.length - 1]; l[1] += 4 - used; rows.push(`<tr>${r.map(x => cell(...x)).join('')}</tr>`); r = []; used = 0; } };
+    for (const i of its) { const s = i.t === 'text' ? 2 : 1; if (used + s > 4) flush(); r.push([i, s]); used += s; } flush();
+    return `<div style="border:1.5px solid #1e1b4b;margin-top:.45em"><div style="background:#1e1b4b;color:#fff;padding:.12em .6em;display:flex;justify-content:space-between"><b style="font-size:1.15em">${esc(ROLES[k].label)}</b><span>नाम: ______________________ &nbsp; हस्ताक्षर: ________________</span></div>
+<div style="padding:.2em .5em;line-height:1.3"><b>सुबह:</b> ${ck.open.filter(c => !same.some(s => s.l === c.l)).map(c => box(c.l)).join('')}<br><b>शाम:</b> ${ck.close.map(c => box(c.l)).join('')}</div>
+<table style="margin:0 -1px -1px;width:calc(100% + 2px)"><colgroup><col span="4" style="width:25%"></colgroup>${rows.join('')}</table></div>`;
+  };
+  return page('VP_Honda_SOP_5_in_1', fs, `<div class="hd" style="margin-bottom:.3em;padding-bottom:3px"><div><b style="font-size:19px">V P HONDA: आज का काम (SOP)</b></div><div class="t" style="font-size:13px">तारीख़: ____ /____ /______ &nbsp; वार: __________</div></div>
+<div style="line-height:1.3"><b>सबके लिए:</b> ${same.map(c => box(c.l)).join('')}</div>${low.map(one).join('')}<div style="flex:1"></div><div style="display:flex;justify-content:space-between;padding-top:20px"><span>मालिक की टिप्पणी: ______________________________________________</span><span>मालिक के हस्ताक्षर: __________________</span></div>`);
+}
+
+/** 🚪 गेट पास: एक पन्ने पर दो कॉपी (गेट और दुकान). g ख़ाली = छपाई के लिए */
+export function gatePaper(g = null, fs = 14) {
+  const x = g || {}, ts = t => (t ? new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : ''), row = (...p) => `<tr>${p.map(([l, v, s = 1]) => `<td colspan="${s}" style="height:31px"><span class="l">${l}</span> <b>${esc(v)}</b></td>`).join('')}</tr>`;
+  const copy = t => `<div style="height:520px;display:flex;flex-direction:column">${head(`गेट पास ${x.no ? `GP-${x.no}` : ''}`, t)}<table><colgroup><col style="width:50%"><col></colgroup>${[
+    row(['ग्राहक', x.name], ['पिता / पति', x.father]), row(['मोबाइल', x.phone], ['Tax Invoice', x.invoiceNo]), row(['मॉडल', x.model], ['रंग', x.color]), row(['चेसिस नंबर', x.chassisNo], ['इंजन नंबर', x.engineNo]), row(['Key नंबर', x.keyNo], ['KM', x.km]),
+    row(['पास किसने बनाया', x.issuedBy], ['कब', ts(x.issuedAt)]), row(['गाड़ी किसने दी', x.givenBy], ['तारीख़ और समय', ts(x.givenAt)]), row(['गाड़ी किसने ली', [x.toName, x.toRel].filter(Boolean).join(', ')], ['टिप्पणी', x.note]), ...(x.byOwner ? [row(['मालिक की मंज़ूरी से', x.why, 2])] : [])].join('')}</table>
+<div style="margin-top:.6em">${['कागज़ जाँचे', 'चाबी दी', 'हेलमेट दिया', 'Tool Kit दी'].map(l => `<span style="margin-right:1.2em">${tick(0)}${l}</span>`).join('')}</div><div style="flex:1"></div>${sign('गाड़ी देने वाला', 'गाड़ी लेने वाला', 'गेट')}</div>`;
+  return page('VP_Honda_Gate_Pass', fs, `${copy('गेट की कॉपी')}<div style="border-top:2px dashed #6b7280;margin:14px 0"></div>${copy('दुकान की कॉपी')}`);
 }
 
 // ── 📝 Intimation: Excel की sheet वाला ही ढाँचा. बाईं तरफ़ दाम और सामान, दाईं तरफ़ गाड़ी, ग्राहक, फ़ाइनेंस ──────────

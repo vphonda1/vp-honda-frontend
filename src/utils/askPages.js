@@ -57,6 +57,8 @@ const L = [
   ['/reminders?v=list', '📇', 'सबके मोबाइल नंबर और ईमेल', 'contact | contacts | नंबर | मोबाइल नंबर | फ़ोन नंबर | ईमेल लिस्ट | contact list'],
   ['/reminders?v=log', '📜', 'भेजे हुए संदेश', 'भेजे हुए संदेश | भेजे संदेश | sent messages', { rep: 'msgs' }],
   ['/rto', '🚗', 'RTO / RC / नंबर प्लेट', 'rto | आरटीओ | rc | आरसी | नंबर प्लेट | number plate | registration | रजिस्ट्रेशन', { rep: 'rto', more: [['पेनल्टी किस पर', '?RTO पेनल्टी किस पर'], ['किसका बीमा नहीं हुआ', '?किसका बीमा नहीं हुआ']] }],
+  ['/gate-pass', '🚪', 'गेट पास (गाड़ी किसने दी)', 'gate pass | gatepass | गेट पास | गेटपास | गाड़ी किसने दी | गाड़ी किसने छोड़ी'],
+  ['/blank-forms', '🖨️', 'ख़ाली फ़ॉर्म (छपाई)', 'blank form | ख़ाली फ़ॉर्म | खाली फॉर्म | छपाई | intimation form'],
   ['/calendar', '📅', 'Calendar', 'calendar | कैलेंडर | booking | बुकिंग | appointment | तारीख़ | test drive | टेस्ट ड्राइव'],
   ['/visitors', '👁️', 'Showroom आए लोग (enquiry)', 'visitor | visitors | enquiry | inquiry | इंक्वायरी | पूछताछ | lead | leads | लीड | showroom | शोरूम', { rep: 'enquiry', range: 'month', form2: 1 }],
   ['/pickup-drop', '🛵', 'Pickup / Drop', 'pickup | pick up | pickup drop | drop | पिकअप | पिकअप ड्रॉप | ड्रॉप', { rep: 'pickup', form2: 1 }],

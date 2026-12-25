@@ -50,6 +50,26 @@ export function parseExcelDate(val) {
   return ymd(d);
 }
 
+// 🆕 cost_detl के नए कॉलम (CT से DY; क्रम कोई भी चलेगा, नाम यही हों). [Excel का नाम, कहाँ, प्रकार]   i:… = customers.intim
+// क्रम बदले तो backend routes/entry.js GET /sale/excel का c भी बदलें.
+export const EXTRA = [['Email', 'email'], ['Alt Whose', 'i:p2who', 'who'], ['Alt Name', 'i:p2name'], ['Alt Relation', 'i:p2rel'], ['Nom Mob', 'nomineePhone', 'mob'], ['Insu Company', 'insCo'], ['Insu Policy No', 'insNo'], ['Insu Date', 'insDate', 'date'],
+  ['Enq No', 'i:enq'], ['Source', 'i:src', 'src'], ['Zero Dep', 'i:zero'], ['Access Amt', 'i:accAmt'], ['EW Amt', 'i:ewAmt'], ['AMC', 'i:amc'], ['Other Amt', 'i:other'], ['EMI', 'i:emi'], ['EMI Months', 'i:emiN'], ['Loan Amt', 'i:loan'], ['Fin Price', 'i:finPrice'], ['Fin Executive', 'i:fe'], ['Fin Exe Mob', 'i:feMob', 'mob'],
+  ['Exch Model', 'i:exModel'], ['Exch Reg No', 'i:exReg'], ['KMS', 'i:kms'], ['Service No', 'i:svcNo'], ['Service Book No', 'i:svcBook'], ['Fitted Items', 'i:fit', 'list'], ['RC Card', 'i:rc', 'yes'], ['NOC', 'i:noc', 'yes'], ['Tool Kit', 'i:tool', 'yes'], ['Add Proof', 'i:proof'], ['Remarks', 'i:note']];
+const flatKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), WHO = { self: 'self', nominee: 'nom', nom: 'nom', family: 'fam', fam: 'fam', other: 'other' };
+const SRC = ['Walk-in', 'Reference', 'DM', 'Demo', 'SLEM', 'Paper Ad', 'TV', 'Magazine', 'Road Show', 'SMS', 'CSD'];
+/** सिर्फ़ भरे हुए खाने लौटाता है (ख़ाली से ऐप में भरा हुआ नहीं मिटता) */
+export function extraOf(row, cols) {
+  const o = {}, i = {};
+  for (const [h, to, kind] of EXTRA) {
+    const col = cols.get(flatKey(h)), raw = col === undefined ? '' : row[col]; if (raw === '' || raw === null || raw === undefined) continue;
+    const t = String(raw).trim(); if (!t || t === '0') continue;
+    const v = kind === 'date' ? parseExcelDate(raw) : kind === 'mob' ? (t.match(/\d{10}/)?.[0] || '') : kind === 'who' ? WHO[flatKey(t)] || 'other' : kind === 'yes' ? (/^(y|yes|1|true|हाँ|ok|✓)$/i.test(t) ? 'yes' : '') : kind === 'list' ? t.split(/[,;\n]/).map(x => x.trim()).filter(Boolean) : kind === 'src' ? SRC.find(x => flatKey(x) === flatKey(t)) || t : to === 'email' ? (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(t) ? t.toLowerCase() : '') : t;
+    if (!v || (Array.isArray(v) && !v.length)) continue;
+    if (to.startsWith('i:')) i[to.slice(2)] = v; else o[to] = v;
+  }
+  return { ...o, ...(Object.keys(i).length ? { intim: i } : {}) };
+}
+
 // ══════════════ 1. cost_detl → ग्राहक / गाड़ी बिक्री ══════════════════════════
 /** Rate_List sheet → { MODEL: { exShowroom, taxRate } } (Vehicle Sales का auto-price) */
 export function readRateList(XLSX, wb) {
@@ -78,6 +98,7 @@ export function readCostDetl(XLSX, wb) {
   // Nominee Name (Excel में "नाम (रिश्ता) DOB" एक ही कॉलम में) — header के आगे-पीछे space हो तो भी मिल जाए
   // (Customer Management वाला नियम भी): Nominee के नाम / रिश्ता / DOB अलग-अलग कॉलम में हों
   // तो जोड़कर "नाम (रिश्ता) DD-MM-YYYY"; एक ही कॉलम में पहले से पूरा लिखा हो तो वैसा ही.
+  const allCols = new Map(); for (const r of jsonData) for (const k of Object.keys(r)) if (!allCols.has(flatKey(k))) allCols.set(flatKey(k), k);      // 🆕
   const cols = Object.keys(jsonData[0] || {});
   const isNomCol = c => /nomin|नॉमिनी|नामिनी/i.test(c);
   const nomCols   = cols.filter(isNomCol);
@@ -142,6 +163,7 @@ export function readCostDetl(XLSX, wb) {
     // 🆕 बिक्री फ़ॉर्म में यही खाने हैं — Excel से भी आएँ, ताकि दोनों तरफ़ एक ही record रहे
     mfgDate: parseExcelDate(row['Manufac Date']), downPay: NUM(row['Down Pay']), oldVehAmt: NUM(row['Old Veh']), disburse: NUM(row['Disburse']),
     swAccsr: NUM(row['S W/ Accsr']), helmet: NUM(row['Helmat'] ?? row['Helmet']), fincrPay: NUM(row['Fincr Pay']), loseBaki: NUM(row['Lose /Baki']), ew: NUM(row['1 EW']), gift: String(row['Gift Record'] ?? '').trim(),
+    more: extraOf(row, allCols),      // 🆕 Email, बीमा कंपनी और Intimation के खाने
   }));
 
   // 📅 तारीख़ जाँच — ख़ाली / शोरूम खुलने (Sep 2024) से पहले / आगे की = Excel में टाइपिंग की ग़लती
@@ -163,13 +185,14 @@ export const costDetlToCustomer = v => ({
   ...(/^[0-9a-f]{24}$/i.test(String(v.id || '')) ? { _id: v.id } : {}),                          // 🆕 server वाला record — वही बदले
   ...(v.downPay === undefined ? {} : { mfgDate: v.mfgDate || '', downPay: v.downPay, oldVehAmt: v.oldVehAmt, disburse: v.disburse,
     swAccsr: v.swAccsr, helmet: v.helmet, fincrPay: v.fincrPay, loseBaki: v.loseBaki, ew: v.ew, gift: v.gift || '' }),
+  ...(v.more || {}),
 });
 
 /** इस phone में Vehicle Sales का डेटा + Rate_List दाम रखो (Vehicle Sales पेज यही पढ़ता है) */
 export function storeCostDetlLocally(rows, priceMap) {
   try {
     const models = [...new Set(rows.map(d => d.vehicleModel))].filter(Boolean);
-    const light = rows.map(({ mfgDate, downPay, oldVehAmt, disburse, swAccsr, helmet, fincrPay, loseBaki, ew, gift, ...r }) => r);      // अंदरूनी हिसाब फ़ोन में नहीं
+    const light = rows.map(({ mfgDate, downPay, oldVehAmt, disburse, swAccsr, helmet, fincrPay, loseBaki, ew, gift, more, ...r }) => r);      // अंदरूनी हिसाब फ़ोन में नहीं
     localStorage.setItem('vehDashboardData', JSON.stringify(light));
     localStorage.setItem('vehDashboardModels', JSON.stringify(models));
     if (priceMap && Object.keys(priceMap).length) {

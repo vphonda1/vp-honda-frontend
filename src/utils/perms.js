@@ -17,7 +17,7 @@ export const can = (...keys) => { if (!keys.length || isOwner()) return true; co
 /** पन्ना → इनमें से कोई एक चाहिए. जो यहाँ नहीं वह सबके लिए (Dashboard, चैट, छुट्टी, SOP, Price List, Calendar, मदद…) */
 const PAGES = [
   [/^\/customers/, ['customers']], [/^\/(customer-profile|customer-service-profile)\//, ['customers', 'service']], [/^\/birthdays/, ['customers', 'msg']],
-  [/^\/(sale-form|veh-dashboard)/, ['sale']], [/^\/vehicle-stock/, ['sale', 'enquiry', 'service']], [/^\/(service-form|job-cards)/, ['service']], [/^\/pickup-drop/, ['service', 'customers']],
+  [/^\/(sale-form|veh-dashboard|gate-pass)/, ['sale']], [/^\/vehicle-stock/, ['sale', 'enquiry', 'service']], [/^\/(service-form|job-cards)/, ['service']], [/^\/pickup-drop/, ['service', 'customers']],
   [/^\/demand-form/, ['parts', 'service', 'customers', 'sale', 'capp']], [/^\/parts-form|^\/accessory-form/, ['parts', 'bills']], [/^\/parts/, ['parts', 'service', 'sale', 'bills']], [/^\/(payments|received-payments)/, ['money']], [/^\/(rto|ew)(\/|$|\?)/, ['legal']],
   [/^\/visitors/, ['enquiry', 'capp', 'customers']], [/^\/visit-form/, ['capp', 'customers', 'sale', 'enquiry', 'msg', 'service']], [/^\/quotation/, ['enquiry']], [/^\/documents/, ['docs']], [/^\/(invoice-management|invoice)(\/|$|\?)/, ['bills', 'service', 'money', 'sale', 'parts']],
   [/^\/data-import/, ['bills', 'parts']], [/^\/cust-app/, ['capp']], [/^\/reminders\?v=list/, ['msg', 'customers']],
