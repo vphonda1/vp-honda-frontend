@@ -104,6 +104,7 @@ const DataImportCenter           = lazy(() => import('./pages/DataImportCenter')
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
 // ❓ मदद पन्ना — गाइड और सवाल-जवाब (helpKnowledge.js भी इसी chunk में)
 const HelpSupportPage            = lazy(() => import('./pages/HelpSupportPage'));
+const DayFormPage                = lazy(() => import('./pages/DayFormPage'));      // 🆕 📋 आज का काम, ख़ाली फ़ॉर्म
 const SaleFormPage               = lazy(() => import('./pages/SaleFormPage'));      // 🆕 🏍️ नई बिक्री का फ़ॉर्म
 const StockFormPage              = lazy(() => import('./pages/StockFormPage'));     // 🆕 🔩 Parts / 🎁 Accessories का फ़ॉर्म
 const ServiceFormPage            = lazy(() => import('./pages/ServiceFormPage'));   // 🆕 🔧 सर्विस का फ़ॉर्म
@@ -428,6 +429,8 @@ export default function App() {
               {/* ❓ मदद और गाइड — सबके लिए */}
               <Route path="/help" element={<HelpSupportPage user={user} />} />
               <Route path="/sale-form"    element={<SaleFormPage user={user} />} />      {/* दाईं तरफ़ के 📝 बटन से भी */}
+              <Route path="/day-form"     element={<DayFormPage key="day" user={user} />} />   {/* 🆕 📋 आज का काम */}
+              <Route path="/blank-forms"  element={<DayFormPage key="blank" user={user} kind="blank" />} />
               <Route path="/service-form" element={<ServiceFormPage user={user} />} />
               <Route path="/demand-form"    element={<DemandFormPage user={user} />} />   {/* 🆕 📝 Part की डिमांड */}
               <Route path="/parts-form"     element={<StockFormPage key="parts" user={user} kind="parts" />} />
