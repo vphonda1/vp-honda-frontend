@@ -13,10 +13,11 @@
 //     schedule नहीं होती थी.
 // ════════════════════════════════════════════════════════════════════════════
 
-const VERSION      = 'v3.2.0';   // 🆕 v3.2.0: ⚡ फ़ोन में पड़ी पुरानी फ़ाइलें एक बार साफ़, आगे से अपने-आप छँटती रहें
+const VERSION      = 'v3.3.0';   // 🆕 v3.3.0: 📶 iPhone पर "Returned response is null" ठीक
+//  🆕 v3.2.0: ⚡ फ़ोन में पड़ी पुरानी फ़ाइलें एक बार साफ़, आगे से अपने-आप छँटती रहें
 // v3.1.0: 🔒 बिना login data नहीं — पुराना रखा data मिटे, offline काम login तक रुके
-const STATIC_CACHE = `vp-honda-static-${VERSION}`;
-const API_CACHE    = `vp-honda-api-${VERSION}`;
+const STATIC_CACHE = 'vp-honda-static-v3.2.0';
+const API_CACHE    = 'vp-honda-api-v3.2.0';
 const PRECACHE     = ['/index.html', '/manifest.json',
   '/icons/icon-192x192.png', '/icons/icon-512x512.png'];
 
@@ -40,7 +41,7 @@ const TYPE_META = {
 // नहीं) browser इसे अपने आप तुरंत चालू कर देता है. बाद के updates app के
 // "Update करें" बटन से (SKIP_WAITING message) लगते हैं.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(STATIC_CACHE).then(c => c.addAll(PRECACHE).catch(() => {})));
+  e.waitUntil(caches.open(STATIC_CACHE).then(c => Promise.all(PRECACHE.map(u => c.add(u).catch(() => {})))));
 });
 
 // ── ACTIVATE ─────────────────────────────────────────────────────────────────
@@ -48,11 +49,25 @@ self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
-        keys.filter(k => k !== STATIC_CACHE && k !== API_CACHE).map(k => caches.delete(k))
+        keys.filter(k => k.startsWith('vp-honda-') && k !== STATIC_CACHE && k !== API_CACHE)      // 🆕 ग्राहक ऐप की प्रति (vpc-) न मिटे
+         .map(k => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );
 });
+
+// 🆕 📶 पन्ना खोलते समय internet एक पल को टूटे और फ़ोन में रखी प्रति भी न हो, तो पहले यहाँ से "कुछ नहीं" लौटता था
+//    और iPhone "Safari can't open the page … Returned response is null" दिखाता था. अब हमेशा कुछ लौटता है:
+//    ताज़ा पन्ना → फ़ोन में रखी प्रति → एक और कोशिश → "फिर से कोशिश हो रही है" वाला पन्ना, जो ख़ुद खुल जाता है.
+const clean = r => (r.redirected ? new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers }) : r);      // Safari मुड़ा हुआ जवाब नहीं लेता
+const WAIT_PAGE = `<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V P HONDA</title></head><body style="margin:0;background:#f4f5f8;color:#17202e;font-family:system-ui,sans-serif;text-align:center;padding:28vh 24px 0"><div style="font-size:44px">📶</div><h1 style="font-size:20px;margin:12px 0 6px">internet धीमा है या बंद है</h1><p style="font-size:16px;line-height:1.5;margin:0 0 20px">फिर से कोशिश हो रही है, अपने-आप खुल जाएगा।</p><button onclick="location.reload()" style="font:700 17px system-ui;background:#c8102e;color:#fff;border:0;border-radius:12px;padding:14px 26px">🔄 अभी खोलें</button><script>addEventListener('online',function(){location.reload()});setTimeout(function(){location.reload()},6000)</script></body></html>`;
+async function openPage(request, shell, keep) {
+  try { const r = clean(await fetch(request)); keep?.(r); return r; } catch { /* नीचे देखें */ }
+  const old = await caches.match(shell).catch(() => null); if (old) return clean(old);
+  await new Promise(ok => setTimeout(ok, 800));
+  try { const r = clean(await fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })); keep?.(r); return r; } catch { /* अब भी नहीं */ }
+  return new Response(WAIT_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
 
 // ── FETCH (Caching strategy) ─────────────────────────────────────────────────
 // ⚠️ FIX v2.2.0: पहले HTML/navigation भी "cache first" था, इसलिए नया deploy होने पर भी
@@ -71,13 +86,10 @@ self.addEventListener('fetch', e => {
   if (request.mode === 'navigate') {
     e.waitUntil(tidy());                                    // ऐप खुलते समय एक बार
     e.respondWith(
-      fetch(request)
-        .then(res => {
-          const copy = res.clone();
-          caches.open(STATIC_CACHE).then(c => c.put('/index.html', copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match('/index.html').then(c => c || caches.match('/')))
+      openPage(request, '/index.html', res => {
+        if (!res.ok || !(res.headers.get('content-type') || '').includes('text/html')) return;      // 🆕 PDF या 404 ऐप के पन्ने की जगह न बैठे
+        const copy = res.clone(); caches.open(STATIC_CACHE).then(c => c.put('/index.html', copy)).catch(() => {});
+      })
     );
     return;
   }
@@ -115,7 +127,7 @@ self.addEventListener('fetch', e => {
             caches.open(STATIC_CACHE).then(c => c.put(request, copy)).catch(() => {});
           }
           return res;
-        }).catch(() => cached);
+        }).catch(() => Response.error());
       })
     );
     return;
