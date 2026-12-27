@@ -16,13 +16,25 @@ const jpegBytes = url => Uint8Array.from(atob(url.split(',')[1]), c => c.charCod
 const canvasOf = (w, h, bg = '#fff') => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); return [c, g]; };
 
 /** html = पूरा document. लौटाता है Blob (application/pdf) */
-export async function htmlToPdf(html, title = '', { foot = '' } = {}) {
+export const htmlToPdf = (html, title = '', { foot = '' } = {}) => htmlsToPdf([html], title, { foot });
+
+/** 🆕 कई document एक ही PDF में, हर एक नए पन्ने से. list में html या () => html (तब एक-एक करके बनता है, फ़ोन की memory नहीं भरती) */
+export async function htmlsToPdf(list, title = '', { foot = '', onStep } = {}) {
+  const images = [], cache = new Map(), sheets = [], many = list.length > 1 && typeof CompressionStream !== 'undefined';
+  for (const [i, h] of list.entries()) { sheets.push(...await pagesOf(typeof h === 'function' ? await h() : h, foot, images, cache)); if (onStep) { onStep(i + 1); await new Promise(r => setTimeout(r)); } }
+  return pdfOf(sheets, images, title, foot, many);
+}
+const enc = new TextEncoder(), used = s => [...new Set([...s.matchAll(/\/I(\d+) Do/g)].map(m => +m[1]))];
+const squeeze = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+
+/** एक document → [पन्ने का PDF लेख]. तस्वीरें images में जुड़ती जाती हैं */
+async function pagesOf(html, foot, images, cache) {
   const box = document.createElement('iframe'); box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:fixed;left:-3000px;top:0;width:794px;height:1123px;border:0;visibility:hidden';
   document.body.appendChild(box);
   try {
     const D = box.contentDocument, V = box.contentWindow; D.open(); D.write(html); D.close();
     await Promise.all([...D.images].map(i => (i.complete && i.naturalWidth ? 0 : new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 4000); }))));
-    const ops = [], images = [], cache = new Map(), seen = new Set(), [, pen] = canvasOf(1, 1);
+    const ops = [], seen = new Set(), [, pen] = canvasOf(1, 1);
     const image = (key, make) => { if (!cache.has(key)) { const c = make(); images.push({ w: c.width, h: c.height, data: jpegBytes(c.toDataURL('image/jpeg', 0.94)) }); cache.set(key, images.length); } return cache.get(key); };
     const box4 = (x, y, w, h, col) => { const k = `${f(x)},${f(y)},${f(w)},${f(h)},${col}`; if (w > 0 && h > 0 && !seen.has(k)) { seen.add(k); ops.push({ y, b: y + h, z: 1, rect: [x, y, w, h], col }); } };
 
@@ -74,17 +86,6 @@ export async function htmlToPdf(html, title = '', { foot = '' } = {}) {
       pages.push({ from, to, top, head }); from = to;
     }
 
-    const parts = [], at = []; let size = 0; const enc = new TextEncoder();
-    const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); size += b.length; };
-    const obj = (n, head, body) => { at[n] = size; push(`${n} 0 obj\n${head}\n`); if (body) { push('stream\n'); push(body); push('\nendstream\n'); } push('endobj\n'); };
-    const I0 = 6, P0 = I0 + images.length;
-    push('%PDF-1.4\n%\u00e2\u00e3\n');
-    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    obj(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${P0 + i * 2} 0 R`).join(' ')}] >>`);
-    obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-    obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-    obj(5, `<< /Title (${title.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}) /Producer (VP Honda App) >>`);
-    images.forEach((im, i) => obj(I0 + i, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>`, im.data));
     ops.sort((a, b) => a.z - b.z);
     const paint = (pg, i) => {
       const Y = y => f(PH - (y - pg.from + pg.top) * k); let s = `q 0 ${Y(pg.to + 1)} ${PW} ${f((pg.to - pg.from + 1 + (i ? 1 : pg.top)) * k)} re W n\n`;
@@ -96,13 +97,29 @@ export async function htmlToPdf(html, title = '', { foot = '' } = {}) {
       }
       return s + 'Q';
     };
-    pages.forEach((pg, i) => {
-      const body = enc.encode(paint(pg, i) + (pg.head ? `\n${paint({ from: pg.head.from, to: pg.head.to, top: 26 }, 1)}` : '') + (foot ? `\nBT 0.35 0.4 0.48 rg /F1 8 Tf 24 13 Td (${foot.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}   |   Page ${i + 1} of ${pages.length}) Tj ET` : ''));
-      obj(P0 + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Contents ${P0 + i * 2 + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${images.map((_, j) => `/I${j + 1} ${I0 + j} 0 R`).join(' ')} >> >> >>`);
-      obj(P0 + i * 2 + 1, `<< /Length ${body.length} >>`, body);
-    });
-    const start = size, n = P0 + pages.length * 2;
-    push(`xref\n0 ${n}\n0000000000 65535 f \n${Array.from({ length: n - 1 }, (_, i) => `${String(at[i + 1]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${n} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${start}\n%%EOF`);
-    return new Blob(parts, { type: 'application/pdf' });
+    return pages.map((pg, i) => paint(pg, i) + (pg.head ? `\n${paint({ from: pg.head.from, to: pg.head.to, top: 26 }, 1)}` : ''));
   } finally { box.remove(); }
+}
+
+/** पन्नों के लेख + तस्वीरें → PDF की file. zip = बहुत पन्ने हों तो लेख दबाकर (file 4 गुना छोटी) */
+async function pdfOf(sheets, images, title, foot, zip) {
+  const parts = [], at = []; let size = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); size += b.length; };
+  const obj = (n, head, body) => { at[n] = size; push(`${n} 0 obj\n${head}\n`); if (body) { push('stream\n'); push(body); push('\nendstream\n'); } push('endobj\n'); };
+  const I0 = 6, P0 = I0 + images.length;
+  push('%PDF-1.4\n%\u00e2\u00e3\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Count ${sheets.length} /Kids [${sheets.map((_, i) => `${P0 + i * 2} 0 R`).join(' ')}] >>`);
+  obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  obj(5, `<< /Title (${title.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}) /Producer (VP Honda App) >>`);
+  images.forEach((im, i) => obj(I0 + i, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>`, im.data));
+  for (const [i, s] of sheets.entries()) {
+    const raw = enc.encode(s + (foot ? `\nBT 0.35 0.4 0.48 rg /F1 8 Tf 24 13 Td (${foot.replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, '\\$&')}   |   Page ${i + 1} of ${sheets.length}) Tj ET` : '')), body = zip ? await squeeze(raw) : raw;
+    obj(P0 + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Contents ${P0 + i * 2 + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${used(s).map(j => `/I${j} ${I0 + j - 1} 0 R`).join(' ')} >> >> >>`);
+    obj(P0 + i * 2 + 1, `<< ${zip ? '/Filter /FlateDecode ' : ''}/Length ${body.length} >>`, body);
+  }
+  const start = size, n = P0 + sheets.length * 2;
+  push(`xref\n0 ${n}\n0000000000 65535 f \n${Array.from({ length: n - 1 }, (_, i) => `${String(at[i + 1]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${n} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${start}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
 }

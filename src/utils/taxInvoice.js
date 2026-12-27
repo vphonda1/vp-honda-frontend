@@ -14,7 +14,7 @@ import { api } from './apiConfig';
 import { invItems, invType, isLite, itemQty } from './invoiceKey';
 import { amountToWords, vehicleBillHtml } from './vehicleInvoice';
 import { qrImage } from './qr';
-import { htmlToPdf } from './domPdf';
+import { htmlToPdf, htmlsToPdf } from './domPdf';
 
 const UPI = '43679689022@sbi';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -29,17 +29,29 @@ const day = v => {
   const d = new Date(s); return Number.isNaN(+d) ? s : `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`;
 };
 
+// 🆕 GST की दर: Excel हर part की दर अपनी Job_card sheet से लेती है, पर Data_Backup में दर लिखी नहीं आती. import उसे HSN से मान लेता है (HSN है → 18%).
+//    जहाँ असली दर अलग थी (नंबर प्लेट कवर 0%, सितंबर 2025 से पहले के parts 28%) वहाँ ऐप का कुल ग्राहक के bill से अलग छपता था.
+//    अब जोड़ bill पर लिखे कुल से न मिले तो वही दर लगाते हैं जिससे मिल जाए. कुछ न मिले तो जैसा था वैसा ही.
+const SAME = /^(2710|3403|8421|3819|3402|3208|3814|40169200)/, PLATE = r => /^P05/i.test(r.code) || /^8310/.test(r.hsn), WORK = r => /^(SERVICE|LABOU?R)/i.test(r.code) || /^9987/.test(r.hsn);
+const TRY = [[0, 1, 0], [1, 0, 0], [1, 1, 0], [0, 0, 1], [0, 1, 1], [1, 0, 1], [1, 1, 1]];
+function trueRates(inv, rows) {
+  const saved = Number(inv.totals?.totalAmount) || 0; if (!saved || inv.editedAt || !(inv.xl || inv.source === 'excel')) return rows;
+  const want = saved - r2(inv.totals?.labourCharges ?? inv.serviceDetails?.labourCharges), sum = f => rows.reduce((s, r) => s + r.taxable * (1 + f(r) / 100), 0); if (Math.abs(sum(r => r.pct) - want) <= 1) return rows;
+  for (const [old, plate, work] of TRY) { const f = r => (PLATE(r) ? (plate ? 0 : r.pct) : WORK(r) ? (work ? 18 : r.pct) : old && r.pct === 18 && !SAME.test(r.hsn) ? 28 : r.pct); if (Math.abs(sum(f) - want) <= 1) return rows.map(r => ({ ...r, pct: f(r) })); }
+  return rows;
+}
+
 /** bill की पंक्तियाँ → छपने लायक. तीनों तरह के bill (PDF/Excel, जॉब कार्ड, सर्विस फ़ॉर्म) यहाँ एक जैसे हो जाते हैं */
 export function billRows(inv) {
-  return invItems(inv).map((it, i) => {
+  return trueRates(inv, invItems(inv).map((it, i) => {
     const qty = itemQty(it) || 1, hsn = String(it.hsnCode || it.hsn || '').trim(), unit = Number(it.unitPrice) || 0, gross = r2(unit * qty);
     const disc = Number(it.discount ?? it.discPct ?? 0) || 0, taxable = r2(it.taxableAmount ?? (gross ? gross * (1 - disc / 100) : it.total));
-    const rate = Number(it.gstRate ?? (/^na$/i.test(hsn) ? 0 : 18)) || 0, half = r2(taxable * rate / 200);
+    const pct = Number(it.gstRate ?? (/^na$/i.test(hsn) ? 0 : 18)) || 0;
     // पुराने bill में MRP सेव नहीं होता था → आपके Excel के नियम (दाम = MRP − 10.7%) से उल्टा
     const mrp = Number(it.mrp) || (unit ? Math.round(unit / 0.893) : 0);
     return { n: i + 1, code: it.partNo || '', name: it.description || it.partName || '', hsn, mrp, mrpDis: mrp > unit ? Math.round(mrp - unit) : 0, unit: unit || r2(taxable / qty), qty, uom: String(it.uom || '').replace(/^No,?'?s$/i, 'Nos') || 'Nos',
-      gross: gross || taxable, disc, discAmt: gross > taxable ? r2(gross - taxable) : 0, taxable, rate: rate / 2, half, total: r2(taxable * (1 + rate / 100)) };
-  });
+      gross: gross || taxable, disc, discAmt: gross > taxable ? r2(gross - taxable) : 0, taxable, pct };
+  })).map(r => ({ ...r, rate: r.pct / 2, half: r2(r.taxable * r.pct / 200), total: r2(r.taxable * (1 + r.pct / 100)) }));
 }
 
 /** कुल — पंक्तियों से ही, ताकि bill सुधारने के बाद भी जोड़ मिले */
@@ -162,6 +174,10 @@ export async function printTaxInvoice(bill, win = window.open('', '_blank')) {
 export async function taxInvoicePdf(bill) {
   const inv = await fullBill(bill), blob = await htmlToPdf(taxInvoiceDoc(inv), billFileName(inv));
   return new File([blob], `${billFileName(inv)}.pdf`, { type: 'application/pdf' });
+}
+/** 🆕 कई bill एक ही PDF में, हर bill अपने पन्ने पर (CA को भेजने के लिए). पूरे bill ग्राहक के ब्योरे समेत दें. onStep(कितने हो गए) */
+export async function taxInvoicesPdf(bills, name, onStep) {
+  return new File([await htmlsToPdf(bills.map(b => () => taxInvoiceDoc(b)), name, { onStep })], `${name}.pdf`, { type: 'application/pdf' });
 }
 export function saveFile(file) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
