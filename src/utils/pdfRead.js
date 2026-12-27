@@ -55,12 +55,12 @@ async function openPdf(file, ask) {
 }
 const why = e => (e?.name === 'PasswordException' ? 'PDF पर password लगा है' : e?.name === 'InvalidPDFException' ? 'file टूटी हुई है, PDF नहीं खुली' : `PDF नहीं खुली (${e?.message || 'वजह पता नहीं'})`);
 /** 🆕 पन्ने JPG में: स्क्रीन पर दिखाने के लिए, या कई काग़ज़ों की एक PDF बनाने के लिए. → { total, pages:[Blob] } */
-export async function pdfPages(file, { ask, max = 30, width = 1300, onStep } = {}) {
+export async function pdfPages(file, { ask, max = 30, width = 1300, q = 0.85, onStep } = {}) {
   let o; try { o = await openPdf(file, ask); } catch (e) { throw e.code === 'nolib' ? e : new Error(why(e)); }
   try {
     const pages = []; for (let p = 1; p <= Math.min(o.pdf.numPages, max); p++) {
       onStep?.(p, o.pdf.numPages); const pg = await o.pdf.getPage(p), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(3, width / v.width) }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-      await pg.render({ canvasContext: g, viewport: vp }).promise; const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = 0; c.height = 0; pg.cleanup?.(); if (b) pages.push(b);
+      await pg.render({ canvasContext: g, viewport: vp }).promise; const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); c.width = 0; c.height = 0; pg.cleanup?.(); if (b) pages.push(b);
     }
     return { total: o.pdf.numPages, pages };
   } finally { o.task.destroy?.(); }

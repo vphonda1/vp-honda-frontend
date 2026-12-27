@@ -5,7 +5,7 @@
 //   readFiled(file, slot) → { kind, q, fp, gstin, arn, filedOn, draft, data }      slot 'ca' | 'other' (MD ऐप की file)
 // GSTR-1 में ग्राहक (B2C) के bill एक-एक नहीं दिखते, सिर्फ़ दर का जोड़. bill नंबर की कतार और HSN सिर्फ़ JSON / Excel में मिलते हैं, PDF में नहीं.
 //   r1.data  = { from:'pdf'|'json'|'xlsx', rates:{ '18':{t,i,c,s} } | null, taxed:{t,i,c,s}, nil, b2b:[{no,d,ctin,t,i,c,s,v}], hsn:[{h,pct,q,t,c,s}] | null, hsnT, docs:[{from,to,n,x}] | null, docN }
-//   r3b.data = { taxed:{t,i,c,s}, nil, itc:{i,c,s}, net:{i,c,s} }     r2b.data = { list:[{gstin,name,no,d,t,i,c,s,ok}] }
+//   r3b.data = { taxed:{t,i,c,s}, nil, itc:{i,c,s}, net:{i,c,s}, cash:{i,c,s}, late }     chal.data = { cpin, d, exp, i, c, s, int, fee, tot, paid, brn, on } 🆕     r2b.data = { list:[{gstin,name,no,d,t,i,c,s,ok}] }
 //   reg.data / other.data = { app, bills:[{no,d,n,t,c,s,i,v,rates:{pct:{t,c,s}}}], hsn:[…], manual }
 // ════════════════════════════════════════════════════════════════════════════
 import { SHOP, flatNo, keyOf } from './gstBase';
@@ -39,10 +39,16 @@ function periodOf(T) {
   const l = [...p[1].toLowerCase().matchAll(/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/g)].map(m => MON.indexOf(m[0]) + 1); if (!l.length) return ''; const m = l.at(-1); return `${String(m).padStart(2, '0')}${m >= 4 ? y[1] : +y[1] + 1}`;
 }
 export function parsePdf(pdf) {
-  const L = linesOf(pdf), T = L.join('\n'), head = L.slice(0, 40).join('\n'), what = /GSTR\s*-?\s*3B/i.test(head) ? 'r3b' : /GSTR\s*-?\s*2B/i.test(head) ? 'r2b' : /GSTR\s*-?\s*1\b/i.test(head) ? 'r1' : '';
+  const L = linesOf(pdf), T = L.join('\n'), head = L.slice(0, 40).join('\n'), what = /PMT\s*[-–]?\s*06/i.test(head) && /challan/i.test(head) ? 'chal' : /GSTR\s*-?\s*3B/i.test(head) ? 'r3b' : /GSTR\s*-?\s*2B/i.test(head) ? 'r2b' : /GSTR\s*-?\s*1\b/i.test(head) ? 'r1' : '';
   const base = { fp: periodOf(T), gstin: (GSTIN.exec(T) || [''])[0], arn: (/\bA[A-Z]\d{12}[0-9A-Z]\b/.exec(T) || [''])[0], filedOn: dayOf((/(?:Date\s+of\s+ARN|ARN\s+date)[^\d]{0,24}(\d{2}[/-]\d{2}[/-]\d{4})/i.exec(T) || [])[1] || '') };
   const per = /(?:Tax\s+period|Period)\s*[:·-]?\s*([A-Za-z][^\n]{2,40})/i.exec(T)?.[1] || '', one = !/\(Q|[A-Za-z]\s*[-–]\s*[A-Za-z]/.test(per);      // एक ही महीने की return (तिमाही वाली नहीं)
   base.q = qOfFp(base.fp); base.draft = !base.arn || /\bDRAFT\b|System Generated/i.test(T);
+  if (what === 'chal') {
+    // GST PMT-06. challan बनना और पैसा जमा होना अलग बातें हैं: नीचे "Paid Challan Information" में BRN, CIN भरे हों तभी जमा मानो
+    const row = re => { const l = L.find(x => re.test(x)); return l ? l.replace(re, ' ').split(/\s+/).filter(x => /^(-|\d[\d,]*(\.\d+)?)$/.test(x)).map(N) : []; }, C = row(/^.*CGST\s*\(0005\)/i), G = row(/^.*SGST\s*\(0006\)/i), I = row(/^.*IGST\s*\(0008\)/i), at = L.findIndex(x => /paid\s+challan\s+information/i.test(x)), tail = at >= 0 ? L.slice(at + 1, at + 14).join('\n') : '', got = re => (re.exec(tail)?.[1] || '').trim(), cin = got(/^CIN[ \t:]*([A-Z0-9]{10,20})/im), brn = got(/UTR[ \t:]*([A-Z0-9]{6,24})/i), d = dayOf(/generated\s+on\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i.exec(T)?.[1] || ''), on = dayOf(got(/payment\s+date[ \t:]*(\d{2}\/\d{2}\/\d{4})/i)), k = [0, 1, 2, 3].map(i => r2((C[i] || 0) + (G[i] || 0) + (I[i] || 0))), tot = N(/total\s+amount\s+([\d,]+)/i.exec(T)?.[1]) || r2(k.reduce((a, b) => a + b, 0)); if (!d || !tot) throw bad('challan की तारीख़ या रक़म नहीं पढ़ी गई।');
+    const ref = new Date(Date.parse(on || d) - 25 * 864e5).toISOString().slice(0, 10);      // challan अगले महीने की 25 तारीख़ तक पिछले महीने या तिमाही का होता है
+    return { kind: 'chal', fp: '', q: keyOf(ref), gstin: (GSTIN.exec(T) || [''])[0], arn: '', filedOn: '', draft: false, data: { from: 'pdf', cpin: /CPIN\s*:?\s*(\d{14})/i.exec(T)?.[1] || '', d, exp: dayOf(/expiry\s+date\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i.exec(T)?.[1] || ''), i: I[0] || 0, c: C[0] || 0, s: G[0] || 0, int: k[1], fee: r2(k[2] + k[3]), tot, paid: cin || brn ? 1 : 0, brn: brn || cin, on } };
+  }
   if (what === 'r1') {
     // हर table अपने नंबर से शुरू होती है: "7- Taxable supplies … B2CS (Others)", "12 - HSN-wise summary"
     const at = [], code = /^(4A|4B|4C|5A?|6A|6B|6C|7|8|9A|9B|9C|10|11A|11B|12|13|14|15)\s*(?:\([^)]*\)|,[^-–]*)*\s*[-–]\s*[A-Za-z]/; L.forEach((x, i) => { const m = code.exec(x); if (m) at.push([m[1], i]); else if (/^Total Liability/i.test(x)) at.push(['TL', i]); });
@@ -54,12 +60,12 @@ export function parsePdf(pdf) {
     return { kind: 'r1', ...base, data: { from: 'pdf', rates: null, taxed, b2bT: b2b.t, nil: r2(n8[0] || 0), b2b: [], hsn: null, hsnT: h.t, docs: null, docN: doc ? N(doc[1]) : null, amend, one } };
   }
   if (what === 'r3b') {
-    const cut = (a, b) => { const i = T.search(a); if (i < 0) return ''; const j = T.slice(i + 5).search(b); return j < 0 ? T.slice(i, i + 400) : T.slice(i, i + 5 + j); }, a = nums(cut(/\(a\)\s*Outward\s+taxable/i, /\(b\)\s*Outward/i)), c = nums(cut(/\(c\s*\)\s*Other\s+outward/i, /\(d\)\s*Inward/i)), o = nums(cut(/\(5\)\s*All\s+other\s+ITC/i, /\n\s*\(?B[.)]/i)), n = nums(cut(/Net\s+ITC\s+available/i, /\(?D[.)]/));
+    const cut = (a, b) => { const i = T.search(a); if (i < 0) return ''; const j = T.slice(i + 5).search(b); return j < 0 ? T.slice(i, i + 400) : T.slice(i, i + 5 + j); }, a = nums(cut(/\(a\)\s*Outward\s+taxable/i, /\(b\)\s*Outward/i)), c = nums(cut(/\(c\s*\)\s*Other\s+outward/i, /\(d\)\s*Inward/i)), o = nums(cut(/\(5\)\s*All\s+other\s+ITC/i, /\n\s*\(?B[.)]/i)), n = nums(cut(/Net\s+ITC\s+available/i, /\(?D[.)]/)), six = L.findIndex(x => /^6\.1\b.*payment/i.test(x)), end = L.findIndex((x, i) => i > six && /^\(B\)\s*Reverse/i.test(x)), pay = re => { const l = six < 0 ? '' : L.slice(six, end > six ? end : six + 40).find(x => re.test(x)); return l ? nums(l) : []; }, ca = [/^integrated\b/i, /^central\b/i, /^state\b/i].map(pay), z = ca.map(x => ({ cash: x.at(-3) ?? 0, late: x.at(-1) ?? 0, int: x.at(-2) ?? 0 }));      // आख़िरी तीन खाने: नक़द, ब्याज, late fee
     if (!a.length) throw bad('यह GSTR-3B लगती है, पर table 3.1 पढ़ी नहीं गई। portal से दोबारा PDF उतारें।');
-    return { kind: 'r3b', ...base, data: { from: 'pdf', taxed: { t: a[0] || 0, i: a[1] || 0, c: a[2] || 0, s: a[3] || 0 }, nil: c[0] || 0, itc: { i: o[0] || 0, c: o[1] || 0, s: o[2] || 0 }, net: { i: n[0] || 0, c: n[1] || 0, s: n[2] || 0 } } };
+    return { kind: 'r3b', ...base, data: { from: 'pdf', taxed: { t: a[0] || 0, i: a[1] || 0, c: a[2] || 0, s: a[3] || 0 }, nil: c[0] || 0, itc: { i: o[0] || 0, c: o[1] || 0, s: o[2] || 0 }, net: { i: n[0] || 0, c: n[1] || 0, s: n[2] || 0 }, ...(ca.some(x => x.length >= 6) ? { cash: { i: ca[0].length >= 8 ? z[0].cash : 0, c: z[1].cash, s: z[2].cash }, late: r2(z[1].late + z[2].late + z[1].int + z[2].int) } : {}) } };
   }
   if (what === 'r2b') throw bad('GSTR-2B की PDF में सप्लायर के bill नहीं होते। portal से इसकी Excel (Download GSTR-2B Details) डालें।');
-  throw bad('यह GST return की PDF नहीं लगती। GSTR-1 या GSTR-3B की PDF, JSON या Excel डालें।');
+  throw bad('यह GST return की PDF नहीं लगती। GSTR-1, GSTR-3B या challan की PDF, JSON या Excel डालें।');
 }
 
 // ── { } JSON (portal या CA के software से) ────────────────────────────────────

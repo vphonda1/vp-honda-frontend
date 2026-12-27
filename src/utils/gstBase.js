@@ -5,7 +5,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 const p2 = n => String(n).padStart(2, '0');
 const M3 = ['Jan-Mar', 'Apr-Jun', 'Jul-Sep', 'Oct-Dec'], H3 = ['जनवरी से मार्च', 'अप्रैल से जून', 'जुलाई से सितंबर', 'अक्टूबर से दिसंबर'];
-export const SHOP = { name: 'V P HONDA', gstin: '23BCYPD9538B1ZG', addr: 'Narsinghgarh Road, Parwaliya Sadak, Bhopal, M.P. 462030', phone: '9713394738' };
+export const SHOP = { name: 'V P HONDA', legal: 'VISHNU PRASAD DANGI', gstin: '23BCYPD9538B1ZG', addr: 'Narsinghgarh Road, Parwaliya Sadak, Bhopal, M.P. 462030', phone: '9713394738' };
 export const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 /** '2026-4' → सारी जानकारी (अक्टूबर से दिसंबर 2026) */
 export function quarterOf(k) {

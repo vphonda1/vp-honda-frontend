@@ -78,7 +78,7 @@ async function pagesOf(html, foot, images, cache) {
 
     // पन्ने: 297mm से लंबा हो तो किसी पंक्ति के ऊपर से तोड़ो
     const end = Math.max(...ops.map(o => o.b)), fit = !foot && end > PH / K + 2 && end < PH / K * 1.14 ? PH / K / end : 1, k = K * fit, X = x => f(x * k + PW * (1 - fit) / 2);      // ज़रा-सा बड़ा → छोटा करके एक ही पन्ने में
-    const full = PH / k, cuts = [...D.querySelectorAll('tr')].filter(r => !r.closest('.in') && !r.matches('.nb')).map(r => r.getBoundingClientRect().top - (r.matches('.rep') ? 6 : 0)), pages = [];
+    const full = PH / k, cuts = [...D.querySelectorAll('tr, h2.cut')].filter(r => !r.closest('.in') && !r.matches('.nb')).map(r => r.getBoundingClientRect().top - (r.matches('.rep') ? 6 : r.matches('h2') ? 5 : 0)), pages = [];
     const reps = [...D.querySelectorAll('table')].map(t => { const r = t.querySelectorAll('tr.rep'); return r.length ? { from: r[0].getBoundingClientRect().top, to: r[r.length - 1].getBoundingClientRect().bottom, end: t.getBoundingClientRect().bottom } : null; }).filter(Boolean);
     for (let from = 0; from < end;) {
       const head = from ? reps.find(h => from >= h.to - 1 && from < h.end - 2) : null, top = (from ? 26 : 0) + (head ? head.to - head.from : 0), room = full - top - (foot ? 30 : 12); let to = end;
