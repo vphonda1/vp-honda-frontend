@@ -75,7 +75,7 @@ const L = [
   ['/chat', '💬', 'Team Chat', 'chat | चैट | team chat | टीम चैट | बातचीत', { form2: 1 }],
   ['/meeting', '🎥', 'वीडियो मीटिंग', 'meeting | मीटिंग | video meeting | video call | वीडियो कॉल | वीडियो मीटिंग | google meet', { form2: 1 }],
   ['/birthdays', '🎂', 'जन्मदिन', 'birthday | birthdays | जन्मदिन | बर्थडे | bday', { rep: 'birthday', range: 'today' }],
-  ['/ca-report', '🧾', 'CA को GST रिपोर्ट', 'ca report | ca रिपोर्ट | सीए रिपोर्ट | ca ने क्या भरा | gst report | gst रिपोर्ट | जीएसटी रिपोर्ट', { own: 1 }],
+  ['/ca-report', '🧾', 'CA को GST रिपोर्ट', 'ca report | ca रिपोर्ट | सीए रिपोर्ट | ca ने क्या भरा | साल की itr | itr रिपोर्ट | आईटीआर | gst report | gst रिपोर्ट | जीएसटी रिपोर्ट', { own: 1 }],
   ['/surana', '🤝', 'सुराना पोर्टल', 'surana | सुराना | सुराना पोर्टल | surana portal | surana motors', { rep: 'surana', own: 1, more: [['ग़लतियाँ', '/surana?tab=flt'], ['भुगतान', '/surana?tab=pay'], ['मार्जिन / मुनाफ़ा', '/surana?tab=pft']] }],
   ['/ew', '🛡️', 'EW (Extended Warranty)', 'ew | ईडब्ल्यू | warranty | वारंटी | extended warranty', { rep: 'ew', more: [['नाम भरना है', '/ew?tab=fill'], ['policy आनी है', '/ew?tab=wait']] }],
   ['/data-import', '📥', 'इंपोर्ट केंद्र (Excel और PDF)', 'import | इंपोर्ट | excel | एक्सेल | excel import | import center | इंपोर्ट केंद्र | pdf import | upload | अपलोड', { form2: 1 }],

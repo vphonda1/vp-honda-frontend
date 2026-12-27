@@ -32,7 +32,7 @@ export const MENU = [
     { icon: '💰', label: 'Payments', sub: 'किससे कितना लेना', path: '/payments' },
     { icon: '🧾', label: 'रसीदें', sub: 'आया हुआ पैसा', path: '/received-payments' },
     { icon: '📄', label: 'सारे bill', sub: 'गाड़ी, सर्विस, पार्ट्स', path: '/invoice-management', own: 1 },
-    { icon: '🧾', label: 'CA को GST रिपोर्ट', sub: 'तिमाही, parts और सर्विस', path: '/ca-report', own: 1 },
+    { icon: '🧾', label: 'CA को GST रिपोर्ट', sub: 'तिमाही का GST, साल की ITR', path: '/ca-report', own: 1 },
     { icon: '💵', label: 'वेतन, किराया', sub: 'किसका कितना बाक़ी', path: '/salary-management', own: 1 },
     { icon: '🎁', label: 'ख़र्च लिखें', sub: 'बिजली, मरम्मत, Gift', path: '/salary-management?tab=exp', own: 1 },
     { icon: '🤝', label: 'सुराना पोर्टल', sub: 'Statement का मिलान', path: '/surana', own: 1 }] },

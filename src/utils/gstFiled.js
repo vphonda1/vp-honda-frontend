@@ -8,13 +8,13 @@
 //   r3b.data = { taxed:{t,i,c,s}, nil, itc:{i,c,s}, net:{i,c,s} }     r2b.data = { list:[{gstin,name,no,d,t,i,c,s,ok}] }
 //   reg.data / other.data = { app, bills:[{no,d,n,t,c,s,i,v,rates:{pct:{t,c,s}}}], hsn:[…], manual }
 // ════════════════════════════════════════════════════════════════════════════
-import { keyOf } from './gstReport';
+import { SHOP, flatNo, keyOf } from './gstReport';
 
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100, N = v => { const x = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[₹,\s]/g, '')); return Number.isFinite(x) ? x : 0; }, S = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const bad = m => Object.assign(new Error(m), { say: true });
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], GSTIN = /\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/;
 const qOfFp = fp => (/^\d{6}$/.test(fp || '') ? keyOf(`${fp.slice(2)}-${fp.slice(0, 2)}-01`) : '');
-export const normNo = s => String(s ?? '').toUpperCase().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, '').replace(/^#/, '').replace(/^0+(?=\d)/, '');
+export const normNo = flatNo;
 /** 23-11-2026, 23/11/2026, 2026-11-23, 23-Nov-26 या Excel का अंक → 2026-11-23 */
 export function dayOf(v) {
   if (v instanceof Date && !Number.isNaN(+v)) return new Date(+v + 330 * 60000).toISOString().slice(0, 10);
@@ -103,12 +103,20 @@ function register(T) {
   }
   const bills = [...m.values()].map(b => ({ ...b, v: b.v || r2(b.t + b.c + b.s + b.i) })); return { bills, hsn: [...hsn.values()] };
 }
+/** file किसके GST नंबर की है. ⚠️ GSTR-2B में सप्लायर के और bill सूची में ग्राहक के GSTIN भी होते हैं: उन्हें मालिक का मत समझो */
+function ownerOf(tops) {
+  const rows = tops.flat().map(r => (r || []).map(S)); if (rows.some(r => r.some(x => x.toUpperCase().includes(SHOP.gstin)))) return SHOP.gstin;
+  for (const r of rows) for (const [i, x] of r.entries()) if (/^GSTIN\b/i.test(x) && !/supplier|customer|recipient|receiver|party|buyer|UIN/i.test(x)) { const m = GSTIN.exec(`${x} ${r[i + 1] || ''}`); if (m) return m[0]; } return '';
+}
 export function parseBook(sheets, slot) {
-  const names = Object.keys(sheets), find = re => names.find(n => re.test(n.trim())), g = (GSTIN.exec(JSON.stringify(names.map(n => sheets[n].slice(0, 12)))) || [''])[0];
+  const names = Object.keys(sheets), find = re => names.find(n => re.test(n.trim())), g = ownerOf(names.map(n => sheets[n].slice(0, 12)));
   const mil = find(/^milan$/i); if (mil) {
     const rows = sheets[mil], head = (rows[0] || []).map(S), at = n => head.findIndex(h => h.toLowerCase() === n), app = S(rows[1]?.[at('app')]), q = S(rows[1]?.[at('quarter')]), T = table(rows, ['no', 't']); if (!T) throw bad('Milan sheet में bill नहीं मिले।');
     if (/vp\s*honda/i.test(app)) throw bad('यह इसी ऐप की file है। यहाँ MD Automobile ऐप से निकली file डालें।'); return { kind: 'other', gstin: g, q: /^20\d\d-[1-4]$/.test(q) ? q : '', data: { app: app || 'MD Automobile', ...register(T) } };
   }
+  // अपनी ही रिपोर्ट CA की मानकर डाल दी तो सब "चढ़ा" दिखेगा, इसलिए ऊपर के नाम से पहचानकर मना करो
+  const topText = names.flatMap(n => sheets[n].slice(0, 3)).map(r => (r || []).map(S).join(' ')).join('\n');
+  if (/Parts, Accessories & Service Tax Invoices|Invoice Register: Parts & Service/i.test(topText)) throw bad('यह आपकी अपनी "हिसाब" Excel है, CA या MD Automobile की नहीं।'); if (slot === 'ca' && /MD Automobile \(YAKUZA, Mini Metro\)/i.test(topText)) throw bad('यह MD Automobile ऐप की file है, CA की नहीं। इसे "MD Automobile की file" वाले बटन से डालें।');
   const two = names.find(n => sheets[n].slice(0, 12).some(r => (r || []).some(x => /GSTIN\s+of\s+supplier/i.test(S(x))))); if (two) {
     const list = names.filter(n => /^b2b$/i.test(n.trim()) || n === two).slice(0, 1).flatMap(n => { const T = table(sheets[n], ['g', 't'], { g: /GSTIN\s+of\s+supplier/i, ok: /ITC\s+availab/i }); return T ? T.list.filter(x => GSTIN.test(S(x.g))).map(x => ({ gstin: S(x.g), name: S(x.n), no: S(x.no), d: dayOf(x.d), t: N(x.t), i: N(x.i), c: N(x.c), s: N(x.s), ok: !/^no/i.test(S(x.ok)) })) : []; }), per = names.flatMap(n => sheets[n].slice(0, 12)).map(r => (r || []).map(S).join(' ')).join('\n');
     if (!list.length) throw bad('GSTR-2B की file है, पर B2B sheet में कोई bill नहीं मिला।'); const fp = periodOf(per); return { kind: 'r2b', gstin: g, fp, q: qOfFp(fp), data: { from: 'xlsx', list } };
