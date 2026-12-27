@@ -333,6 +333,15 @@ export default function DataImportCenter({ user }) {
             </div>
           </div>
         </>)}
+        {isAdmin && (
+          <div style={{ ...box, marginTop:16 }}>
+            <p style={{ margin:'0 0 4px', fontSize:16, fontWeight:900 }}>📸 पक्के बिल, GST, ITR, बैंक</p>
+            <p style={{ margin:'0 0 10px', fontSize:12.5, lineHeight:1.65, color:C.muted }}>इनके अपने पेज हैं। वहाँ हर काग़ज़ का अलग बटन है और लिखा है कि वह कहाँ से उतरेगा।</p>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))', gap:9 }}>
+              {[['/bills', '📸 ख़रीद के बिल'], ['/gst?go=form', '🧾 GSTR-1, 3B, 2B'], ['/itr?go=docs', '📘 ITR के काग़ज़'], ['/my-business?tab=loan', '🏦 बैंक स्टेटमेंट']].map(([to, t]) => <button key={to} type="button" onClick={() => nav(to)} style={{ padding:12, background:'transparent', border:`1px solid ${C.border}`, borderRadius:12, color:'#e2e8f0', fontWeight:800, fontSize:14, cursor:'pointer' }}>{t} ›</button>)}
+            </div>
+          </div>
+        )}
         {sur && <Suspense fallback={null}><SuranaImport close={() => setSur(false)} done={async () => {}}/></Suspense>}
 
         {isAdmin && (

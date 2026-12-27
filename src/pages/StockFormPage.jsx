@@ -83,6 +83,7 @@ export default function StockFormPage({ user, kind = 'parts' }) {
   const line1 = c => ({ border: `1px solid ${c}` }), auto = r.st === 'old' ? { background: '#f0fdf4', ...line1('#bbf7d0') } : {}, off = !r.st, small = { fontSize: 12.5, color: C.sub }, x = v => rs(v);
   return (
     <Page {...head}>
+      {owner && !inDock && <button type="button" onClick={() => go(`/bills?kind=${kind}`)} style={{ ...btn('#fff', '#1e40af', '#93c5fd'), width: '100%', marginBottom: 10, padding: '11px 12px', textAlign: 'left' }}>📸 पक्का बिल है? उसकी फ़ोटो डालें, ऐप पढ़कर entry कर देगा ›</button>}
       <form onSubmit={save} style={{ ...card, padding: '12px 12px 4px' }}>
         <div style={{ marginRight: inDock || window.innerWidth > 900 ? 0 : 56 }}>
           <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4 }}>किसका माल है</div>

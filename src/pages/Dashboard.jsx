@@ -177,12 +177,13 @@ function AllLine({ ready }) {
   useEffect(() => { if (!ready) return undefined; let on = true; apiFetch('/api/my-book/line').then(v => { if (on) { setT(v); store.set(KEY, v); } }).catch(() => {}); return () => { on = false; }; }, [ready]);
   if (!t?.need) return null;
   const left = [!t.need.md && 'MD Automobile', !t.need.fin && 'फ़ाइनेंस', !t.need.loans && 'लोन'].filter(Boolean), has = t.biz !== null, word = v => (v < 0 ? 'घाटा' : 'मुनाफ़ा'), who = left.length === 3 ? 'VP Honda में' : left.length ? 'जितना जुड़ा है उसमें' : 'सब मिलाकर धंधे में';
-  return (
-    <button type="button" onClick={() => nav('/my-business')} style={{ ...btn(!has ? C.navy : t.biz < 0 ? '#b91c1c' : '#0f6b3c'), width: '100%', textAlign: 'left', marginBottom: 10, padding: '11px 14px', lineHeight: 1.45 }}>
+  return (<>
+    <button type="button" onClick={() => nav('/my-business')} style={{ ...btn(!has ? C.navy : t.biz < 0 ? '#b91c1c' : '#0f6b3c'), width: '100%', textAlign: 'left', marginBottom: 8, padding: '11px 14px', lineHeight: 1.45 }}>
       <span style={{ fontSize: 15.5 }}>💼 {has ? `${monL(t.m)}: ${who} ${word(t.biz)} ${money(Math.abs(t.biz))}` : 'मेरा पूरा हिसाब: तीनों धंधे, लोन, पेंशन'}</span>
       <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{left.length ? `${left.join(', ')} जोड़ना बाक़ी है →` : has ? `इस साल अब तक ${word(t.tot)} ${money(Math.abs(t.tot))}, ${t.all} में से ${t.good} महीने फ़ायदे में →` : 'दबाकर देखें →'}</span>
     </button>
-  );
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(104px,1fr))', gap: 8, marginBottom: 10 }}>{[['/my-business?tab=loan', '🏦 खाते, लोन'], ['/my-business?tab=month', '📆 हर महीना'], ['/gst', '🧾 GST'], ['/itr', '📘 ITR'], ['/bills', '📸 पक्के बिल'], ['/my-business?tab=match', '✅ मिलान']].map(([k, l]) => <button key={k} type="button" onClick={() => nav(k)} style={{ ...btn('#fff', C.ink, C.line), padding: '10px 6px', fontSize: 13.5 }}>{l}</button>)}</div>
+  </>);
 }
 function Profit({ d, x, user }) {
   const [book, setBook] = useState(false), [cost, setCost] = useState(false), when = d.label?.includes('|') ? `${monL(d.label.slice(0, 7))} – ${monL(d.label.slice(8))}` : monL(d.label);

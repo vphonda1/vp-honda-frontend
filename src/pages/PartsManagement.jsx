@@ -67,6 +67,7 @@ export default function PartsManagement({ user }) {
             <button onClick={() => openForm('parts')} style={topBtn}>🔩 Parts की entry</button>
             <button onClick={() => openForm('acc')} style={topBtn}>🎁 Accessories</button>
             <button onClick={() => nav('/data-import')} style={topBtn}>📥 Excel / PDF से लाएँ</button>
+            {user?.role === 'admin' && <button onClick={() => nav('/bills')} style={topBtn}>📸 पक्के बिल</button>}
             {!isAdmin && <button onClick={async () => { if (await checkOwner(prompt('Admin Password:'))) setIsAdmin(true); }} style={topBtn}>🔒 मालिक</button>}
           </div>
         </div>
