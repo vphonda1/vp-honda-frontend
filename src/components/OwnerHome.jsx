@@ -1,0 +1,52 @@
+// ════════════════════════════════════════════════════════════════════════════
+// components/OwnerHome.jsx — 🏠 "मेरा पूरा हिसाब" का पहला पन्ना: बड़े बटन, हर एक पर अभी का हाल; और एक table में क्या डालना है, CA को क्या गया 🆕   (pages/OwnerBookPage.jsx)
+// ════════════════════════════════════════════════════════════════════════════
+// आँकड़े: GET /api/my-book (पेज से), /api/my-book/match (बाक़ी और ग़लतियाँ), /api/ca-report (CA को क्या भेजा). बाक़ी दोनों पीछे से आते हैं, पन्ना पहले खुल जाता है.
+// ════════════════════════════════════════════════════════════════════════════
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiFetch } from '../utils/apiConfig';
+import { BAD, C, GOOD, Head, Months, btn, card, money, small } from './DashKit';
+import { UploadBox, WhichAcc } from './FileView';
+import JointAsk from './JointAsk';
+import { Summary } from './HowTo';
+import { dayHi, sentMap } from './SendBox';
+import { fyL, monthOf, rs, totalOf } from '../utils/ownerView';
+import { quarterOf } from '../utils/gstBase';
+import { qsOf, seedsOf, stmOf } from '../utils/docIn';
+
+const dmy = x => (x ? x.split('-').reverse().join('-') : ''), Box = ({ children, st }) => <section style={{ ...card, padding: 14, ...st }}>{children}</section>;
+function Tile({ i, t, v, s, c, bad, onClick, wide }) { return <button type="button" onClick={onClick} style={{ ...(wide ? { gridColumn: 'span 2' } : {}), display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', textAlign: 'left', background: '#fff', borderStyle: 'solid', borderWidth: '6px 1.5px 1.5px', borderColor: `${c} ${bad ? '#fca5a5' : '#e2e8f0'} ${bad ? '#fca5a5' : '#e2e8f0'}`, borderRadius: 15, padding: '11px 12px', cursor: 'pointer', font: 'inherit', color: C.ink, minWidth: 0, boxShadow: '0 5px 14px rgba(15,23,42,.08)' }}><div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.35 }}>{i} {t}</div><div style={{ fontSize: 17, fontWeight: 900, color: bad ? BAD : c, marginTop: 5, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{v}</div><div style={{ ...small, lineHeight: 1.4, marginTop: 2 }}>{s}</div><div style={{ color: C.blue, fontWeight: 900, fontSize: 13, marginTop: 'auto', paddingTop: 6 }}>खोलें ›</div></button>; }
+
+/** सारे खाते, लोन, OD, पेंशन एक नज़र में. दबाने पर पूरी डिटेल */
+function Glance({ d, go }) {
+  const st = x => (x.docs?.length ? `स्टेटमेंट ${dmy(x.docs[0].to)} तक` : '📥 स्टेटमेंट बाक़ी'), P = d.pensLog.at(-1), emi = d.loans.filter(l => l.k !== 'od'), od = d.loans.filter(l => l.k === 'od'), Row = ({ i, n, s, v, bad, warn }) => <button type="button" onClick={() => go('loan')} style={{ display: 'flex', gap: 9, alignItems: 'center', width: '100%', textAlign: 'left', background: 'none', border: 0, borderTop: `1px dashed ${C.line}`, padding: '9px 0', font: 'inherit', color: C.ink, cursor: 'pointer' }}><span style={{ fontSize: 18 }}>{i}</span><span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{n}</b><span style={{ display: 'block', ...small, color: warn ? '#b45309' : C.sub, lineHeight: 1.4 }}>{s}</span></span><b style={{ fontSize: 14.5, whiteSpace: 'nowrap', color: bad ? BAD : C.ink }}>{v}</b></button>;
+  return <Box><Head right={fyL(d.fy)}>🏦 खाते, लोन, OD, पेंशन</Head>
+    {d.acs.map(a => <Row key={a.id} i="🏦" n={`${a.n}${a.jt ? ' (जॉइंट)' : ''}${a.l4 ? ` …${a.l4}` : ''}`} s={st(a)} warn={!a.docs.length} v={a.bal === null ? '—' : rs(a.bal)} bad={a.bal < 0} />)}
+    {od.map(l => <Row key={l.id} i="💳" n={`${l.n}${l.l4 ? ` …${l.l4}` : ''}`} s={`निकाला हुआ${l.lim ? `, limit ${money(l.lim)}` : ''} · ${st(l.st)}`} warn={!l.st.docs.length} v={l.now.left ? rs(-l.now.left) : '—'} bad />)}
+    {emi.map(l => <Row key={l.id} i="📉" n={`${l.n}${l.l4 ? ` …${l.l4}` : ''}`} s={l.now.off ? 'पूरा हो गया' : `किस्त ${l.emi ? rs(l.emi) : 'नहीं भरी'}${l.now.next ? `, अगली ${dmy(l.now.next)}` : ''}${l.now.rest ? `, ${l.now.rest} बाक़ी` : ''}`} warn={!l.emi} v={l.now.left ? rs(-l.now.left) : '—'} bad />)}
+    {seedsOf(d).map(x => <Row key={x.sid} i={x.k === 'od' ? '💳' : '📉'} n={x.n} s="अभी नहीं भरा। स्टेटमेंट डालें या हाथ से भरें" warn v="भरें ›" />)}<Row i="🎖️" n="पेंशन" s={P ? `आख़िरी बार ${dmy(P.d)} को आई` : d.pens?.a ? 'हर महीने' : 'अभी नहीं भरी'} warn={!P && !d.pens?.a} v={P ? rs(P.v) : d.pens?.a ? rs(d.pens.a) : 'भरें ›'} /></Box>;
+}
+
+export default function OwnerHome({ d, go, reload, put, setM }) {
+  const nav = useNavigate(), [R, setR] = useState(null), [ca, setCa] = useState(null), key = [d.fy, d.tot.biz, d.need.stm?.n, d.loans.length, d.loose.length].join('|'); useEffect(() => { let on = true; apiFetch('/api/ca-report').then(x => on && setCa(x)).catch(() => {}); apiFetch(`/api/my-book/match?fy=${d.fy}`).then(x => on && setR(x)).catch(() => {}); return () => { on = false; }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const T = totalOf(d.rows.map(r => monthOf(r, 'all'))), live = d.rows.at(-1)?.live, S = stmOf(d), bad = R?.list.filter(x => x.lv === 'bad').length, wait = '⏳', cur = d.cur, qs = qsOf(d.fy).map(q => ({ q, x: quarterOf(q) })).filter(z => z.x.from.slice(0, 7) <= cur), filed = (q, k) => (ca?.filed || []).some(f => f.q === q && (f.kind === k || (k === 'r1' && f.kind === 'reg'))), over = z => z.x.to.slice(0, 7) < cur, past = qs.filter(over), done = past.reduce((s, z) => s + ['r1', 'r3b', 'r2b'].filter(k => filed(z.q, k)).length, 0), miss = R?.list.find(x => x.k === 'bmiss'), bk = R?.list.filter(x => x.g === 'buy' && x.lv === 'bad').length, itrY = +cur.slice(5, 7) >= 4 ? +cur.slice(0, 4) - 1 : +cur.slice(0, 4) - 2, itr = y => (ca?.filed || []).some(f => f.q === `FY${y}` && f.kind === 'ret'), Y = d.need.md ? null : d.mdYear, only = d.need.md || d.need.fin ? 'धंधे का' : 'VP Honda का';
+  return <>
+    <button type="button" onClick={() => go('month')} style={{ ...card, display: 'block', width: '100%', textAlign: 'left', font: 'inherit', cursor: 'pointer', padding: 15, background: T.p < 0 ? 'linear-gradient(135deg,#7f1d1d,#c62828)' : 'linear-gradient(135deg,#14532d,#15803d)', color: '#fff', border: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>{fyL(d.fy)} में {live ? 'अब तक ' : ''}{only} {T.p < 0 ? 'घाटा' : 'मुनाफ़ा'}</div><div style={{ fontSize: 35, fontWeight: 900, lineHeight: 1.25 }}>{rs(Math.abs(T.p))}</div><div style={{ fontSize: 14, lineHeight: 1.5 }}>कमाई {rs(T.in)} − ख़र्च {rs(T.out)} − ब्याज {rs(T.int)}<br />{T.up.n} महीने फ़ायदे में, {T.down.n} घाटे में{Y ? <><br />🛵 MD Automobile साल की file से: {Y.p < 0 ? 'घाटा' : 'मुनाफ़ा'} {rs(Math.abs(Y.p))}</> : ''}</div><div style={{ fontWeight: 900, fontSize: 13.5, marginTop: 6, textDecoration: 'underline' }}>हर महीने का स्टेटमेंट देखें ›</div></button>
+    <JointAsk d={d} put={put} /><WhichAcc d={d} onDone={reload} />
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(138px,1fr))', gap: 10, marginBottom: 12 }}>
+      <Tile i="📆" t="हर महीने का मुनाफ़ा, घाटा" v={`${T.up.n} फ़ायदे, ${T.down.n} घाटे`} s="VP Honda, MD Automobile अलग और साथ" c={GOOD} onClick={() => go('month')} />
+      <Tile i="🏦" t="खाते, लोन, पेंशन" v={`${S.n} / ${S.all} स्टेटमेंट`} s={d.need.loans ? 'हर खाते का अलग बटन और पूरी डिटेल' : 'लोन और OD अभी नहीं भरे'} c="#1e3a8a" bad={S.n < S.all} onClick={() => go('loan')} />
+      <Tile i="🧾" t="GST, हर 3 महीने" v={ca ? (past.length ? `${done} / ${past.length * 3} form डाले` : 'पहली तिमाही चल रही है') : wait} s="CA को भेजें, CA ने क्या दिखाया देखें" c="#0f766e" bad={!!ca && done < past.length * 3} onClick={() => nav('/gst')} />
+      <Tile i="📘" t="ITR, साल में एक बार" v={ca ? (itr(itrY) ? `${fyL(itrY)} की ITR डाल दी` : `${fyL(itrY)} की ITR नहीं डाली`) : wait} s="काग़ज़, CA को भेजना, क्या दिखाया" c="#3730a3" bad={!!ca && !itr(itrY)} onClick={() => nav('/itr')} />
+      <Tile i="📸" t="पक्के बिल" v={!R ? wait : miss ? `${miss.t.split(' ')[0]} ख़रीद का बिल बाक़ी` : bk ? 'कुछ बिल नहीं मिलते' : 'सब बिल आ गए'} s="फ़ोटो डालें, Excel से मिलान" c="#1d4ed8" bad={!!miss || !!bk} onClick={() => nav('/bills')} />
+      <Tile i="✅" t="आपस में मिलान" v={!R ? wait : bad ? `${bad} जगह ग़लती` : R.list.some(x => x.lv === 'wait') ? 'कुछ file बाक़ी' : 'सब मिलता है'} s="bill, Excel, GST, बैंक, लोन" c="#b45309" bad={!!bad} onClick={() => go('match')} />
+      <Tile i="🔗" t="MD Automobile, फ़ाइनेंस" v={d.need.md && d.need.fin ? 'दोनों जुड़े हैं' : !d.need.md && !d.need.fin ? 'अभी नहीं जुड़े' : d.need.md ? 'फ़ाइनेंस बाक़ी' : 'MD Automobile बाक़ी'} s="ऐप जोड़ें या हाथ से लिखें" c="#7c3aed" bad={!d.need.md || !d.need.fin} onClick={() => go('link')} wide /></div>
+    <Box><Head right={fyL(d.fy)}>📋 एक नज़र में: क्या डालना है, CA को क्या गया</Head><Summary go={to => (to[0] === '/' ? nav(to) : go(to))} rows={[
+      { i: '🏦', t: 'बैंक, OD, लोन के स्टेटमेंट', st: S.n >= S.all && S.all ? 'ok' : S.n ? 'part' : 'no', v: `${S.n} / ${S.all}`, sent: null, to: 'loan' }, ...(R ? [{ i: '📸', t: 'ख़रीद के पक्के बिल', st: miss ? 'part' : 'ok', v: miss ? `${miss.t.split(' ')[0]} बाक़ी` : 'सब आ गए', sent: null, to: '/bills' }] : []), ...qs.map(z => { const k = ['other', 'r1', 'r3b', 'r2b'].filter(x => filed(z.q, x)).length, s = [...sentMap(ca?.sent, 'gst', z.q).values()].at(-1); return { i: '🧾', t: `GST ${z.x.hi}`, s: 'MD file, GSTR-1, 3B, 2B', st: k === 4 ? 'ok' : !over(z) ? 'off' : k ? 'part' : 'no', v: over(z) ? `${k} / 4` : 'चल रही है', sent: s ? dayHi(s) : over(z) ? '' : null, to: `/gst?q=${z.q}` }; }).reverse(),
+      ...[d.fy, d.fy - 1].filter(y => y >= 2024).map(y => { const s = [...sentMap(ca?.sent, 'itr', `FY${y}`).values()].at(-1), run = `${y + 1}-04` > cur; return { i: '📘', t: `ITR ${fyL(y)}`, s: 'CA की भरी हुई ITR', st: itr(y) ? 'ok' : run ? 'off' : 'no', v: itr(y) ? 'डाल दी' : run ? 'साल चल रहा है' : 'नहीं डाली', sent: s ? dayHi(s) : run ? null : '', to: `/itr?fy=${y}` }; })]} /></Box>
+    <Box st={{ background: '#f0fdfa', borderColor: '#5eead4' }}><UploadBox label="📥 कोई भी काग़ज़ यहाँ डालें" sub="बैंक, OD, लोन का स्टेटमेंट, GSTR-1, GSTR-3B, भरी हुई ITR, MD Automobile की file, Form 16। ऐप ख़ुद पहचानकर सही जगह रखता है।" opts={{ fy: d.fy }} onDone={reload} /></Box>
+    <Box><Head right="महीने पर दबाएँ">📈 हर महीने मुनाफ़ा या घाटा</Head><Months data={d.rows.map(x => ({ k: x.m, v: x.biz || 0 }))} sign h={120} series={[{ k: 'v', l: 'मुनाफ़ा', cash: true }]} onPick={k => { setM(k); go('month'); }} /><button type="button" onClick={() => go('month')} style={{ ...btn(C.navy), width: '100%', padding: 12, marginTop: 10 }}>📆 पूरा स्टेटमेंट, VP Honda और MD अलग-अलग ›</button></Box>
+    <Glance d={d} go={go} />
+  </>;
+}

@@ -40,10 +40,10 @@ function Item({ i, g, on, go, dark }) {
 /** computer पर एक हिस्सा: ऊपर ले जाएँ या दबाएँ, नीचे उसके सारे पन्ने */
 function Group({ g, at, open, setOpen, end }) {
   const on = at?.g.id === g.id, is = open === g.id, wide = g.items.length > 4;
-  if (g.items.length === 1) return <Link to={g.items[0].path} className={`vp-gb${on ? ' on' : ''}`}><span>{g.icon}</span>{g.items[0].label}</Link>;
+  if (g.items.length === 1) return <Link to={g.items[0].path} className={`vp-gb${on ? ' on' : ''}`}><span className="vp-gi">{g.icon}</span>{g.items[0].label}</Link>;
   return (
     <div style={{ position: 'relative' }} onMouseEnter={() => setOpen(g.id)} onMouseLeave={() => setOpen(null)}>
-      <button type="button" aria-haspopup="true" aria-expanded={is} onClick={() => setOpen(g.id)} className={`vp-gb${on ? ' on' : ''}${is ? ' is' : ''}`}><span>{g.icon}</span>{g.label}<ChevronDown size={13} style={{ transform: is ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} /></button>
+      <button type="button" aria-haspopup="true" aria-expanded={is} onClick={() => setOpen(g.id)} className={`vp-gb${on ? ' on' : ''}${is ? ' is' : ''}`}><span className="vp-gi">{g.icon}</span>{g.label}<ChevronDown size={13} className="vp-ch" style={{ transform: is ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} /></button>
       {is && <div style={{ position: 'absolute', top: '100%', [end ? 'right' : 'left']: 0, paddingTop: 9, zIndex: 9999 }}>
         <div style={{ background: '#fff', borderRadius: 18, border: '1px solid #e2e8f0', boxShadow: '0 24px 60px rgba(15,23,42,.34)', padding: 10, width: wide ? 500 : 268 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 8px 8px', fontWeight: 900, fontSize: 13, color: g.color }}><span style={{ width: 22, height: 4, borderRadius: 4, background: g.color }} />{g.label}</div>
@@ -150,7 +150,7 @@ export default function Navbar({ user, onLogout }) {
 
   return (
     <>
-      <style>{`.vp-gb{display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:11px;font-size:13px;font-weight:800;white-space:nowrap;color:#fff;text-decoration:none;background:transparent;border:0;cursor:pointer;transition:background .15s}.vp-gb:hover,.vp-gb.is{background:rgba(255,255,255,.17)}.vp-gb.on{background:#fff;color:#b3000f;box-shadow:inset 0 -2px 0 rgba(15,23,42,.14),0 3px 10px rgba(0,0,0,.25)}.vp-mi:not([aria-current]):hover{background:#f1f5f9!important}.vp-strip{scrollbar-width:none}.vp-strip::-webkit-scrollbar{display:none}@media print{.vp-strip{display:none!important}}`}</style>
+      <style>{`.vp-gb{display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:11px;font-size:13px;font-weight:800;white-space:nowrap;color:#fff;text-decoration:none;background:transparent;border:0;cursor:pointer;transition:background .15s}.vp-gb:hover,.vp-gb.is{background:rgba(255,255,255,.17)}.vp-gb.on{background:#fff;color:#b3000f;box-shadow:inset 0 -2px 0 rgba(15,23,42,.14),0 3px 10px rgba(0,0,0,.25)}.vp-mi:not([aria-current]):hover{background:#f1f5f9!important}.vp-strip{scrollbar-width:none}.vp-strip::-webkit-scrollbar{display:none}@media print{.vp-strip{display:none!important}}@media(max-width:1479px){.vp-gb{padding:7px 9px}.vp-gi{display:none}}@media(max-width:1239px){.vp-gb{padding:7px 7px;font-size:12.5px}.vp-ch{display:none}}`}</style>
       <nav className="sticky top-0 z-50" style={{ background: HEAD, boxShadow: '0 4px 18px rgba(15,23,42,.35)' }}>
         <div className="max-w-full mx-auto px-3">
           <div className="flex justify-between items-center h-12">
@@ -159,7 +159,7 @@ export default function Navbar({ user, onLogout }) {
               <span className="text-white font-black text-sm">VP Honda</span>
             </Link>
 
-            {/* computer: होम + 6 हिस्से */}
+            {/* computer: होम + 9 हिस्से. कम चौड़ी स्क्रीन पर चिह्न और तीर हट जाते हैं (नीचे की style) */}
             <div className="hidden lg:flex items-center gap-1 flex-1 mx-4">
               {groups.length > 0 && <Link to="/dashboard" className={`vp-gb${home ? ' on' : ''}`}><Home size={15} />होम</Link>}
               {groups.map((g, n) => <Group key={g.id} g={g} at={at} open={drop} setOpen={setDrop} end={n > 4} />)}

@@ -6,6 +6,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { b3, cardLook, fldLook } from '../utils/ui3d';      // 🆕 3D बटन
 import { lazy, Suspense, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { fmtMonth, fmtFull, nextMonth, rs } from '../utils/salaryLedger';
 import { esc, inr, openPrint, header } from '../utils/salaryPrint';
@@ -64,7 +65,7 @@ export function ExpenseForm({ init = {}, places, today, busy, run }) {
 }
 
 export default function ExpenseTab({ books, expenses, today, onAdd, onEdit, reload }) {
-  const [mk, setMk] = useState(today.slice(0, 7));
+  const nav = useNavigate(), [mk, setMk] = useState(today.slice(0, 7));
   const [openCat, setOpenCat] = useState('');
   const [err, setErr] = useState('');
   const rents = books.filter(L => L.e.type === 'rent');
@@ -125,6 +126,7 @@ ${usedCats.map(([c, , l]) => `<tr><td>${l}</td>${last6.map(k => `<td class="r">$
           <button onClick={() => onAdd({ month: mk })} style={{ ...btn(C.green), flex: 1.6, fontSize: 14.5 }}>➕ ख़र्च जोड़ें</button>
           <button onClick={print} style={{ ...btn(C.navy), flex: 1 }}>🖨️ PDF</button>
         </div>
+        <button type="button" onClick={() => nav('/bills?kind=cost')} style={{ ...btn('#fff', '#92400e', '#fcd34d'), width: '100%', marginTop: 8 }}>📸 पक्का बिल है? फ़ोटो यहाँ डालें, CA को वही जाता है ›</button>
       </div>
 
       <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
