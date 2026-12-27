@@ -6,6 +6,7 @@
 //   <Doc …/>                              काग़ज़ की एक पंक्ति: देखें, भेजें, हटाएँ, चुनें
 // ════════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { C, btn, card, chip, fld } from './EntryKit';
 import { BAD, GOOD, small } from './DashKit';
 import { askPw, getFile, seedsOf, takeFiles, tidy } from '../utils/docIn';
@@ -18,12 +19,12 @@ const ACCEPT = '.pdf,.xlsx,.xls,.xlsm,.csv,.txt,.json,.zip,application/pdf,image
 
 /** opts = utils/docIn.js takeFiles वाले. onDone({ msgs, d, fy }) */
 export function UploadBox({ label, sub, color = '#0f766e', fg, bd, opts, onDone, thin, mini, accept = ACCEPT, disabled }) {
-  const ref = useRef(null), [busy, setBusy] = useState(false), [msgs, setMsgs] = useState([]);
-  const go = async e => { const l = [...e.target.files]; e.target.value = ''; if (!l.length) return; setBusy(true); const r = await takeFiles(l, { ...opts, onStep: setMsgs }).catch(x => ({ msgs: [['⚠️', x.message]] })); setMsgs(r.msgs); setBusy(false); onDone?.(r); };
+  const ref = useRef(null), nav = useNavigate(), [busy, setBusy] = useState(false), [msgs, setMsgs] = useState([]), [bills, setBills] = useState(0);
+  const go = async e => { const l = [...e.target.files]; e.target.value = ''; if (!l.length) return; setBusy(true); const r = await takeFiles(l, { ...opts, onStep: setMsgs }).catch(x => ({ msgs: [['⚠️', x.message]] })); setMsgs(r.msgs); setBills(r.bills || 0); setBusy(false); onDone?.(r); };
   return <div style={{ minWidth: 0, flex: thin ? '1 1 auto' : undefined }}>
     <button type="button" disabled={busy || disabled} onClick={() => ref.current?.click()} style={{ ...btn(color, fg || '#fff', bd), width: mini ? 'auto' : '100%', padding: mini ? '7px 11px' : thin ? '9px 12px' : 14, fontSize: mini ? 13 : thin ? 13.5 : 16 }}>{busy ? '⏳ पढ़ी जा रही है…' : label}</button><input ref={ref} type="file" accept={accept} multiple aria-label={typeof label === 'string' ? label.replace(/^\S+ /, '') : 'file डालें'} onChange={go} style={{ display: 'none' }} />
     {sub && <div style={{ ...small, marginTop: 6, lineHeight: 1.5 }}>{sub}</div>}
-    {msgs.length > 0 && <div role="status" style={{ marginTop: 8, background: '#fff', border: `1px solid ${C.line}`, borderRadius: 10, padding: '7px 10px' }}>{msgs.map(([i, t], k) => <div key={k} style={{ fontSize: 13.5, fontWeight: 700, padding: '3px 0', color: i === '⚠️' ? BAD : C.ink, overflowWrap: 'anywhere', lineHeight: 1.45 }}>{i} {t}</div>)}</div>}
+    {msgs.length > 0 && <div role="status" style={{ marginTop: 8, background: '#fff', border: `1px solid ${C.line}`, borderRadius: 10, padding: '7px 10px' }}>{msgs.map(([i, t], k) => <div key={k} style={{ fontSize: 13.5, fontWeight: 700, padding: '3px 0', color: i === '⚠️' ? BAD : C.ink, overflowWrap: 'anywhere', lineHeight: 1.45 }}>{i} {t}</div>)}{bills > 0 && !busy && <button type="button" onClick={() => nav('/bills')} style={{ ...btn('#1d4ed8'), width: '100%', padding: 12, fontSize: 15, margin: '6px 0 4px' }}>📸 {bills === 1 ? 'यह बिल' : `ये ${bills} बिल`} "पक्के बिल" में खोलें ›</button>}</div>}
   </div>;
 }
 
