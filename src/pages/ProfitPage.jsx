@@ -58,7 +58,7 @@ function Result({ d, nav, go }) {
       <Box><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: '4px 22px' }}><div><Head right={money(d.income.reduce((t, x) => t + x.v, 0))}>💰 कमाई कहाँ से</Head><Bars rows={d.income} val={money} /></div><div><Head right={money(d.spend.reduce((t, x) => t + x.v, 0))}>💸 पैसा कहाँ गया</Head><Bars color={ORANGE} rows={d.spend} val={money} /></div></div></Box>
       {d.note.length > 0 && <Box st={{ background: '#fffaf0', borderColor: '#fcd34d' }}><Head>⚠️ यह देख लें, तब हिसाब और पक्का होगा</Head>{d.note.map(x => <div key={x.t} style={{ padding: '9px 0', borderTop: '1px solid #fde68a' }}><b style={{ fontSize: 14.5 }}>{x.t}</b><div style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.s}</div>{x.to && <button type="button" onClick={() => nav(x.to)} style={{ ...btn('#fff', C.ink, '#fcd34d'), padding: '6px 12px', fontSize: 13, marginTop: 6 }}>खोलें →</button>}</div>)}</Box>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => go('have')} style={btn(C.navy)}>📦 बचा सामान देखें</button><button type="button" onClick={() => nav('/dashboard?open=profit')} style={btn('#fff', C.ink, '#cbd5e1')}>Excel वाला P&L →</button></div>
-      <p style={{ ...small, marginTop: 10 }}>यह दुकान चलाने के लिए हिसाब है। GST, Income Tax, बैंक ब्याज और बैंक में रखा पैसा इसमें नहीं है, उनके लिए CA से मिलाएँ।</p>
+      <p style={{ ...small, marginTop: 10 }}>यह दुकान चलाने के लिए हिसाब है। GST, Income Tax, बैंक ब्याज और बैंक में रखा पैसा इसमें नहीं है। लोन और OD का ब्याज "💼 मेरा पूरा हिसाब" में घटता है।</p>
     </>
   );
 }
@@ -117,6 +117,7 @@ export default function ProfitPage() {
   return (
     <Page icon="💹" title="असली मुनाफ़ा" sub="दुकान सच में कितना कमा रही है, और आपके पास क्या-क्या है" color="#15803d" max={920} right={<button type="button" onClick={load} style={topBtn}>🔄 ताज़ा करें</button>}>
       <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} style={chip(tab === k)}>{l}</button>)}</div>
+      <button type="button" onClick={() => nav('/my-business')} style={{ ...btn('#0f5132'), width: '100%', textAlign: 'left', marginBottom: 12, padding: '11px 14px', fontSize: 14, lineHeight: 1.4 }}>💼 MD Automobile, फ़ाइनेंस, लोन और पेंशन मिलाकर देखें ›</button>
       {err && <div role="alert" style={{ ...card, color: '#b91c1c', background: '#fef2f2', borderColor: '#fecaca', fontWeight: 700 }}>⚠️ {err}</div>}
       {!d && !err && <Box><None>⏳ हिसाब बन रहा है…</None></Box>}
       {d?.none && <Box><b>अभी कोई महीना नहीं आया।</b><p style={small}>इंपोर्ट केंद्र में Excel एक बार चुनें, हिसाब यहीं बन जाएगा।</p><button type="button" onClick={() => nav('/data-import')} style={btn(C.green)}>📥 इंपोर्ट केंद्र</button></Box>}

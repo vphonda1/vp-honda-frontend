@@ -171,6 +171,19 @@ function RealLine({ range }) {
   const [a, b = a] = String(range || '').split('|'), l = t.months.filter(m => !a || (m.k >= a && m.k <= b)), v = l.reduce((s, m) => s + m.real, 0); if (!l.length) return null;
   return <button type="button" onClick={() => nav('/profit')} style={{ ...btn(v < 0 ? '#b91c1c' : '#15803d'), width: '100%', textAlign: 'left', marginBottom: 12, padding: '11px 14px', lineHeight: 1.45 }}><span style={{ fontSize: 15 }}>💹 इसी समय का असली {v < 0 ? 'घाटा' : 'मुनाफ़ा'}: {money(Math.abs(v))}</span><span style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>ऊपर Excel का है। इसमें बचा सामान, पुरानी गाड़ी और दोहरी कटौती ठीक की है। दबाकर देखें →</span></button>;
 }
+/** 🆕 💼 तीनों धंधे, लोन, पेंशन मिलाकर: "मेरा पूरा हिसाब" का नतीजा, सबसे ऊपर. पहले पिछला याद रखा, फिर पूरा पन्ना आने के बाद नया */
+function AllLine({ ready }) {
+  const KEY = 'vp_home_sab', nav = useNavigate(), [t, setT] = useState(() => store.get(KEY));
+  useEffect(() => { if (!ready) return undefined; let on = true; apiFetch('/api/my-book/line').then(v => { if (on) { setT(v); store.set(KEY, v); } }).catch(() => {}); return () => { on = false; }; }, [ready]);
+  if (!t?.need) return null;
+  const left = [!t.need.md && 'MD Automobile', !t.need.fin && 'फ़ाइनेंस', !t.need.loans && 'लोन'].filter(Boolean), has = t.biz !== null, word = v => (v < 0 ? 'घाटा' : 'मुनाफ़ा'), who = left.length === 3 ? 'VP Honda में' : left.length ? 'जितना जुड़ा है उसमें' : 'सब मिलाकर धंधे में';
+  return (
+    <button type="button" onClick={() => nav('/my-business')} style={{ ...btn(!has ? C.navy : t.biz < 0 ? '#b91c1c' : '#0f6b3c'), width: '100%', textAlign: 'left', marginBottom: 10, padding: '11px 14px', lineHeight: 1.45 }}>
+      <span style={{ fontSize: 15.5 }}>💼 {has ? `${monL(t.m)}: ${who} ${word(t.biz)} ${money(Math.abs(t.biz))}` : 'मेरा पूरा हिसाब: तीनों धंधे, लोन, पेंशन'}</span>
+      <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{left.length ? `${left.join(', ')} जोड़ना बाक़ी है →` : has ? `इस साल अब तक ${word(t.tot)} ${money(Math.abs(t.tot))}, ${t.all} में से ${t.good} महीने फ़ायदे में →` : 'दबाकर देखें →'}</span>
+    </button>
+  );
+}
 function Profit({ d, x, user }) {
   const [book, setBook] = useState(false), [cost, setCost] = useState(false), when = d.label?.includes('|') ? `${monL(d.label.slice(0, 7))} – ${monL(d.label.slice(8))}` : monL(d.label);
   if (d.none) return <><None>P&L अभी नहीं आया। इंपोर्ट केंद्र से Excel की Summary लाएँ, फिर हर महीना यहीं दिखेगा।</None><Went d={d.went} x={x} /><Acts><Go to="/data-import">📥 इंपोर्ट केंद्र</Go></Acts></>;
@@ -379,6 +392,7 @@ export default function Dashboard({ user }) {
         {x?.miss?.length > 0 && <div style={{ ...card, background: '#fffbeb', borderColor: '#fcd34d', padding: '8px 12px', fontSize: 13.5 }}>इनका हिसाब अभी नहीं आया: {x.miss.join(', ')}। थोड़ी देर में 🔄 दबाएँ।</div>}
         {!x && !err && <div style={{ ...card, textAlign: 'center', padding: 40 }}><b>पूरे ऐप का हिसाब आ रहा है…</b><div style={{ ...small, marginTop: 4 }}>सर्वर सोया हो तो पहली बार आधा मिनट लग सकता है।</div></div>}
 
+        {owner && x && <AllLine ready={!x.stale} />}
         {x && <>
           {/* ── किस समय का ── */}
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 0 6px' }} role="group" aria-label="किस समय का हिसाब">
