@@ -99,6 +99,7 @@ const TeamChat                   = lazy(() => import('./pages/TeamChat'));
 const MeetingRoom                = lazy(() => import('./pages/MeetingRoom'));            // 🆕 🎥
 const BirthdayPage               = lazy(() => import('./pages/BirthdayPage'));           // 🆕 🎂
 const EwPage                     = lazy(() => import('./pages/EwPage'));                   // 🆕 🛡️ EW: कौन सी policy किसकी
+const CaReportPage               = lazy(() => import('./pages/CaReportPage'));             // 🆕 🧾 CA को तिमाही की GST रिपोर्ट
 const SuranaPage                 = lazy(() => import('./pages/SuranaPage'));               // 🆕 🤝 सुराना का Statement ↔ अपना Ledger
 const DataImportCenter           = lazy(() => import('./pages/DataImportCenter'));   // 🆕 एक जगह से सारे Excel import
 const ReportsPage                = lazy(() => import('./pages/ReportsPage'));   // 🆕 🩺 क्या ख़राबी है + ⚙️ सारी सेटिंग्स + 🧰 औज़ार
@@ -420,6 +421,7 @@ export default function App() {
               <Route path="/ew"        element={<EwPage />} />   {/* 🆕 🛡️ Extended Warranty */}
 
               {/* रिपोर्ट व प्रबंधन — सिर्फ़ admin */}
+              <Route path="/ca-report"       element={<AdminOnly user={user}><CaReportPage /></AdminOnly>} />   {/* 🆕 🧾 CA को GST रिपोर्ट */}
               <Route path="/surana"          element={<AdminOnly user={user}><SuranaPage /></AdminOnly>} />   {/* 🆕 🤝 सुराना मिलान */}
               <Route path="/reports"         element={<AdminOnly user={user}><ReportsPage user={user} /></AdminOnly>} />
               <Route path="/settings"        element={<Navigate to="/reports?tab=set" replace />} />
