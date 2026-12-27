@@ -17,7 +17,7 @@ const TD = new TextDecoder(), TE = new TextEncoder();
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 const pipe = async (b, S) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(S)).arrayBuffer());
-function openZip(buf) {
+export function openZip(buf) {
   const b = new Uint8Array(buf), d = new DataView(b.buffer, b.byteOffset, b.byteLength); let e = b.length - 22; while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('यह Excel file (.xlsm / .xlsx) नहीं है।');
   const n = d.getUint16(e + 10, true), list = []; let p = d.getUint32(e + 16, true);
   for (let i = 0; i < n; i++) {
