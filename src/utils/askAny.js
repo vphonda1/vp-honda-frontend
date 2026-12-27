@@ -191,6 +191,11 @@ async function demandCard(hit, x) {
   return { role: 'bot', kind: 'page', page, say, ...(open || base === PHOTO ? { go: link } : {}) };
 }
 
+// 🆕 💼 मालिक के अपने लोन, तीनों धंधे वाले जवाब कब नहीं देने: ग्राहक की किस्त, सिर्फ़ इसी दुकान का मुनाफ़ा, या पूछने वाला स्टाफ़ हो
+const notMine = (t, owner) => !owner || / (ग्राहक|ग्राहकों|customer|किसकी|किसका|किनकी|किसने|किस किस) /.test(t)
+  || (/ (किस्त|किश्त|kist|emi|ईएमआई) /.test(t) && !/ (लोन|loan|od|ओडी|होम|home|टर्म|term|पर्सनल|personal|मेरी|मेरा|मेरे|अपनी|अपना|अपने|meri|mera|mere|apni|apna|apne|खर्च|ख़र्च|खर्चा|kharcha|kharch) /.test(t))
+  || (/ (दुकान|दुकानों|dukan|shop) /.test(t) && !/ (दोनों|तीनों|सब|मिलाकर|जोडकर|जोड़कर|साथ|md|एमडी|dono|sab|milakar) /.test(t));
+
 const qty0 = t => / (कितना|कितने|कितनी|kitna|kitne|kitni|कुल|किसका|किसकी|किसके|किससे|किसने|kiska|kiski|kisne) /.test(t);
 /** x = { path, acc, owner, get(path), ai?(q), guideOk(key), last: पिछला खुला ग्राहक 'cust:…' }  → एक संदेश (HelpAssistant दिखाता है). go हो तो पन्ना भी खुलता है */
 export async function askAny(raw, x) {
@@ -218,7 +223,7 @@ async function askCore(raw, x) {
   if (pg?.open) return { role: 'bot', kind: 'page', page: pg.p, go: pg.p.link, say: `${pg.p.name} खोल दिया।` };
 
   // 🆕 ❓ रोज़ का लिखा हुआ सवाल (utils/helpMore.js) → सीधा जवाब. "कितना / आज / किसका" जैसे आँकड़े वाले सवाल नीचे अपने रास्ते जाते हैं
-  const mo = bestMore(text), T0 = ` ${normalize(text)} `, why = / (कैसे|कैसी|कैसा|क्यों|kaise|kese|kyon|kyu|kyun|how|why|कहां|kahan|kaha|तरीका) /.test(T0) || / (करना|करनी|करने|लिखना|लिखनी|लिखें|लिखूं|डालना|डालनी|डालूं|बनाना|बनानी|बदलना|बदलनी|जोड़ना|जोड़नी|जोडना|जोडनी|भेजना|भेजनी|भेजें|दिलानी|हटाना|हटानी|निकालना|निकालनी|काटनी|देना|चाहिए|रखें|कट|करूं) /.test(T0) || / (गलत|बदल गया|बदल गई|दो बार|दोबारा|डबल|failed|error|नया|सफेद) /.test(T0) || / (नहीं|नही|nahi) (हो|आ|आई|आया|खुल|चल|लग|दिख|बन|मिल|कर|है|उठा|पहुंचा|ho|aa|aaya|khul|chal) /.test(T0) || / (क्या|kya) (है|होता|होती|हैं|करें|करूं|करना|hai|hota|hoti|kare) /.test(T0) || / (है|hai) (क्या|kya) /.test(T0), mine = e => (e.own && !x.owner ? locked('🔒 यह काम सिर्फ़ मालिक कर सकते हैं। उनसे कहें।') : { role: 'bot', kind: 'guide', answers: [moreAnswer(e), ...searchHelp(text, x.path).filter(a => (!a.guide || x.guideOk(a.guide)) && a.guide !== e.guide && (a.cover ?? 1) >= 0.8).slice(0, 1)], say: e.a });
+  const mo = (m => (m?.e.guide === 'owner-book' && notMine(` ${normalize(text)} `, x.owner) ? null : m))(bestMore(text)), T0 = ` ${normalize(text)} `, why = / (कैसे|कैसी|कैसा|क्यों|kaise|kese|kyon|kyu|kyun|how|why|कहां|kahan|kaha|तरीका) /.test(T0) || / (करना|करनी|करने|लिखना|लिखनी|लिखें|लिखूं|डालना|डालनी|डालूं|बनाना|बनानी|बदलना|बदलनी|जोड़ना|जोड़नी|जोडना|जोडनी|भेजना|भेजनी|भेजें|दिलानी|हटाना|हटानी|निकालना|निकालनी|काटनी|देना|चाहिए|रखें|कट|करूं) /.test(T0) || / (गलत|बदल गया|बदल गई|दो बार|दोबारा|डबल|failed|error|नया|सफेद) /.test(T0) || / (नहीं|नही|nahi) (हो|आ|आई|आया|खुल|चल|लग|दिख|बन|मिल|कर|है|उठा|पहुंचा|ho|aa|aaya|khul|chal) /.test(T0) || / (क्या|kya) (है|होता|होती|हैं|करें|करूं|करना|hai|hota|hoti|kare) /.test(T0) || / (है|hai) (क्या|kya) /.test(T0), mine = e => (e.own && !x.owner ? locked('🔒 यह काम सिर्फ़ मालिक कर सकते हैं। उनसे कहें।') : { role: 'bot', kind: 'guide', answers: [moreAnswer(e), ...searchHelp(text, x.path).filter(a => (!a.guide || x.guideOk(a.guide)) && a.guide !== e.guide && (a.cover ?? 1) >= 0.8).slice(0, 1)], say: e.a });
   const nm0 = mo && parseDataQuestion(text), who0 = nm0 && nm0.name && !nm0.name.split(' ').every(w => COMMON.has(w)) && new RegExp(` ${nm0.name} (का|की|के|को|ने|ka|ki|ke|ko|ne) `).test(T0);      // "महेश का बीमा कब…" = उसी ग्राहक का
   const qty = / (कितना|कितने|कितनी|kitna|kitne|kitni|कुल) /.test(T0) && !/ (कैसे|क्यों|कहां|कब|मिलती|मिलता|होती|होता|कटता|लगता|बजे|साल|km|kaise|kahan|hoti|hota) /.test(T0);      // "कितने हैं" = आँकड़ा चाहिए, तरीक़ा नहीं
   // 🆕 📄 घुमाकर पूछा: कौन सा पेज + क्या (कहाँ, कैसे, हटाना, PDF…). किसी ग्राहक का नाम, नंबर या "कितने" हो तो नहीं
@@ -230,6 +235,12 @@ async function askCore(raw, x) {
   // लिखा हुआ जवाब पहले, पर तभी जब वह उसी पेज और उसी काम का हो
   if (moOk && (!pageOk || mo.s >= 0.86 || (pageNamed(mo.e.q) === bp.p && (mo.s >= 0.78 || bestPage(mo.e.q)?.a === bp.a)) || !mo.e.ask.some(a => pageNamed(a)))) return mine(mo.e);
   if (pageOk) return asPage();
+  // 🆕 💼 "MD का मुनाफ़ा", "सब मिलाकर कितना बचा": सिर्फ़ VP Honda की रिपोर्ट नहीं, तीनों धंधों वाला पेज
+  if (x.owner && / (मुनाफा|मुनाफे|profit|प्रॉफिट|प्रोफिट|घाटा|loss|लॉस|कमाई|कमाया|नुकसान|बचा|बचत|munafa|ghata|kamai|nuksan) /.test(T0)) {
+    const to = / (md|एमडी|automobile|ऑटोमोबाइल|yakuza|याकूजा|metro|मेट्रो|तीनों|दोनों|मिलाकर|जोडकर|milakar) /.test(T0) ? ['/my-business', 'VP Honda, MD Automobile और फ़ाइनेंस का मुनाफ़ा, अलग-अलग और मिलाकर, इस पेज पर है।'] : / (vp|वीपी) /.test(T0) && !whenOf(text) ? ['/profit', 'VP Honda का महीने-वार असली मुनाफ़ा इस पेज पर है।'] : null;
+    if (to) return { role: 'bot', kind: 'page', page: PAGES.find(p => p.link === to[0]), say: to[1] };
+    if (/ (vp|वीपी) /.test(T0)) return askAny(text.replace(/(^|\s)(vp|वीपी)(\s+(honda|होंडा|हौंडा))?(\s+(का|की|के|में|ka|ki|ke|me|mein))?(?=\s|$)/i, ' '), x);      // "VP Honda का नवंबर का मुनाफ़ा" = नवंबर का मुनाफ़ा
+  }
 
   const dm = demandAsk(text); if (dm && x.acc) return demandCard(dm, x);      // 🆕 📝
 

@@ -3,7 +3,9 @@
 // own = सिर्फ़ मालिक. किस कर्मचारी को क्या दिखे, वह पहले की तरह utils/perms.js से.
 export const MENU = [
   { id: 'profit', icon: '💹', label: 'मुनाफ़ा', color: '#15803d', items: [
-    { icon: '💹', label: 'असली मुनाफ़ा', sub: 'घाटा या फ़ायदा, सही-सही', path: '/profit', own: 1 },
+    { icon: '💼', label: 'मेरा पूरा हिसाब', sub: 'तीनों धंधे, लोन, पेंशन', path: '/my-business', own: 1 },
+    { icon: '🏦', label: 'लोन, OD, पेंशन', sub: 'किस्त कब, कितना बाक़ी', path: '/my-business?tab=loan', own: 1 },
+    { icon: '💹', label: 'असली मुनाफ़ा', sub: 'सिर्फ़ VP Honda का', path: '/profit', own: 1 },
     { icon: '📅', label: 'महीने-वार', sub: 'ग्राफ़ और पूरी टेबल', path: '/profit?tab=month', own: 1 },
     { icon: '📦', label: 'मेरे पास क्या है', sub: 'गाड़ी, parts, उधार', path: '/profit?tab=have', own: 1 },
     { icon: '🧾', label: 'ख़र्च', sub: 'किस पर कितना गया', path: '/profit?tab=cost', own: 1 },

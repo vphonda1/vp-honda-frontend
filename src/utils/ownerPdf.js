@@ -1,0 +1,42 @@
+// ════════════════════════════════════════════════════════════════════════════
+// utils/ownerPdf.js — 📄 "मेरा पूरा हिसाब" की PDF: चुना हुआ महीना, पूरा साल, और हर धंधा अलग-अलग 🆕
+// पंक्तियाँ और टेबल utils/ownerView.js से (पेज वाली ही). PDF: utils/domPdf.js, इसलिए सिर्फ़ table, रंगीन डिब्बे और अक्षर.
+// ════════════════════════════════════════════════════════════════════════════
+import { PDF_CSS, dmy, pdfTable } from './gstReport';
+import { htmlsToPdf } from './domPdf';
+import { VIEWS, colsOf, fyL, rowsOf, rs } from './ownerView';
+
+const ML = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'], ME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], monL = m => `${ML[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), RED = '#b91c1c', GREEN = '#15803d', word = v => (v < 0 ? 'घाटा' : 'मुनाफ़ा');
+const n = v => (typeof v === 'number' ? `<span${v < 0 ? ` style="color:${RED}"` : ''}>${v < 0 ? '-' : ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}</span>` : v), bold = v => `<b>${v}</b>`;
+const CSS = `${PDF_CSS}h1{color:#0f3d2e}h2{font-size:14px;margin:16px 0 5px;color:#0f3d2e}.top td{border:0;background:#0f3d2e;color:#fff;padding:12px 14px;vertical-align:middle}.kpi td{border:3px solid #fff;background:#f1f5f9;padding:8px 10px}.kpi b{font-size:17px}.st td{border-left:0;border-right:0}.sum td{background:#ecfdf5;font-weight:700;font-size:13px}.sum.neg td{background:#fef2f2}.mut{color:#64748b;font-size:10.5px}`;
+
+/** 12 महीनों का ग्राफ़: ऊपर मुनाफ़ा, नीचे घाटा */
+function chart(d, f, H = 120) {
+  const v = d.rows.map(r => f(r) ?? 0), max = Math.max(1, ...v), min = Math.min(0, ...v), up = max / (max - min) * H, W = 734 / v.length, bar = Math.min(38, W * 0.6);
+  return `<div style="position:relative;height:${H + 46}px;margin:4px 0 6px">${v.map((x, i) => { const h = Math.max(x ? 2 : 0, Math.abs(x) / (max - min) * H), top = 14 + (x < 0 ? up : up - h), l = i * W; return `<div style="position:absolute;left:${l + (W - bar) / 2}px;top:${top}px;width:${bar}px;height:${h}px;background:${x < 0 ? '#dc2626' : '#16a34a'}"></div><div style="position:absolute;left:${l}px;width:${W}px;top:${x < 0 ? top + h + 1 : top - 13}px;text-align:center;font-size:9px;color:${x < 0 ? RED : GREEN}">${x ? `${x < 0 ? '-' : ''}${Math.abs(Math.round(x)).toLocaleString('en-IN')}` : ''}</div><div style="position:absolute;left:${l}px;width:${W}px;top:${H + 30}px;text-align:center;font-size:9.5px;color:#334155">${ME[+d.rows[i].m.slice(5, 7) - 1]} ${d.rows[i].m.slice(2, 4)}${d.rows[i].live ? '*' : ''}</div>`; }).join('')}<div style="position:absolute;left:0;top:${14 + up}px;width:734px;height:1px;background:#475569"></div></div>`;
+}
+const tableOf = (view, d, w) => { const { cols, foot } = colsOf(view, d); return pdfTable(w, cols.map(([h], i) => [h, i ? 'r' : '']), d.rows.map(r => cols.map(([, f, main], i) => (i ? (main ? bold(n(f(r))) : n(f(r))) : `${ME[+r.m.slice(5, 7) - 1]} ${r.m.slice(0, 4)}${r.live ? ' *' : ''}`))), foot.map(n)); };
+
+/** हर हिस्सा अपने पन्ने से शुरू: 1 महीने का पर्चा · 2 पूरा साल, लोन, ध्यान दें · 3 VP Honda और MD अलग-अलग · 4 फ़ाइनेंस, पास में क्या है, देना कितना */
+export function ownerHtmls(d, m) {
+  const r = d.rows.find(x => x.m === m) || d.rows.at(-1), T = d.tot, L = rowsOf(r), on = d.loans.filter(l => !l.now.off), live = d.rows.at(-1)?.live, page = body => `<!DOCTYPE html><html lang="hi"><head><meta charset="UTF-8"><title>${fileName(r.m)}</title><style>${CSS}</style></head><body><div class="pg">${body}</div></body></html>`;
+  const one = (k, t, w) => (d.need[k] || (k === 'vp' && !d.noVp) ? `<h2 class="cut">${t}</h2>${chart(d, VIEWS.find(x => x[0] === k)[2], 88)}${tableOf(k, d, w)}` : '');
+  const kpi = [[`${fyL(d.fy)} ${live ? 'में अब तक' : 'में कुल'} ${word(T.biz)}`, T.biz], [`${monL(r.m)} ${r.biz !== null && r.biz < 0 ? 'का घाटा' : 'का मुनाफ़ा'}`, r.biz], ['धंधे का उधार बाक़ी', d.need.loans ? -d.debt.biz : null], ['हर महीने की किस्तें', d.need.loans ? -d.debt.emi : null]];
+  const list = (h, l) => (l.length ? pdfTable([72, 28], [[h], ['रक़म (₹)', 'r']], l.map(x => [esc(x.l) + (x.own ? ' (घर, पर्सनल)' : ''), n(x.v)]), ['जोड़', n(l.reduce((s, x) => s + x.v, 0))]) : '');
+  const p1 = `<table class="top"><tr><td style="width:62%"><div style="font-size:20px;font-weight:700">मेरा पूरा हिसाब</div><div style="font-size:12px">VP Honda + MD Automobile + फ़ाइनेंस, लोन और पेंशन समेत</div></td><td class="r"><div style="font-size:16px;font-weight:700">${monL(r.m)}</div><div style="font-size:11px">${dmy(d.today)} को बनी${r.live ? ' (महीना अधूरा)' : ''}</div></td></tr></table>
+<table class="kpi"><tr>${kpi.map(([l, v]) => `<td>${l}<br><b style="color:${v === null ? '#64748b' : v < 0 ? RED : GREEN}">${v === null ? 'नहीं पता' : `Rs ${Math.abs(Math.round(v)).toLocaleString('en-IN')}`}</b></td>`).join('')}</tr></table>
+${T.all ? `<div class="sub">${T.all} पूरे महीनों में से ${T.good} फ़ायदे में रहे।${live ? ' * वाला महीना अभी अधूरा है।' : ''}</div>` : ''}${d.need.md && d.need.fin && d.need.loans ? '' : `<div class="sub bad">अधूरा: ${[!d.need.md && 'MD Automobile', !d.need.fin && 'फ़ाइनेंस', !d.need.loans && 'लोन और OD का ब्याज'].filter(Boolean).join(', ')} इसमें अभी नहीं जुड़ा।</div>`}
+<h2>हर महीने धंधे का मुनाफ़ा या घाटा</h2>${chart(d, x => x.biz, 130)}
+<h2>${monL(r.m)} का पर्चा</h2><table class="st"><colgroup><col style="width:74%"><col style="width:26%"></colgroup>${L.map(x => `<tr class="${x.big ? `sum${x.v < 0 ? ' neg' : ''} nb` : ''}"><td>${esc(x.l)}${x.s ? `<br><span class="mut">${esc(x.s)}</span>` : ''}</td><td class="r">${x.v === null ? 'नहीं पता' : n(x.v)}</td></tr>`).join('')}</table>${d.why[r.m]?.length ? `<div class="sub"><b>VP Honda में सबसे बड़ा फ़र्क़:</b> ${esc(d.why[r.m].join('; '))}।</div>` : ''}`;
+  const p2 = `<h2>${fyL(d.fy)}: महीने-वार, सब मिलाकर</h2>${tableOf('biz', d, [12, 11, 10, 11, 10, 12, 10, 13, 11])}
+${on.length ? `<h2 class="cut">लोन और OD</h2>${pdfTable([20, 11, 13, 10, 9, 14, 12, 11], [['नाम'], ['किसका'], ['किस्त (₹)', 'r'], ['तारीख़', 'c'], ['दर', 'c'], ['बाक़ी (₹)', 'r'], ['इस साल ब्याज', 'r'], ['कब तक', 'c']], on.map(l => [`${esc(l.n)}${l.ac ? `<br><span class="mut">${esc(l.ac)}</span>` : ''}`, { biz: 'धंधे का', home: 'मकान का', me: 'पर्सनल' }[l.use], l.k === 'od' ? 'OD' : n(l.emi), l.k === 'od' ? '' : l.day || '', l.rate ? `${l.rate}%` : '', l.now.left === null ? 'नहीं भरा' : n(l.now.left), `${n(l.y.int)}${l.y.est ? '<br><span class="mut">अंदाज़ा</span>' : ''}`, l.now.over ? `${ME[+l.now.over.slice(5, 7) - 1]} ${l.now.over.slice(0, 4)}` : '']), ['कुल', '', n(d.debt.emi), '', '', n(d.debt.biz + d.debt.own), n(on.reduce((s, l) => s + l.y.int, 0)), ''])}<div class="sub">किस्त का ब्याज वाला हिस्सा ख़र्च है। मूलधन अपना ही उधार चुकाना है, ख़र्च नहीं।</div>` : ''}
+${d.be ? `<h2>कितनी गाड़ी पर VP Honda का ख़र्च निकलता है</h2><div class="sub">महीने में क़रीब <b>${d.be.n} गाड़ियाँ</b>। एक गाड़ी पर औसत ${rs(d.be.per)} बचते हैं। वेतन, किराया, ख़र्च और ब्याज मिलाकर महीने का ${rs(d.be.fixed)} है, सर्विस की कमाई घटाकर। पिछले 6 महीने में औसत ${d.be.avg} गाड़ियाँ बिकीं।</div>` : ''}
+${d.note.length ? `<h2>ध्यान दें</h2><table class="nt">${d.note.map((x, i) => `<tr><td>${i + 1}. <b>${esc(x.t)}</b>: ${esc(x.x)}</td></tr>`).join('')}</table>` : ''}
+<div class="sub" style="margin-top:10px">यह मालिक का अपना हिसाब है, audited नहीं। "सब घटाकर बचा" बैंक का बैलेंस नहीं है: मुनाफ़े का कुछ पैसा गाड़ी, parts और उधारी में रहता है। GST और Income Tax इसमें नहीं घटे।</div>`;
+  const p3 = one('vp', 'VP Honda अलग से', [13, 8, 14, 15, 12, 11, 13, 14]) + one('md', 'MD Automobile अलग से', [28, 16, 28, 28]), fin = one('fin', 'फ़ाइनेंस अलग से', [20, 16, 16, 14, 17, 17]);
+  const p4 = `${fin}${d.have.length || d.owe.length ? `<h2 class="cut">${dmy(d.today)} को पास में क्या है, देना कितना है</h2>${list('पास में, या लेना है', d.have)}${list('देना है', d.owe)}<div class="sub">बैंक और हाथ का पैसा इसमें नहीं है।</div>` : ''}`;
+  return [p1, p2, p3, p4].filter(Boolean).map(page);
+}
+const fileName = m => `Poora_Hisaab_${ME[+m.slice(5, 7) - 1]}_${m.slice(0, 4)}`;
+export async function ownerPdf(d, m) { return new File([await htmlsToPdf(ownerHtmls(d, m), fileName(m), { foot: `Poora Hisaab   |   ${ME[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}   |   Sirf maalik ke liye` })], `${fileName(m)}.pdf`, { type: 'application/pdf' }); }
