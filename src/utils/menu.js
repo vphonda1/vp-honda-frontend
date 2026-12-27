@@ -1,15 +1,29 @@
-// menu.js — 🧭 सारे पन्ने, काम के हिसाब से 7 हिस्सों में 🆕
+// menu.js — 🧭 सारे पन्ने, काम के हिसाब से 9 हिस्सों में 🆕
 // ऊपर का मेनू, फ़ोन का मेनू और पन्ने के ऊपर की "साथ के पन्ने" पट्टी, तीनों यहीं से बनते हैं. नया पन्ना जोड़ना हो तो एक पंक्ति.
 // own = सिर्फ़ मालिक. किस कर्मचारी को क्या दिखे, वह पहले की तरह utils/perms.js से.
 export const MENU = [
   { id: 'profit', icon: '💹', label: 'मुनाफ़ा', color: '#15803d', items: [
-    { icon: '💼', label: 'मेरा पूरा हिसाब', sub: 'तीनों धंधे, लोन, पेंशन', path: '/my-business', own: 1 },
-    { icon: '🏦', label: 'लोन, OD, पेंशन', sub: 'किस्त कब, कितना बाक़ी', path: '/my-business?tab=loan', own: 1 },
+    { icon: '💼', label: 'मेरा पूरा हिसाब', sub: 'सब एक जगह, क्या बाक़ी', path: '/my-business', own: 1 },
+    { icon: '📆', label: 'हर महीने मुनाफ़ा, घाटा', sub: 'VP Honda, MD अलग और साथ', path: '/my-business?tab=month', own: 1 },
+    { icon: '🏦', label: 'खाते, लोन, OD, पेंशन', sub: 'स्टेटमेंट डालें, पूरी डिटेल', path: '/my-business?tab=loan', own: 1 },
+    { icon: '✅', label: 'आपस में मिलान', sub: 'कहाँ ग़लती है, कैसे सुधारें', path: '/my-business?tab=match', own: 1 },
     { icon: '💹', label: 'असली मुनाफ़ा', sub: 'सिर्फ़ VP Honda का', path: '/profit', own: 1 },
     { icon: '📅', label: 'महीने-वार', sub: 'ग्राफ़ और पूरी टेबल', path: '/profit?tab=month', own: 1 },
     { icon: '📦', label: 'मेरे पास क्या है', sub: 'गाड़ी, parts, उधार', path: '/profit?tab=have', own: 1 },
     { icon: '🧾', label: 'ख़र्च', sub: 'किस पर कितना गया', path: '/profit?tab=cost', own: 1 },
     { icon: '📗', label: 'Excel वाला P&L', sub: 'Summary sheet जैसा', path: '/dashboard?open=profit', own: 1 }] },
+  { id: 'gst', icon: '🧾', label: 'GST', color: '#0f766e', items: [
+    { icon: '🧾', label: 'GST, हर 3 महीने', sub: 'क्या हुआ, क्या बाक़ी', path: '/gst', own: 1 },
+    { icon: '📥', label: 'GSTR-1, 3B, 2B डालें', sub: 'कहाँ से उतरेगी, अपलोड', path: '/gst?go=form', own: 1 },
+    { icon: '🔍', label: 'CA ने क्या दिखाया', sub: 'क्या छोड़ा, क्या जोड़ा', path: '/gst?go=show', own: 1 },
+    { icon: '📤', label: 'CA को GST भेजें', sub: 'सिर्फ़ GST के काग़ज़', path: '/gst?go=send', own: 1 },
+    { icon: '📸', label: 'पक्के बिल', sub: 'ख़रीद की फ़ोटो, मिलान', path: '/bills', own: 1 }] },
+  { id: 'itr', icon: '📘', label: 'ITR', color: '#3730a3', items: [
+    { icon: '📘', label: 'ITR, साल में एक बार', sub: 'क्या हुआ, क्या बाक़ी', path: '/itr', own: 1 },
+    { icon: '📥', label: 'ITR के काग़ज़ डालें', sub: 'स्टेटमेंट, Form 16, AIS', path: '/itr?go=docs', own: 1 },
+    { icon: '📤', label: 'CA को ITR भेजें', sub: 'सिर्फ़ ITR के काग़ज़', path: '/itr?go=send', own: 1 },
+    { icon: '📥', label: 'भरी हुई ITR डालें', sub: 'CA ने जो भरी', path: '/itr?go=filed', own: 1 },
+    { icon: '🔍', label: 'ITR में क्या दिखाया', sub: 'business, पेंशन, कमाई', path: '/itr?go=show', own: 1 }] },
   { id: 'sale', icon: '🏍️', label: 'बिक्री', color: '#DC0000', items: [
     { icon: '📈', label: 'गाड़ी बिक्री', sub: 'महीने और मॉडल से', path: '/veh-dashboard', own: 1 },
     { icon: '🚚', label: 'गाड़ी स्टॉक', sub: 'कौन सी गाड़ी खड़ी है', path: '/vehicle-stock' },
@@ -34,7 +48,6 @@ export const MENU = [
     { icon: '💰', label: 'Payments', sub: 'किससे कितना लेना', path: '/payments' },
     { icon: '🧾', label: 'रसीदें', sub: 'आया हुआ पैसा', path: '/received-payments' },
     { icon: '📄', label: 'सारे bill', sub: 'गाड़ी, सर्विस, पार्ट्स', path: '/invoice-management', own: 1 },
-    { icon: '🧾', label: 'CA को GST रिपोर्ट', sub: 'तिमाही का GST, साल की ITR', path: '/ca-report', own: 1 },
     { icon: '💵', label: 'वेतन, किराया', sub: 'किसका कितना बाक़ी', path: '/salary-management', own: 1 },
     { icon: '🎁', label: 'ख़र्च लिखें', sub: 'बिजली, मरम्मत, Gift', path: '/salary-management?tab=exp', own: 1 },
     { icon: '🤝', label: 'सुराना पोर्टल', sub: 'Statement का मिलान', path: '/surana', own: 1 }] },

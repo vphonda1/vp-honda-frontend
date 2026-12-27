@@ -31,6 +31,19 @@ const cell = (c, ref) => {
 };
 const sheetXml = (s, i) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"${i ? '' : ' tabSelected="1"'}>${s.freeze ? `<pane ySplit="${s.freeze}" topLeftCell="A${s.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="14"/><cols>${s.cols.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${s.rows.map((r, n) => (r && r.length ? `<row r="${n + 1}"${r.h ? ` ht="${r.h}" customHeight="1"` : ''}>${r.map((c, k) => cell(c, `${colName(k)}${n + 1}`)).join('')}</row>` : '')).join('')}</sheetData>${s.filter ? `<autoFilter ref="${s.filter}"/>` : ''}${s.merge?.length ? `<mergeCells count="${s.merge.length}">${s.merge.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${s.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${x(x(s.name))}&amp;RPage &amp;P / &amp;N</oddFooter></headerFooter></worksheet>`;
 
+/** [[नाम, लिखा या bytes]] → zip. 🆕 CA को सारे काग़ज़ एक ZIP में भी इसी से (utils/docPack.js) */
+export async function zipOf(files, type = 'application/zip') {
+  const zip = typeof CompressionStream !== 'undefined', out = [], cd = []; let at = 0;
+  for (const [name, text] of files) {
+    const u = typeof text === 'string' ? TE.encode(text) : text, z = zip ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) : u, nm = TE.encode(name), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)), crc = crc32(u), T = 0x5a210000;
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, zip ? 8 : 0, true); h.setUint32(10, T, true); h.setUint32(14, crc, true); h.setUint32(18, z.length, true); h.setUint32(22, u.length, true); h.setUint16(26, nm.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, zip ? 8 : 0, true); c.setUint32(12, T, true); c.setUint32(16, crc, true); c.setUint32(20, z.length, true); c.setUint32(24, u.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, at, true);
+    out.push(h, nm, z); cd.push(c, nm); at += 30 + nm.length + z.length;
+  }
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cd.reduce((t, b) => t + b.byteLength, 0), true); e.setUint32(16, at, true);
+  return new Blob([...out, ...cd, e], { type });
+}
+
 export async function makeXlsx(sheets) {
   const q = n => `'${n.replace(/'/g, "''")}'`, names = sheets.flatMap((s, i) => [...(s.freeze ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${x(q(s.name))}!$${s.freeze}:$${s.freeze}</definedName>`] : []), ...(s.filter ? [`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${x(q(s.name))}!${s.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}</definedName>`] : [])]).join('');
   const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006', H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
@@ -41,14 +54,5 @@ export async function makeXlsx(sheets) {
     ['xl/_rels/workbook.xml.rels', `${H}<Relationships xmlns="${P}/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', STYLES], ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i)]),
   ];
-  // zip
-  const zip = typeof CompressionStream !== 'undefined', out = [], cd = []; let at = 0;
-  for (const [name, text] of files) {
-    const u = TE.encode(text), z = zip ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) : u, nm = TE.encode(name), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)), crc = crc32(u), T = 0x5a210000;
-    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, zip ? 8 : 0, true); h.setUint32(10, T, true); h.setUint32(14, crc, true); h.setUint32(18, z.length, true); h.setUint32(22, u.length, true); h.setUint16(26, nm.length, true);
-    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(10, zip ? 8 : 0, true); c.setUint32(12, T, true); c.setUint32(16, crc, true); c.setUint32(20, z.length, true); c.setUint32(24, u.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, at, true);
-    out.push(h, nm, z); cd.push(c, nm); at += 30 + nm.length + z.length;
-  }
-  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cd.reduce((t, b) => t + b.byteLength, 0), true); e.setUint32(16, at, true);
-  return new Blob([...out, ...cd, e], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return zipOf(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }

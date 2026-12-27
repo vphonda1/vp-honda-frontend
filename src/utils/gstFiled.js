@@ -8,7 +8,7 @@
 //   r3b.data = { taxed:{t,i,c,s}, nil, itc:{i,c,s}, net:{i,c,s} }     r2b.data = { list:[{gstin,name,no,d,t,i,c,s,ok}] }
 //   reg.data / other.data = { app, bills:[{no,d,n,t,c,s,i,v,rates:{pct:{t,c,s}}}], hsn:[…], manual }
 // ════════════════════════════════════════════════════════════════════════════
-import { SHOP, flatNo, keyOf } from './gstReport';
+import { SHOP, flatNo, keyOf } from './gstBase';
 
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100, N = v => { const x = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[₹,\s]/g, '')); return Number.isFinite(x) ? x : 0; }, S = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const bad = m => Object.assign(new Error(m), { say: true });
@@ -28,7 +28,7 @@ const pctOf = x => { const p = x.t ? (N(x.i) + N(x.c) + N(x.s)) / x.t * 100 : 0;
 
 // ── 📄 PDF ───────────────────────────────────────────────────────────────────
 /** शब्दों की जगह से पंक्तियाँ बनाओ: एक ही ऊँचाई वाले शब्द एक पंक्ति */
-function linesOf({ text, cells }) {
+export function linesOf({ text, cells }) {
   if (!cells?.length) return String(text || '').split('\n').map(S).filter(Boolean); const rows = [];
   for (const c of [...cells].sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x)) { const r = rows.at(-1); if (r && r.p === c.p && Math.abs(r.y - c.y) < 3.2) r.l.push(c); else rows.push({ p: c.p, y: c.y, l: [c] }); }
   return rows.map(r => S(r.l.sort((a, b) => a.x - b.x).map(c => c.s).join(' ')));

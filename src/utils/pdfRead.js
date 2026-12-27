@@ -43,14 +43,34 @@ const useless = (t) => {
   return (t.match(/[a-zA-Z0-9]/g) || []).length / t.length < 0.25;
 };
 
-/** → { text, cells:[{p,x,y,w,s}] } · text न हो (scan) तो null */
-export async function readPdf(file) {
-  const { lib, worker } = await loadPdfJs();
-  const data = new Uint8Array(await file.arrayBuffer());
-  if (!data.length) throw new Error('file ख़ाली है (0 KB)');
-  const task = lib.getDocument({ data, worker, verbosity: 0, isEvalSupported: false, cMapUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${VER}/cmaps/`, cMapPacked: true });
+/** PDF खोलो. password लगा हो और ask दिया हो तो पूछो (3 बार). password कहीं सेव नहीं होता, सिर्फ़ इस बार ऐप खुला रहने तक याद */
+const known = new Map();
+async function openPdf(file, ask) {
+  const { lib, worker } = await loadPdfJs(), bytes = new Uint8Array(await file.arrayBuffer()); if (!bytes.length) throw new Error('file ख़ाली है (0 KB)');
+  const id = `${file.name}|${file.size}`; let password = known.get(id) || '';
+  for (let n = 0; ; n++) {
+    const task = lib.getDocument({ data: bytes.slice(0), worker, verbosity: 0, isEvalSupported: false, cMapUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${VER}/cmaps/`, cMapPacked: true, ...(password ? { password } : {}) });
+    try { const pdf = await task.promise; if (password) known.set(id, password); return { pdf, task }; } catch (e) { task.destroy?.(); if (e?.name !== 'PasswordException' || !ask || n >= 3) throw e; password = (await ask(file.name, n > 0)) || ''; if (!password) throw e; }
+  }
+}
+const why = e => (e?.name === 'PasswordException' ? 'PDF पर password लगा है' : e?.name === 'InvalidPDFException' ? 'file टूटी हुई है, PDF नहीं खुली' : `PDF नहीं खुली (${e?.message || 'वजह पता नहीं'})`);
+/** 🆕 पन्ने JPG में: स्क्रीन पर दिखाने के लिए, या कई काग़ज़ों की एक PDF बनाने के लिए. → { total, pages:[Blob] } */
+export async function pdfPages(file, { ask, max = 30, width = 1300, onStep } = {}) {
+  let o; try { o = await openPdf(file, ask); } catch (e) { throw e.code === 'nolib' ? e : new Error(why(e)); }
   try {
-    const pdf = await task.promise, cells = [];
+    const pages = []; for (let p = 1; p <= Math.min(o.pdf.numPages, max); p++) {
+      onStep?.(p, o.pdf.numPages); const pg = await o.pdf.getPage(p), v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(3, width / v.width) }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: g, viewport: vp }).promise; const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); c.width = 0; c.height = 0; pg.cleanup?.(); if (b) pages.push(b);
+    }
+    return { total: o.pdf.numPages, pages };
+  } finally { o.task.destroy?.(); }
+}
+
+/** → { text, cells:[{p,x,y,w,s}] } · text न हो (scan) तो null */
+export async function readPdf(file, { ask } = {}) {
+  let task = null;
+  try {
+    const o = await openPdf(file, ask), pdf = o.pdf, cells = []; task = o.task;
     let text = '';
     for (let p = 1; p <= pdf.numPages; p++) {
       const items = (await (await pdf.getPage(p)).getTextContent()).items;
@@ -60,6 +80,6 @@ export async function readPdf(file) {
     }
     return useless(text) ? null : { text, cells };
   } catch (e) {
-    throw new Error(e?.name === 'PasswordException' ? 'PDF पर password लगा है' : e?.name === 'InvalidPDFException' ? 'file टूटी हुई है, PDF नहीं खुली' : `PDF नहीं खुली (${e?.message || 'वजह पता नहीं'})`);
-  } finally { task.destroy?.(); }
+    if (e?.code === 'nolib' || /0 KB/.test(e?.message || '')) throw e; throw new Error(why(e));
+  } finally { task?.destroy?.(); }
 }

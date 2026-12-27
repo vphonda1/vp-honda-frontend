@@ -9,38 +9,17 @@
 import { billRows, billSums, taxInvoicesPdf } from './taxInvoice';
 import { htmlToPdf } from './domPdf';
 import { makeXlsx, xlDate, colName } from './xlsxMake';
+import { SHOP, before, dmy, firstKey, flatNo, goodHsn, gstinOk, keyOf, quarterOf, ranges, serial, todayIst } from './gstBase';
+export { SHOP, before, dmy, firstKey, flatNo, goodHsn, gstinOk, keyOf, quarterOf, ranges, serial, todayIst };
 
-const r2 = n => Math.round((Number(n) || 0) * 100) / 100, p2 = n => String(n).padStart(2, '0');
-const M3 = ['Jan-Mar', 'Apr-Jun', 'Jul-Sep', 'Oct-Dec'], H3 = ['जनवरी से मार्च', 'अप्रैल से जून', 'जुलाई से सितंबर', 'अक्टूबर से दिसंबर'], ME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const SHOP = { name: 'V P HONDA', gstin: '23BCYPD9538B1ZG', addr: 'Narsinghgarh Road, Parwaliya Sadak, Bhopal, M.P. 462030', phone: '9713394738' };
-export const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-/** '2026-4' → सारी जानकारी (अक्टूबर से दिसंबर 2026) */
-export function quarterOf(k) {
-  const [y, n] = k.split('-').map(Number), m = n * 3 - 2, last = new Date(Date.UTC(y, m + 2, 0)).getUTCDate(), fy = n === 1 ? y - 1 : y;
-  return { k, from: `${y}-${p2(m)}-01`, to: `${y}-${p2(m + 2)}-${last}`, hi: `${H3[n - 1]} ${y}`, en: `${M3[n - 1]} ${y}`, fq: `Q${n === 1 ? 4 : n - 1} FY ${fy}-${p2((fy + 1) % 100)}`, file: `${M3[n - 1]}_${y}`, months: [0, 1, 2].map(i => `${y}-${p2(m + i)}`) };
-}
-export const keyOf = d => `${d.slice(0, 4)}-${Math.ceil(+d.slice(5, 7) / 3)}`;
-export const before = (k, n = 1) => { let [y, q] = k.split('-').map(Number); for (; n > 0; n--) if (--q < 1) { q = 4; y--; } return `${y}-${q}`; };
-/** पन्ना खुलते ही कौन सी तिमाही: नई शुरू हुए 45 दिन न हुए हों तो पिछली (उसी का return भरना है) */
-export function firstKey(today = todayIst()) { const k = keyOf(today); return (Date.parse(today) - Date.parse(quarterOf(k).from)) / 864e5 < 45 ? before(k) : k; }
-export const dmy = d => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100, ME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fyOf = d => (+d.slice(5, 7) >= 4 ? +d.slice(0, 4) : +d.slice(0, 4) - 1), mon = k => `${ME[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
 
 // ── bill नंबर ─────────────────────────────────────────────────────────────────
-/** 'VPHY/25-26 001', 'vphy/25-26/001' और '#788' : निशान, space हटाकर एक ही रूप */
-export const flatNo = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+(?=\d+$)/, '');
-export const serial = no => { const m = /^(.*?)(\d+)$/.exec(String(no ?? '').trim()); return m ? [m[1].trim().toUpperCase(), +m[2]] : [String(no ?? '').trim().toUpperCase(), NaN]; };
-/** नंबरों की छोटी सूची: '788 से 791, 793' · 'VPHY/25-26 002 से 007' */
-export function ranges(nos) {
-  const m = new Map(), odd = []; for (const x of nos.map(String)) { const [p, v] = serial(x), q = /(\d+)$/.exec(x); if (!q) { odd.push(x); continue; } (m.get(p) || m.set(p, []).get(p)).push([v, x, q[1]]); }
-  return [...[...m.values()].map(l => { l.sort((a, b) => a[0] - b[0]); const g = []; for (const x of l) { const e = g.at(-1); if (e && x[0] <= e[1][0] + 1) e[1] = x; else g.push([x, x]); } return g.map(([a, b], i) => `${i ? a[2] : a[1]}${a[0] === b[0] ? '' : ` से ${b[2]}`}`).join(', '); }), ...odd].join('; ');
-}
-/** GSTIN का आख़िरी अक्षर बाक़ी 14 से बनता है: ग़लत टाइप पकड़ में आ जाता है */
-export function gstinOk(g) { const C = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'; if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(g)) return false; let s = 0; for (let i = 0; i < 14; i++) { const v = C.indexOf(g[i]) * (i % 2 ? 2 : 1); s += Math.floor(v / 36) + (v % 36); } return C[(36 - (s % 36)) % 36] === g[14]; }
 const gstOf = b => String(b.customerGSTIN || b.customerGstin || b.gstin || b.party?.gstin || b.party?.gstNo || '').toUpperCase().replace(/\s/g, '');
 
 // ── HSN ─────────────────────────────────────────────────────────────────────
-export const goodHsn = h => /^(\d{4}|\d{6}|\d{8})$/.test(h); const good = goodHsn;
+const good = goodHsn;
 /** Excel की Job_card में "14" की जगह "9" हो गया है (87141090 → 8791090). stock की सूची से, नहीं तो इसी नियम से सही */
 const fixHsn = (h, code, book) => { if (!/^\d+$/.test(h) || good(h)) return h; const b = book?.[String(code).trim().toUpperCase()], g = (b && good(b) ? b : h.replace(/^879/, '8714').replace(/^479/, '4714')).replace(/^4714(?=\d{4}$)/, '8714'); return good(g) ? g : h; };      // 4714 कोई HSN नहीं: दो-पहिया parts 8714 हैं
 const WORK = /^(CON?SU|COSU|SERVICE|LABOU?R|WS ?\(|CHN$)/i;
@@ -72,7 +51,9 @@ export function build(d, q, today = todayIst()) {
   // 📥 ख़रीद और 🧾 ख़र्च
   const buys = d.buys || [], sup = [...group(buys, b => `${String(b.sup || 'नाम नहीं').toUpperCase()}|${b.kind}`)].map(([k, l]) => ({ sup: k.split('|')[0], kind: k.split('|')[1], n: l.length, taxable: add(l, b => b.taxable), gst: add(l, b => b.gst), total: add(l, b => b.total) })).sort((a, b) => b.gst - a.gst || b.total - a.total);
   const B = { list: buys, sup, taxable: add(buys, b => b.taxable), gst: add(buys, b => b.gst), total: add(buys, b => b.total), noGst: add(buys.filter(b => !b.gst), b => b.total) };
-  const X = { nums: d.nums || [], voids, cut, twice, undated: d.undated || [], veh: d.veh || null, b2b: bills.filter(b => b.b2b), B, costs: (d.costs || []).map(c => ({ ...c, ...costKind(c) })), q, T, bills, all, rates, months, hsn, kinds, lo, hi, gap, dup, parties: new Set(bills.map(b => b.name.toUpperCase() + b.reg)).size, last: bills.at(-1)?.day || '', today };
+  // 🆕 CA की file में सिर्फ़ वही ख़रीद और ख़र्च जिसका पक्का बिल "📸 पक्के बिल" में डाला है
+  const pb = d.pb || [], P = { list: pb, taxable: add(pb, b => b.t), gst: add(pb, b => b.g), total: add(pb, b => b.v), itc: add(pb.filter(b => b.own !== 0), b => b.g), left: Math.max(0, r2(B.total - add(pb.filter(b => b.kind !== 'cost'), b => b.v))) };
+  const X = { P, nums: d.nums || [], voids, cut, twice, undated: d.undated || [], veh: d.veh || null, b2b: bills.filter(b => b.b2b), B, costs: (d.costs || []).map(c => ({ ...c, ...costKind(c) })), q, T, bills, all, rates, months, hsn, kinds, lo, hi, gap, dup, parties: new Set(bills.map(b => b.name.toUpperCase() + b.reg)).size, last: bills.at(-1)?.day || '', today };
   X.notes = checks(X, d); return X;
 }
 
@@ -83,6 +64,8 @@ export function costKind(c) { const hit = COSTS.find(([, k]) => k === c.k) || CO
 export const nosText = X => { const n = X.bills.map(b => b.no), num = [...new Set(n.filter(x => /^\d+$/.test(x)).map(Number))].sort((a, b) => a - b), out = []; for (const v of num) { const l = out.at(-1); if (l && l[1] === v - 1) l[1] = v; else out.push([v, v]); } return [...out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)), ...n.filter(x => !/^\d+$/.test(x))].join(', '); };
 
 /** देख लेने वाली बातें. ca = CA की file में भी जाए; own = सिर्फ़ मालिक के पन्ने पर */
+/** ca: true = CA की file में भी यही · 'लिखा हुआ' = CA के लिए अलग शब्द (मालिक वाली बात वहाँ न जाए) · false = सिर्फ़ मालिक के लिए */
+export const caText = n => (typeof n.ca === 'string' ? n.ca : n.x);
 function checks(X, d) {
   const N = [], put = (lv, t, x, ca = true, act = '') => N.push({ lv, t, x, ca, act }), rs = n => `₹${r2(n).toLocaleString('en-IN')}`, some = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` और ${l.length - n}` : '');
   const open = X.today <= X.q.to, idle = X.last ? Math.round((Date.parse(open ? X.today : X.q.to) - Date.parse(X.last)) / 864e5) : 0;
@@ -98,13 +81,16 @@ function checks(X, d) {
   if (X.gap.length) put('amber', `${X.gap.length} bill नंबर नहीं मिले: ${some(X.gap, 12)}`, 'रद्द हुए हों तो नीचे "रद्द था" दबाएँ, CA की file में cancelled लिखा जाएगा। बने हों तो ऐप में लाएँ।', true, 'gap');
   const free = X.all.filter(r => !r.pct && r.taxable > 0); if (free.length) put('amber', `${rs(free.reduce((s, r) => s + r.taxable, 0))} पर GST नहीं लगा (0%)`, `${some([...new Set(free.map(r => r.name || r.code))], 6)}। इन पर HSN/SAC और GST लगना चाहिए या नहीं, CA तय करें।`);
   const bad = new Map(); for (const r of X.all) if (/^\d+$/.test(r.hsn) && !good(r.hsn)) bad.set(r.hsn, r.hs !== r.hsn ? r.hs : '');
-  if (bad.size) put('amber', `${bad.size} HSN bill पर ग़लत छपे हैं`, `${[...bad].map(([a, b]) => (b ? `${a} की जगह ${b}` : `${a} का सही HSN पता नहीं`)).join(' · ')}। HSN Summary में सही वाला लिखा है। आगे के लिए Excel की Job_card sheet में भी सुधारें।`);
+  if (bad.size) { const l = `${[...bad].map(([a, b]) => (b ? `${a} की जगह ${b}` : `${a} का सही HSN पता नहीं`)).join(' · ')}। HSN Summary में सही वाला लिखा है।`; put('amber', `${bad.size} HSN bill पर ग़लत छपे हैं`, `${l} आगे के लिए Excel की Job_card sheet में भी सुधारें।`, l); }
   const cross = X.bills.filter(b => b.svc && keyOf(b.svc) !== X.q.k); if (cross.length) put('amber', `${cross.length} bill की सर्विस दूसरी तिमाही में हुई, पर bill इस तिमाही में बना`, `Bill ${some(cross.map(b => b.no), 10)}। GST bill की तारीख़ से गिना जाता है, इसलिए इसी तिमाही में हैं। CA को यह बात बता दें।`, false);
   const far = X.b2b.filter(b => b.gst.slice(0, 2) !== '23'); if (far.length) put('amber', 'दूसरे राज्य का GSTIN', `Bill ${some(far.map(b => b.no), 6)}। यहाँ CGST + SGST में गिना है। IGST लगेगा या नहीं, CA तय करें।`);
   put('info', X.b2b.length ? `${X.b2b.length} bill B2B, बाक़ी B2C` : 'सब bill B2C हैं', X.b2b.length ? 'जिनका GSTIN सही है वे B2B में अलग हैं (GSTR-1 की Table 4)।' : 'किसी ग्राहक का GSTIN दर्ज नहीं है। सारी बिक्री मध्य प्रदेश की (CGST + SGST), IGST नहीं।');
   put('info', 'MD Automobile के bill इसमें नहीं हैं', 'गाड़ी, parts और सर्विस के MD Automobile वाले bill की रिपोर्ट अलग से जाती है। GST नंबर एक है, इसलिए GSTR-1 और GSTR-3B में दोनों रिपोर्ट जोड़कर भरें।');
   // मालिक के पन्ने पर ही: इन bill पर अपना GSTIN और GST छपा है, इसलिए CA से पक्का करना ज़रूरी है
   if (X.veh?.n) put('red', `${X.veh.n} गाड़ी के Tax Invoice भी आपके GSTIN से कटे हैं`, `कुल ${rs(X.veh.total)}। इन पर ${SHOP.gstin} और GST छपा है, पर ये इस रिपोर्ट में नहीं हैं (आपके कहने पर)। जिस bill पर अपने GSTIN से GST लिखा हो, वह आम तौर पर GSTR-1 में दिखाना पड़ता है। CA से एक बार पक्का पूछ लें कि गाड़ी का GST कौन भर रहा है, आप या सुराना।`, false);
+  // 🆕 ख़रीद: CA को सिर्फ़ बिल वाली
+  const P = X.P, bare = P.list.filter(b => b.g > 0 && b.own === 0); if (bare.length) put('amber', `${bare.length} ख़रीद के बिल पर V P HONDA का GSTIN नहीं छपा`, `${some(bare.map(b => `${b.sup} ${b.no}`), 5)}। ऐसे बिल पर GST की छूट नहीं मिलती। सप्लायर से GSTIN लिखवाकर नया बिल लें।`);
+  if (P.left > 100) put('amber', `${rs(Math.round(P.left))} की ख़रीद का पक्का बिल नहीं डाला`, `Excel में ${rs(Math.round(X.B.total))} की ख़रीद है, बिल ${rs(Math.round(P.total))} के डाले हैं। CA की file में सिर्फ़ बिल वाली ख़रीद जाती है। बाक़ी बिलों की फ़ोटो "📸 पक्के बिल" में डालें।`, false, 'bills');
   put('info', 'गाड़ी के Tax Invoice इसमें नहीं हैं', 'यह सिर्फ़ parts, accessories और सर्विस के bill की रिपोर्ट है।');
   const rank = { red: 0, amber: 1, info: 2 }; return N.map((x, i) => [x, i]).sort((a, b) => rank[a[0].lv] - rank[b[0].lv] || a[1] - b[1]).map(x => x[0]);
 }
@@ -112,7 +98,7 @@ function checks(X, d) {
 // ── 📄 रिपोर्ट की PDF ──────────────────────────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), n2 = v => r2(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const PDF_CSS = 'body{margin:0;background:#fff;color:#111;font:11.5px/1.4 Arial,"Noto Sans Devanagari",sans-serif}.pg{width:734px;margin:0 auto;padding:24px 0}h1{font-size:19px;margin:0;color:#9f1239}h2{font-size:13px;margin:12px 0 4px;color:#1e3a5f}.sub{font-size:11.5px;color:#475569;margin:2px 0}table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 8px}td,th{border:1px solid #cbd5e1;padding:3.5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#1e3a5f;color:#fff}.r{text-align:right}.c{text-align:center}.tot td{background:#fde9d0;font-weight:700}.big td{font-size:13px;padding:6px 8px}.big b{font-size:16px}.bad{color:#b91c1c;font-weight:700}.nt td{border:0;padding:3px 0}@media print{tr{break-inside:avoid}}';
-const cols = l => `<colgroup>${l.map(w => `<col style="width:${w}%">`).join('')}</colgroup>`;
+const KP = { parts: 'Parts', acc: 'Accessories', cost: 'Shop expense' }, cols = l => `<colgroup>${l.map(w => `<col style="width:${w}%">`).join('')}</colgroup>`;
 export const pdfTable = (w, head, rows, tot) => `<table>${cols(w)}<tr class="rep nb">${head.map(([h, c]) => `<th class="${c || ''}">${h}</th>`).join('')}</tr>${rows.map((r, i) => `<tr${i ? '' : ' class="nb"'}>${r.map((v, k) => `<td class="${head[k][1] || ''}">${v}</td>`).join('')}</tr>`).join('')}${tot ? `<tr class="tot nb">${tot.map((v, k) => `<td class="${head[k][1] || ''}">${v}</td>`).join('')}</tr>` : ''}</table>`;
 export function reportHtml(X) {
   const tbl = pdfTable, { q, T } = X, money = (t, c, s, g) => [n2(t), n2(c), n2(s), ...(g === undefined ? [] : [n2(g)])], open = X.today <= q.to;
@@ -127,9 +113,9 @@ export function reportHtml(X) {
 <h2>4. Documents Issued</h2>${tbl([28, 11, 11, 11, 11, 28], [['Document'], ['From', 'c'], ['To', 'c'], ['Net Issued', 'c'], ['Cancelled', 'c'], ['Numbers not found', 'c']], [['Invoices for outward supply', X.lo ?? '—', X.hi ?? '—', T.n, X.cut.length ? esc(`${X.cut.length} (${X.cut.map(v => v.no).join(', ')})`) : 0, X.gap.length ? esc(X.gap.slice(0, 12).join(', ')) + (X.gap.length > 12 ? ` +${X.gap.length - 12}` : '') : 'None']])}
 <h2>5. HSN / SAC Summary</h2>${tbl([8, 12, 28, 7, 7, 14, 12, 12], [['Type', 'c'], ['HSN/SAC'], ['Description'], ['Rate', 'c'], ['Qty', 'c'], ['Taxable Value', 'r'], ['CGST', 'r'], ['SGST', 'r']], X.hsn.map(h => [h.to, h.hsn || (h.svc ? 'Service' : 'Not given'), esc(h.name), `${h.pct}%`, h.qty, ...money(h.taxable, h.cgst, h.sgst)]), ['Total', '', '', '', '', ...money(T.taxable, T.cgst, T.sgst)])}
 ${X.b2b.length ? `<h2>B2B Invoices (customer with GSTIN, GSTR-1 Table 4)</h2>${tbl([22, 12, 13, 23, 10, 10, 10], [['GSTIN'], ['Invoice No', 'c'], ['Date', 'c'], ['Customer'], ['Taxable', 'r'], ['GST', 'r'], ['Total', 'r']], X.b2b.map(b => [b.gst, esc(b.no), dmy(b.day), esc(b.name), n2(b.taxable), n2(b.cgst + b.sgst), n2(b.total)]))}` : ''}
-<h2>6. CA साहब कृपया देख लें</h2><table class="nt">${cols([4, 96])}${X.notes.filter(n => n.ca).map((n, i) => `<tr><td>${i + 1}.</td><td><b>${esc(n.t)}</b><br>${esc(n.x)}</td></tr>`).join('')}</table>
-${X.B.list.length ? `<h2>7. Purchases of Parts &amp; Accessories (please match with GSTR-2B for ITC)</h2>${tbl([34, 12, 18, 18, 18], [['Supplier'], ['Entries', 'c'], ['Taxable Value', 'r'], ['GST paid', 'r'], ['Total', 'r']], X.B.sup.map(s => [`${esc(s.sup)}${s.kind === 'acc' ? ' (Accessories)' : ''}${s.gst ? '' : ' - no GST shown'}`, s.n, n2(s.taxable), n2(s.gst), n2(s.total)]), ['Total', X.B.list.length, n2(X.B.taxable), n2(X.B.gst), n2(X.B.total)])}` : ''}
-<h2>${X.B.list.length ? 8 : 7}. Invoice Register</h2>${tbl([9, 11, 23, 14, 13, 10, 10, 10], [['Inv No', 'c'], ['Date', 'c'], ['Customer'], ['Vehicle No'], ['Taxable', 'r'], ['CGST', 'r'], ['SGST', 'r'], ['Total', 'r']], X.bills.map(b => [esc(b.no), dmy(b.day), esc(b.name), esc(b.reg), n2(b.taxable), n2(b.cgst), n2(b.sgst), n2(b.total)]), ['Total', '', `${T.n} invoices`, '', n2(T.taxable), n2(T.cgst), n2(T.sgst), n2(T.total)])}
+<h2>6. CA साहब कृपया देख लें</h2><table class="nt">${cols([4, 96])}${X.notes.filter(n => n.ca).map((n, i) => `<tr><td>${i + 1}.</td><td><b>${esc(n.t)}</b><br>${esc(caText(n))}</td></tr>`).join('')}</table>
+${X.P.list.length ? `<h2>7. Purchase Bills (copies attached, please match with GSTR-2B for ITC)</h2>${tbl([27, 21, 15, 12, 12, 13], [['Supplier'], ['Supplier GSTIN'], ['Bill No, Date'], ['Taxable', 'r'], ['GST', 'r'], ['Total', 'r']], X.P.list.map(p => [`${esc(p.sup)}<br><span style="color:#64748b">${KP[p.kind] || ''}${p.own === 0 ? ', our GSTIN not on bill' : ''}</span>`, esc(p.gstin || (p.g ? 'not read' : 'no GST')), `${esc(p.no || '-')}<br>${dmy(p.d)}`, n2(p.t), n2(p.g), n2(p.v)]), ['Total', '', `${X.P.list.length} bills`, n2(X.P.taxable), n2(X.P.gst), n2(X.P.total)])}` : ''}
+<h2>${X.P.list.length ? 8 : 7}. Invoice Register</h2>${tbl([9, 11, 23, 14, 13, 10, 10, 10], [['Inv No', 'c'], ['Date', 'c'], ['Customer'], ['Vehicle No'], ['Taxable', 'r'], ['CGST', 'r'], ['SGST', 'r'], ['Total', 'r']], X.bills.map(b => [esc(b.no), dmy(b.day), esc(b.name), esc(b.reg), n2(b.taxable), n2(b.cgst), n2(b.sgst), n2(b.total)]), ['Total', '', `${T.n} invoices`, '', n2(T.taxable), n2(T.cgst), n2(T.sgst), n2(T.total)])}
 </div></body></html>`;
 }
 
@@ -138,7 +124,7 @@ export async function reportPdf(X) { const n = name(X, 'Report'); return new Fil
 export const invoicesPdf = (X, onStep) => taxInvoicesPdf(X.bills.map(b => b.raw), name(X, 'Tax_Invoices'), onStep);
 
 // ── 📗 Excel ─────────────────────────────────────────────────────────────────
-export async function hisaabXlsx(X, { costs = false } = {}) {
+export async function hisaabXlsx(X) {
   const { q, T, bills } = X, h = l => Object.assign(l.map(v => ({ v, s: 'head' })), { h: 30 }), c = v => ({ v, s: 'center' }), i = v => ({ v, s: 'int' }), b = v => ({ v, s: 'bold' }), t = v => ({ v, s: 'total' }), top = (x, n) => [[{ v: `${SHOP.name}  (GSTIN ${SHOP.gstin})`, s: 'title' }], [{ v: `${x}  |  ${q.en} (${q.fq})${X.today <= q.to ? `  |  PROVISIONAL, up to ${dmy(X.today)}` : ''}`, s: 'sub' }], ...(n ? [[]] : [])];
   const R = 4, z = R + bills.length, col = (k, f, v, s = 'total') => ({ f: `${f}(${colName(k)}${R + 1}:${colName(k)}${z})`, v, s });      // Invoices sheet: heading 4वीं पंक्ति, bill 5वीं से
   const inv = { name: 'Invoices', wide: true, freeze: R, filter: `A${R}:L${Math.max(R, z)}`, cols: [10, 12, 26, 15, 22, 13, 13, 11, 11, 11, 10, 13], rows: [...top('Invoice Register: Parts & Service', 1), h(['Invoice No', 'Invoice Date', 'Customer', 'Vehicle No', 'Model', 'Taxable Value (GST charged)', 'Value with 0% GST', 'CGST', 'SGST', 'Total GST', 'Round Off', 'Invoice Value']),
@@ -158,9 +144,8 @@ export async function hisaabXlsx(X, { costs = false } = {}) {
     { name: 'Summary', cols: [40, 11, 16, 14, 14, 14, 16], rows: S }, inv,
     { name: 'HSN Summary', wide: true, freeze: 4, cols: [13, 46, 8, 9, 10, 15, 13, 13, 15, 8], rows: [...top('HSN / SAC wise Summary (GSTR-1 Table 12)', 1), h(['HSN / SAC', 'Description', 'UQC', 'Qty', 'GST Rate %', 'Taxable Value', 'CGST', 'SGST', 'Total Value', 'Type']), ...hs.map((x, k) => [c(x.hsn || (x.svc ? 'Service' : 'Not given')), x.name, c(x.svc ? 'OTH' : 'NOS'), i(x.qty), i(x.pct), x.taxable, x.cgst, x.sgst, { f: `F${5 + k}+G${5 + k}+H${5 + k}`, v: r2(x.taxable + x.cgst + x.sgst), s: 'money' }, c(x.to)]), [t('Total'), t(''), t(''), t(''), t(''), ...['F', 'G', 'H', 'I'].map((k, n) => ({ f: `SUM(${k}5:${k}${HZ})`, v: [T.taxable, T.cgst, T.sgst, r2(T.taxable + T.cgst + T.sgst)][n], s: 'total' }))]] },
     { name: 'Items', wide: true, freeze: 4, filter: `A4:N${LZ}`, cols: [9, 12, 22, 20, 34, 12, 12, 7, 11, 8, 12, 8, 10, 10], rows: [...top('Every line of every invoice', 1), h(['Invoice No', 'Date', 'Customer', 'Part No', 'Description', 'HSN on invoice', 'HSN used in summary', 'Qty', 'Unit Price', 'Disc %', 'Taxable Value', 'GST %', 'CGST', 'SGST']), ...L.map(r => [/^\d+$/.test(r.b.no) ? i(+r.b.no) : c(r.b.no), { v: xlDate(r.b.day), s: 'date' }, r.b.name, r.code, r.name, c(r.hsn), c(r.hs), i(r.qty), r2(r.unit), i(r.disc), r.taxable, i(r.pct), r.half, r.half]), [t('Total'), ...Array(9).fill(t('')), { f: `SUM(K5:K${LZ})`, v: T.taxable, s: 'total' }, t(''), { f: `SUM(M5:M${LZ})`, v: T.cgst, s: 'total' }, { f: `SUM(N5:N${LZ})`, v: T.sgst, s: 'total' }]] },
-    ...(X.B.list.length ? [{ name: 'Purchases', freeze: 4, cols: [12, 24, 16, 13, 9, 9, 15, 13, 15], rows: [...top('Purchases of Parts & Accessories (match with GSTR-2B for ITC)', 1), h(['Date', 'Supplier', 'Supplier Bill No', 'Type', 'Items', 'GST %', 'Taxable Value', 'GST', 'Total']), ...X.B.list.map(p => [{ v: xlDate(p.d), s: 'date' }, p.sup, p.bill, p.kind === 'acc' ? 'Accessories' : 'Parts', i(p.n), i(p.pct), r2(p.taxable), r2(p.gst), r2(p.total)]), [t('Total'), t(''), t(''), t(''), t(''), t(''), ...['G', 'H', 'I'].map((k, n) => ({ f: `SUM(${k}5:${k}${4 + X.B.list.length})`, v: [X.B.taxable, X.B.gst, X.B.total][n], s: 'total' }))]] }] : []),
-    ...(costs && X.costs.length ? [{ name: 'Expenses', freeze: 4, cols: [12, 40, 14, 70], rows: [...top('Shop expenses (GST credit only where a GST bill exists)', 1), h(['Date', 'Expense', 'Amount', 'GST']), ...X.costs.map(k => [/^\d{4}-\d\d-\d\d$/.test(k.d) ? { v: xlDate(k.d), s: 'date' } : c(k.d), k.n, r2(k.a), `${k.mark} ${k.why}`]), [t('Total'), t(''), { f: `SUM(C5:C${4 + X.costs.length})`, v: r2(X.costs.reduce((s, k) => s + Number(k.a || 0), 0)), s: 'total' }, t('')]] }] : []),
-    { name: 'Dekh Lein', cols: [6, 48, 90], rows: [...top('CA साहब कृपया देख लें', 1), h(['#', 'बात', 'ब्योरा']), ...X.notes.filter(n => n.ca).map((n, k) => [c(k + 1), b(n.t), n.x])] },
+    ...(X.P.list.length ? [{ name: 'Purchase Bills', freeze: 4, cols: [12, 28, 20, 18, 14, 18, 15, 13, 15], rows: [...top('Purchase bills, copies attached (match with GSTR-2B for ITC)', 1), h(['Bill Date', 'Supplier', 'Supplier GSTIN', 'Bill No', 'Type', 'Our GSTIN on bill', 'Taxable Value', 'GST', 'Total']), ...X.P.list.map(p => [{ v: xlDate(p.d), s: 'date' }, p.sup, p.gstin, p.no, KP[p.kind] || '', c(p.own === 1 ? 'Yes' : p.own === 0 ? 'No' : 'Not checked'), r2(p.t), r2(p.g), r2(p.v)]), [t('Total'), t(''), t(''), t(''), t(''), t(''), ...['G', 'H', 'I'].map((k, n) => ({ f: `SUM(${k}5:${k}${4 + X.P.list.length})`, v: [X.P.taxable, X.P.gst, X.P.total][n], s: 'total' }))]] }] : []),
+    { name: 'Dekh Lein', cols: [6, 48, 90], rows: [...top('CA साहब कृपया देख लें', 1), h(['#', 'बात', 'ब्योरा']), ...X.notes.filter(n => n.ca).map((n, k) => [c(k + 1), b(n.t), caText(n)])] },
   ])], `${name(X, 'Hisaab')}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
@@ -172,4 +157,4 @@ export async function milanXlsx(X) {
 }
 
 /** CA को जाने वाला संदेश */
-export const letter = (X, ca) => `नमस्ते${ca ? ` ${ca} जी` : ''},\n\nV P HONDA (GSTIN ${SHOP.gstin}) की ${X.q.hi} (${X.q.fq}) की parts, accessories और सर्विस के Tax Invoice की GST रिपोर्ट साथ में है।\n\nTax Invoice: ${X.T.n}${X.lo ? ` (नंबर ${X.lo} से ${X.hi})` : ''}\nTaxable: ₹${n2(X.T.taxable)}\nCGST: ₹${n2(X.T.cgst)}  SGST: ₹${n2(X.T.sgst)}\nकुल: ₹${n2(X.T.total)}\n${X.B.gst ? `\nParts, accessories की ख़रीद पर GST: ₹${n2(X.B.gst)} (GSTR-2B से मिला लें)\n` : ''}${X.today <= X.q.to ? `\nयह ${dmy(X.today)} तक का है, तिमाही पूरी होने पर आख़िरी रिपोर्ट भेजूँगा।\n` : ''}\nगाड़ी के Tax Invoice इसमें नहीं हैं। MD Automobile की रिपोर्ट अलग से है, GST नंबर एक है, इसलिए return में दोनों जोड़कर भरें। इस रिपोर्ट के हिस्सा 6 में देख लेने वाली बातें लिखी हैं।\n\nV P HONDA, भोपाल\n9713394738`;
+export const letter = (X, ca, titles = []) => `नमस्ते${ca ? ` ${ca} जी` : ''},\n\nV P HONDA (GSTIN ${SHOP.gstin}) की ${X.q.hi} (${X.q.fq}) की parts, accessories और सर्विस के Tax Invoice की GST रिपोर्ट साथ में है।\n\nTax Invoice: ${X.T.n}${X.lo ? ` (नंबर ${X.lo} से ${X.hi})` : ''}\nTaxable: ₹${n2(X.T.taxable)}\nCGST: ₹${n2(X.T.cgst)}  SGST: ₹${n2(X.T.sgst)}\nकुल: ₹${n2(X.T.total)}\n${X.P.list.length ? `\nख़रीद के पक्के बिल: ${X.P.list.length}, उन पर GST ₹${n2(X.P.gst)} (बिल साथ में हैं, GSTR-2B से मिला लें)\n` : ''}${X.today <= X.q.to ? `\nयह ${dmy(X.today)} तक का है, तिमाही पूरी होने पर आख़िरी रिपोर्ट भेजूँगा।\n` : ''}\nगाड़ी के Tax Invoice इसमें नहीं हैं। MD Automobile की रिपोर्ट अलग से है, GST नंबर एक है, इसलिए return में दोनों जोड़कर भरें। इस रिपोर्ट के हिस्सा 6 में देख लेने वाली बातें लिखी हैं।${titles.length ? `\n\nसाथ में:\n${titles.map((t, i) => `${i + 1}. ${t}`).join('\n')}` : ''}\n\nV P HONDA, भोपाल\n9713394738`;

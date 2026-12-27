@@ -30,3 +30,20 @@ export function colsOf(view, d) {
         : [['महीना', mS], ['VP Honda', r => or(r.vp?.p)], ['MD Auto', r => or(r.md?.p)], ['फ़ाइनेंस', r => or(r.fin?.p)], ['ब्याज', r => (r.int ? -r.int : 0)], ['मुनाफ़ा', r => or(r.biz), 1], ['पेंशन', r => r.pen], ['घर, किस्त, सामान', r => (r.out ? -r.out : 0)], ['बचा', r => or(r.left)]];
   return { cols, foot: cols.map(([, f], i) => { if (!i) return 'कुल'; const l = T.map(f).filter(v => typeof v === 'number'); return l.length ? sum(l, v => v) : '—'; }) };
 }
+
+// ── 📆 हर महीने का स्टेटमेंट: कमाई − ख़र्च − ब्याज = मुनाफ़ा या घाटा ──
+/** [चाबी, पूरा नाम, बटन पर नाम] */
+export const SIDES = [['all', 'सब मिलाकर', 'सब मिलाकर'], ['vp', 'VP Honda', 'VP Honda'], ['md', 'MD Automobile', 'MD Automobile'], ['fin', 'फ़ाइनेंस', 'फ़ाइनेंस']];
+/** VP Honda में धंधे के लोन और OD का ब्याज भी घटता है (टर्म लोन, दोनों OD इसी के खाते से चलते हैं), ताकि तीनों का जोड़ "सब मिलाकर" के बराबर रहे. in, out null = पता नहीं, सिर्फ़ नतीजा आया है */
+export function monthOf(r, side) {
+  const v = r.vp, a = r.md, f = r.fin, vo = v ? n0(v.pay) + n0(v.other) + n0(v.gift) + n0(v.used) : 0, none = { in: null, out: null, int: 0, p: null, bits: [] };
+  const V = v || n0(r.int) ? { in: v ? n0(v.p) + vo : null, out: v ? vo : null, int: n0(r.int), p: v ? n0(v.p) - n0(r.int) : null, bits: v ? [['वेतन, किराया', n0(v.pay)], ['दूसरे ख़र्च', n0(v.other)], ['Gift', n0(v.gift)], ['बिके parts की लागत', n0(v.used)]] : [] } : none;
+  const M = a ? { in: a.cost === null || a.cost === undefined ? null : n0(a.p) + n0(a.cost), out: a.cost ?? null, int: 0, p: n0(a.p), sale: a.sale, bits: a.cost ? [['MD Automobile का ख़र्च', n0(a.cost)]] : [] } : none, fo = f ? n0(f.cost) + n0(f.loss) : 0, N = f ? { in: n0(f.p) + fo, out: fo, int: 0, p: n0(f.p), bits: fo ? [['फ़ाइनेंस का ख़र्च, डूबा', fo]] : [] } : none;
+  if (side !== 'all') return { m: r.m, live: r.live, ...{ vp: V, md: M, fin: N }[side] };
+  const L = [V, M, N].filter(x => x.p !== null), s = k => sum(L, x => (x[k] === null ? (k === 'in' ? Math.max(0, x.p) : Math.max(0, -x.p)) : x[k])); return { m: r.m, live: r.live, in: L.length ? s('in') : null, out: L.length ? s('out') : null, int: n0(r.int), p: r.biz, bits: L.flatMap(x => x.bits) };
+}
+/** सारे महीनों का जोड़: कितने फ़ायदे में, कितने घाटे में */
+export function totalOf(list) {
+  const l = list.filter(x => x.p !== null), up = l.filter(x => x.p >= 0), down = l.filter(x => x.p < 0), cost = new Map(); for (const x of l) for (const [k, v] of x.bits) if (v) cost.set(k, (cost.get(k) || 0) + v); const int = sum(l, x => x.int); if (int) cost.set('लोन, OD का ब्याज', int);
+  return { n: l.length, in: sum(l, x => x.in), out: sum(l, x => x.out), int, p: sum(l, x => x.p), up: { n: up.length, v: sum(up, x => x.p) }, down: { n: down.length, v: sum(down, x => x.p) }, cost: [...cost].sort((a, b) => b[1] - a[1]) };
+}

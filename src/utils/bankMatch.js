@@ -6,17 +6,26 @@
 //   match(accs, own)         accs = [{ a, id, type, tx:[…] }], own = मालिक ने जिस जोड़ी पर हाँ / ना कहा
 //     sure  = रक़म और तारीख़ मिली, और अपना नाम, OD खाता या अनोखी रक़म भी   ·   maybe = सिर्फ़ रक़म और तारीख़ मिली, मालिक हाँ कहें तभी घटेगा
 // ════════════════════════════════════════════════════════════════════════════
-export const TYPES = [['sav', 'पर्सनल / बचत खाता'], ['cur', 'चालू खाता (current)'], ['od', 'OD / flexi loan'], ['loan', 'लोन खाता (किस्त वाला)']];
+export const TYPES = [['sav', 'सेविंग (पर्सनल) खाता'], ['cur', 'चालू खाता (current)'], ['od', 'OD / flexi loan'], ['loan', 'लोन खाता (किस्त वाला)']];
 /** किस काम का खाता है. ख़ाली हो तो प्रकार और बैंक से अंदाज़ा: बचत = घर, Axis चालू = MD Automobile और फ़ाइनेंस */
 export const WHOSE = [['vp', 'VP Honda'], ['md', 'MD Auto, फ़ाइनेंस'], ['me', 'घर, पर्सनल']];
 export const whoseOf = (type, bank) => (type === 'sav' ? 'me' : type === 'cur' && bank === 'Axis' ? 'md' : 'vp');
-const SHORT = { sav: 'बचत खाता', cur: 'चालू खाता', od: 'OD', loan: 'लोन खाता' };
+const SHORT = { sav: 'सेविंग खाता', cur: 'चालू खाता', od: 'OD', loan: 'लोन खाता' };
 export const accName = (acc, name, bank, type) => (acc ? `${bank ? `${bank} ` : ''}${SHORT[type] || 'खाता'} …${acc}` : name);
 const CODE = { cash: 'c', int: 'i', chg: 'g', loan: 'l', chq: 'q', upi: 'u', trf: 't', oth: 'o', pen: 'p' }, BACK = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k])), D0 = Date.UTC(2024, 0, 1), r2 = n => Math.round(n * 100) / 100;
+/** 🆕 छोटे कोड का हिंदी नाम (स्क्रीन पर लेन-देन की किस्म) */
+export const CODE_L = { u: 'UPI / QR', t: 'NEFT, IMPS, transfer', c: 'नक़द', q: 'cheque', l: 'लोन, किस्त', i: 'ब्याज', g: 'बैंक charge', p: 'पेंशन', o: 'बाक़ी' };
+export const codeOf = k => CODE[k] || 'o';
 /** खाते की पहचान: आख़िरी 4 अंक, न मिलें तो file के नाम से 4 अंक */
 export const idOf = (acc, name) => { if (acc) return acc; let h = 7; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 9973; return String(h).padStart(4, '0'); };
 export const pack = list => list.map(x => `${Math.round((Date.parse(x.d) - D0) / 864e5).toString(36)}.${Math.round((x.cr - x.dr) * 100).toString(36)}.${CODE[x.k] || 'o'}${x.self ? 1 : 0}`).join(';');
 export const open = txt => String(txt || '').split(';').filter(Boolean).map(s => { const [d, a, k] = s.split('.'), n = parseInt(d, 36), p = parseInt(a, 36); return { n, d: new Date(D0 + n * 864e5).toISOString().slice(0, 10), p, cr: p > 0 ? p / 100 : 0, dr: p < 0 ? -p / 100 : 0, k: BACK[k?.[0]] || 'oth', self: k?.[1] === '1' }; });
+
+/** 🆕 एक ही खाते की कई file: एक समय की दो file हों तो बाद में डाली हुई गिनो (server utils/ownerAcs.js जैसा) */
+export function merge(list) {
+  const done = [], out = []; for (const b of [...list].sort((p, q) => String(q.at || '').localeCompare(String(p.at || '')) || (p.to < q.to ? 1 : -1))) { for (const t of open(b.tx)) if (!done.some(([a, z]) => t.d >= a && t.d <= z)) out.push(t); done.push([b.from, b.to]); }
+  return out.sort((a, b) => a.n - b.n);
+}
 
 export function match(accs, own = {}) {
   const E = accs.flatMap((A, i) => A.tx.map(x => ({ ...x, i, od: ['od', 'loan'].includes(A.type) }))).filter(x => !['int', 'chg', 'cash', 'pen'].includes(x.k)), C = new Map(), pairs = [], used = new Set(), outs = E.filter(x => x.p < 0).sort((a, b) => a.n - b.n);

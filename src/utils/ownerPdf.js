@@ -4,7 +4,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { PDF_CSS, dmy, pdfTable } from './gstReport';
 import { htmlsToPdf } from './domPdf';
-import { VIEWS, colsOf, fyL, rowsOf, rs } from './ownerView';
+import { SIDES, VIEWS, colsOf, fyL, rowsOf, rs } from './ownerView';
 
 const ML = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'], ME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], monL = m => `${ML[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), RED = '#b91c1c', GREEN = '#15803d', word = v => (v < 0 ? 'घाटा' : 'मुनाफ़ा');
@@ -40,3 +40,13 @@ ${d.note.length ? `<h2>ध्यान दें</h2><table class="nt">${d.note.
 }
 const fileName = m => `Poora_Hisaab_${ME[+m.slice(5, 7) - 1]}_${m.slice(0, 4)}`;
 export async function ownerPdf(d, m) { return new File([await htmlsToPdf(ownerHtmls(d, m), fileName(m), { foot: `Poora Hisaab   |   ${ME[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}   |   Sirf maalik ke liye` })], `${fileName(m)}.pdf`, { type: 'application/pdf' }); }
+
+/** 🆕 📆 महीने का स्टेटमेंट (components/MonthBook.jsx): एक तरफ़ का या सब मिलाकर */
+export async function statementPdf({ d, side, rows, T, years, all }) {
+  const [, name] = SIDES.find(x => x[0] === side), c = v => (v === null || v === undefined ? '-' : n(v)), w = v => `<span style="color:${v < 0 ? RED : GREEN}">${v < 0 ? 'घाटा' : 'मुनाफ़ा'} Rs ${Math.abs(Math.round(v)).toLocaleString('en-IN')}</span>`, H = [['महीना'], ['कमाई (₹)', 'r'], ['ख़र्च (₹)', 'r'], ['ब्याज (₹)', 'r'], ['मुनाफ़ा / घाटा (₹)', 'r'], ['अब तक (₹)', 'r']], mon = m => `${ML[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`, kpi = [['कमाई', T.in], ['ख़र्च', T.out], ['ब्याज', T.int], [T.p < 0 ? 'कुल घाटा' : 'कुल मुनाफ़ा', T.p]];
+  const html = `<!DOCTYPE html><html lang="hi"><head><meta charset="UTF-8"><title>Statement</title><style>${CSS}</style></head><body><div class="pg"><table class="top"><tr><td style="width:62%"><div style="font-size:20px;font-weight:700">महीने का स्टेटमेंट: ${name}</div><div style="font-size:12px">कमाई, ख़र्च, ब्याज, मुनाफ़ा या घाटा</div></td><td class="r"><div style="font-size:16px;font-weight:700">${fyL(d.fy)}</div><div style="font-size:11px">${dmy(d.today)} को बनी</div></td></tr></table>
+<table class="kpi"><tr>${kpi.map(([l, v], i) => `<td>${l}<br><b style="color:${i < 3 ? '#111' : v < 0 ? RED : GREEN}">Rs ${Math.abs(Math.round(v)).toLocaleString('en-IN')}</b></td>`).join('')}</tr></table><div class="sub">फ़ायदे वाले महीने: ${T.up.n}, Rs ${Math.round(T.up.v).toLocaleString('en-IN')} &nbsp;|&nbsp; घाटे वाले महीने: ${T.down.n}, Rs ${Math.abs(Math.round(T.down.v)).toLocaleString('en-IN')}</div>
+<h2>हर महीने मुनाफ़ा या घाटा</h2>${chart({ rows }, x => x.p, 120)}${pdfTable([20, 16, 16, 14, 18, 16], H, rows.map(x => [`${mon(x.m)}${x.live ? ' *' : ''}`, c(x.in), c(x.out), x.int ? c(x.int) : '-', bold(c(x.p)), c(x.run)]), ['कुल', c(T.in), c(T.out), c(T.int), c(T.p), ''])}${rows.at(-1)?.live ? '<div class="sub">* वाला महीना अभी अधूरा है।</div>' : ''}
+${T.cost.length ? `<h2>ख़र्च किस पर गया</h2>${pdfTable([70, 30], [['मद'], ['रक़म (₹)', 'r']], T.cost.map(([l, v]) => [esc(l), n(v)]), ['कुल', n(T.out + T.int)])}` : ''}${years.length > 1 ? `<h2>शुरू से अब तक: ${w(all.p)}</h2>${pdfTable([24, 19, 19, 17, 21], [['साल'], ...H.slice(1, 5)], years.map(y => [fyL(y.fy), c(y.T.in), c(y.T.out), c(y.T.int), bold(c(y.T.p))]), ['कुल', c(all.in), c(all.out), c(all.int), c(all.p)])}` : ''}<div class="sub" style="margin-top:10px">यह मालिक का अपना हिसाब है, audited नहीं। GST और Income Tax इसमें नहीं घटे।</div></div></body></html>`, f = `Statement_${{ all: 'Sab_Milakar', vp: 'VP_Honda', md: 'MD_Automobile', fin: 'Finance' }[side]}_${fyL(d.fy)}`;
+  return new File([await htmlsToPdf([html], f, { foot: `Statement   |   ${fyL(d.fy)}   |   Sirf maalik ke liye` })], `${f}.pdf`, { type: 'application/pdf' });
+}

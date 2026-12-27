@@ -1,7 +1,9 @@
 // ════════════════════════════════════════════════════════════════════════════
 // utils/bankRead.js — 🏦 बैंक स्टेटमेंट पढ़ना (Excel, CSV, PDF): महीने-वार जमा, निकासी, नक़द जमा, बाक़ी रक़म 🆕
 // ════════════════════════════════════════════════════════════════════════════
-// file फ़ोन में ही पढ़ी जाती है. server पर सिर्फ़ जोड़ जाते हैं: पूरा खाता नंबर कभी नहीं, बस आख़िरी 4 अंक.
+// file फ़ोन में ही पढ़ी जाती है. असली file मालिक के ताले में रखना: utils/docIn.js
+//   openBank(file)            → { list, acc, type, bank, det:{ no, ifsc, br, rate, lim, lk } }   खाता नंबर, IFSC, ब्याज दर भी; कई साल की file चलती है 🆕
+//   bankYears(o)              → [{ fy, data }]  हर वित्तीय साल का अलग सार 🆕
 //   readBank(file, {from,to}) → { acc, bank, type, from, to, open, close, n, cr, dr, months:[{m,cr,dr,cash,n,end}], tx, big:[{d,t,cr,dr}], bad, cut }
 // tx = हर लेन-देन का दिन, रक़म, किस्म (छोटे रूप में, utils/bankMatch.js): अपने खातों के बीच का पैसा इसी से पहचाना जाता है
 // जाँच: हर पंक्ति पर पिछली बाक़ी रक़म + जमा − निकासी = अगली बाक़ी रक़म. bad = जितनी पंक्तियों पर यह नहीं मिला.
@@ -35,14 +37,27 @@ const BANKS = [['Axis', /axis|utib0?/i], ['SBI', /state\s*bank|\bsbi\b|sbin0|yon
 const bankOf = t => BANKS.map(([n, re]) => [n, String(t || '').search(re)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0] || '';
 const last4 = txt => { const m = /(?:account|a\/?c|खाता|loan)\s*(?:account|a\/?c)?\s*(?:no|number|num|नं)?\.?\s*[:\-]?\s*[_'"]*([X*x\d][X*x\d\s-]{6,22}\d)/i.exec(txt); return m ? m[1].replace(/\D/g, '').slice(-4) : ''; };
 
+/** 🆕 ऊपर लिखी बातें: पूरा खाता नंबर, IFSC, शाखा, ब्याज दर, limit, लोन की किस्म. न मिले तो ख़ाली */
+export function detailOf(txt) {
+  const t = String(txt || ''), one = re => (re.exec(t) || [])[1] || '', a = /(?:account|a\/?c|खाता|loan)\s*(?:account|a\/?c)?\s*(?:no|number|num|नं)\.?\s*[:\-]?\s*[_'"]*([A-Z0-9*][A-Z0-9*\s-]{6,24}\d)/i.exec(t) || /STATEMENT\s+OF\s+ACCOUNT\s+FOR\s+([A-Z0-9]{8,24})/i.exec(t), raw = (a ? a[1] : '').split(/\s{2,}|\n/)[0].replace(/[\s-]/g, '').toUpperCase();
+  const no = raw && !/\*|X{2,}/.test(raw) && /\d{5,}/.test(raw) ? (/^\d+$/.test(raw) && raw.length > 11 ? raw.replace(/^0+(?=\d{9,})/, '') : raw) : '', rate = Number(one(/(?:interest\s*rate|rate\s*of\s*interest|\broi\b)[^\d\n]{0,24}(\d{1,2}(?:\.\d{1,3})?)/i)), lim = N(one(/(?:drawing\s*power|sanction(?:ed)?\s*(?:limit|amount)|total\s*limit|credit\s*limit)[^\d\n]{0,14}([\d,]+(?:\.\d{1,2})?)/i));
+  const d = t.split('\n').find(x => DESC.test(x)) || '', lk = /hous|home/i.test(d) ? 'home' : /xpress|personal|pension/i.test(d) ? 'me' : /term|\btl\b|msme|mudra|sme|business/i.test(d) ? 'biz' : '';
+  return { no, ifsc: one(/(?:^|[^A-Za-z0-9])([A-Z]{4}0[A-Z0-9]{6})(?![A-Za-z0-9])/), br: one(/(?:^|\n)\s*branch(?:\s*name)?\s*[:\-]\s*([^\n:]{3,40})/i).trim(), rate: rate > 1 && rate < 40 ? rate : 0, lim: lim > 0 ? lim : 0, lk, ...spanOf(t) };
+}
+/** स्टेटमेंट किस तारीख़ से किस तारीख़ का है (लेन-देन पहली तारीख़ को न हो तब भी) */
+function spanOf(t) {
+  const D = '(\\d{1,2}[-/. ](?:\\d{1,2}|[A-Za-z]{3,9})[-/. ]\\d{2,4})', m = new RegExp(`(?:from|period)\\W{0,12}(?:from\\W{0,6})?${D}\\W{0,6}to\\W{0,8}${D}`, 'i').exec(t), a = m ? m[1] : (new RegExp(`(?:start|from)\\s*date\\W{0,10}${D}`, 'i').exec(t) || [])[1], z = m ? m[2] : (new RegExp(`(?:end|to)\\s*date\\W{0,10}${D}`, 'i').exec(t) || [])[1], p = dayOf(a || ''), q = dayOf(z || '');
+  return p && q && p <= q ? { pf: p, pt: q } : {};
+}
+
 // ── 📗 Excel / CSV ──
-const H = { ty: /^(type|dr\s*\/\s*cr|cr\s*\/\s*dr|txn\s*type)$/i, w: /withdraw|debit|^dr\b|paid\s*out|निकासी/i, c: /deposit|credit|^cr\b|paid\s*in|जमा/i, b: /balance|शेष|बाक़ी/i, d: /date|तारीख/i, t: /narration|description|particular|remark|detail|विवरण/i, a: /^(transaction\s*)?amount/i };
+const H = { ty: /^(type|dr\s*\/\s*cr|cr\s*\/\s*dr|txn\s*type)$/i, w: /withdraw|debit|^dr\b|paid\s*out|निकासी/i, c: /deposit|credit|^cr\b|paid\s*in|जमा/i, b: /balance|^bal\.?$|शेष|बाक़ी/i, d: /date|तारीख/i, t: /narration|description|particular|remark|detail|विवरण/i, a: /^(transaction\s*)?amount/i };
 export function parseSheet(rows) {
   let best = null; for (let r = 0; r < Math.min(rows.length, 60); r++) { const map = {}; (rows[r] || []).forEach((v, k) => { const s = S(v); if (!s || s.length > 40 || typeof v === 'number') return; for (const [n, re] of Object.entries(H)) if (map[n] === undefined && re.test(s)) { map[n] = k; break; } }); if (map.d !== undefined && ((map.w !== undefined && map.c !== undefined) || (map.a !== undefined && map.ty !== undefined))) { best = { r, map }; break; } }
   if (!best) return null; const { r, map: m } = best, out = [], head = rows.slice(0, r).map(x => (x || []).map(S).join(' ')).join('\n');
   for (const x of rows.slice(r + 1)) { const d = dayOf(x?.[m.d]); let cr = 0, dr = 0; if (m.w !== undefined && m.c !== undefined) { cr = Math.abs(N(x?.[m.c])); dr = Math.abs(N(x?.[m.w])); } else { const a = Math.abs(N(x?.[m.a])); if (/^\s*(cr|c|credit|deposit)/i.test(S(x?.[m.ty]))) cr = a; else dr = a; }
     if (!d) { if (out.length && !cr && !dr && S(x?.[m.t])) out.at(-1).t += ` ${S(x[m.t])}`; continue; } const b = m.b === undefined || S(x[m.b]) === '' ? null : N(x[m.b]); out.push({ d, t: S(x[m.t]), cr: r2(cr), dr: r2(dr), bal: b }); }
-  return { list: out, acc: last4(head), type: typeOf(head), bank: bankOf(head) };
+  return { list: out, acc: last4(head), type: typeOf(head), bank: bankOf(head), head };
 }
 
 // ── 📄 PDF: हर पंक्ति = तारीख़ … रक़म … बाक़ी. जमा है या निकासी, यह बाक़ी रक़म के फ़र्क़ से तय होता है ──
@@ -51,7 +66,7 @@ export function parsePdfBank({ cells = [] }) {
   const loan = bajaj(L); if (loan) return loan;
   const D = /^(\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/. ]\d{2,4})/, MONEY = /^[₹\s]*-?\d[\d,]*\.\d{2}\s*(?:cr|dr)?\.?$/i, list = [], odd = []; let open = null, X = null; const text = L.map(x => x.l.sort((a, b) => a.x - b.x).map(c => c.s).join(' ')).join('\n');
   for (const { l, p: pg, y } of L) {
-    const s = S(l.map(c => c.s).join(' ')), hw = l.find(c => H.w.test(S(c.s))), hc = l.find(c => H.c.test(S(c.s)) && c !== hw); if (hw && hc && /balance/i.test(s)) { X = { w: hw.x + (hw.w || 0) / 2, c: hc.x + (hc.w || 0) / 2 }; continue; }
+    const s = S(l.map(c => c.s).join(' ')), hw = l.find(c => H.w.test(S(c.s))), hc = l.find(c => H.c.test(S(c.s)) && c !== hw); if (hw && hc && /balance|\bbal\b/i.test(s)) { X = { w: hw.x + (hw.w || 0) / 2, c: hc.x + (hc.w || 0) / 2 }; continue; }
     const money = l.filter(c => MONEY.test(S(c.s))); if (/opening\s*balance|brought\s*forward|\bb\/f\b/i.test(s) && money.length && open === null) { open = N(money.at(-1).s); continue; }
     const m = D.exec(s); if (!m || !dayOf(m[1]) || money.length < 2) { if (!money.length && s && !/page|statement|balance as/i.test(s)) odd.push({ pg, y, s }); continue; }
     const nz = money.slice(0, -1).filter(c => Math.abs(N(c.s)) > 0), a = nz.at(-1); if (!a) continue; const mid = a.x + (a.w || 0) / 2;
@@ -61,20 +76,33 @@ export function parsePdfBank({ cells = [] }) {
   for (const o of odd) { const c = list.filter(x => x.pg === o.pg && Math.abs(x.y - o.y) < 32).sort((a, b) => Math.abs(a.y - o.y) - Math.abs(b.y - o.y))[0]; if (c && c.t.length < 200) c.t += ` ${o.s}`; }
   if (list.length < 2) return { list: [], acc: '' }; const near = (p, q) => Math.abs(p - q) < 0.02, ok = a => a.reduce((n, x, i) => n + (i && (near(a[i - 1].bal + x.amt, x.bal) || near(a[i - 1].bal - x.amt, x.bal)) ? 1 : 0), 0), rev = [...list].reverse(), l = ok(rev) > ok(list) ? rev : list;
   const vote = l.reduce((n, x, i) => { const p = i ? l[i - 1].bal : open; if (p === null || !x.side) return n; return n + (near(p + x.amt, x.bal) ? (x.side === 'c' ? 1 : -1) : near(p - x.amt, x.bal) ? (x.side === 'w' ? 1 : -1) : 0); }, 0), inv = vote < 0;      // OD: बाक़ी बिना minus के, इसलिए फ़र्क़ उलटा चलता है → खाने की जगह सच है
-  return { acc: last4(text), type: typeOf(text.slice(0, 1500)), bank: bankOf(text.slice(0, 1500)), list: l.map((x, i) => { const p = i ? l[i - 1].bal : open, up = p !== null && near(p + x.amt, x.bal), dn = p !== null && near(p - x.amt, x.bal), cr = inv && x.side ? x.side === 'c' : up ? true : dn ? false : x.side === 'c'; return { d: x.d, t: S(x.t), cr: cr ? x.amt : 0, dr: cr ? 0 : x.amt, bal: x.bal }; }) };
+  return { acc: last4(text), type: typeOf(text.slice(0, 1500)), bank: bankOf(text.slice(0, 1500)), head: text.slice(0, 1500), list: l.map((x, i) => { const p = i ? l[i - 1].bal : open, up = p !== null && near(p + x.amt, x.bal), dn = p !== null && near(p - x.amt, x.bal), cr = inv && x.side ? x.side === 'c' : up ? true : dn ? false : x.side === 'c'; return { d: x.d, t: S(x.t), cr: cr ? x.amt : 0, dr: cr ? 0 : x.amt, bal: x.bal }; }) };
 }
 
 /** Bajaj Finance का "Statement of Account": तारीख़ | विवरण | Debit | Credit | bounce, penal… | Balance (यह सिर्फ़ बक़ाया किस्त है, लोन की बाक़ी रक़म नहीं) */
 function bajaj(L) {
   const T = L.map(x => x.l.sort((a, b) => a.x - b.x).map(c => c.s).join(' ')), all = T.join('\n'), no = /STATEMENT\s+OF\s+ACCOUNT\s+FOR\s+([A-Z0-9]{8,})/i.exec(all); if (!no || !/bajaj\s*fin/i.test(all)) return null;
   const list = []; for (const s of T) { const m = /^\s*(\d{1,2}[-/ ][A-Za-z]{3}[-/ ]\d{4}|\d{2}[-/]\d{2}[-/]\d{4})\s+(.*)$/.exec(S(s)), d = m && dayOf(m[1]), v = m && (m[2].match(/-?\d[\d,]*\.\d{2}/g) || []).map(N); if (!d || v.length < 2) { const x = list.at(-1); if (x && !/\d\.\d{2}|page|date|debit|statement/i.test(s) && x.t.length < 120) x.t += ` ${S(s)}`; continue; } if (v[0] || v[1]) list.push({ d, t: m[2].replace(/-?\d[\d,]*\.\d{2}.*$/, '').trim(), dr: Math.abs(v[0]), cr: Math.abs(v[1]), bal: null }); }
-  const o = /(?:principal\s+outstanding|outstanding\s+principal|utili[sz]ed\s+(?:limit|amount)|loan\s+outstanding)[^\d\n]{0,24}([\d,]+\.\d{2})/i.exec(all); return { acc: no[1].replace(/\D/g, '').slice(-4), type: 'od', bank: 'Bajaj', list, left: o ? N(o[1]) : null };
+  const o = /(?:principal\s+outstanding|outstanding\s+principal|utili[sz]ed\s+(?:limit|amount)|loan\s+outstanding)[^\d\n]{0,24}([\d,]+\.\d{2})/i.exec(all); return { acc: no[1].replace(/\D/g, '').slice(-4), type: 'od', bank: 'Bajaj', list, left: o ? N(o[1]) : null, head: all.slice(0, 1500) };
 }
 
-export async function readBank(file, year = {}) {
+/** 🆕 file खोलो: पूरी सूची विवरण समेत. ask = PDF पर password हो तो पूछने वाला */
+export async function openBank(file, { ask, pdf } = {}) {
   const buf = await file.arrayBuffer(), sig = String.fromCharCode(...new Uint8Array(buf.slice(0, 5))); let o = null;
-  if (sig.startsWith('%PDF')) { const p = await (await import('./pdfRead')).readPdf(file); if (!p) throw bad('यह फ़ोटो / scan वाली PDF है। बैंक के ऐप या net banking से उतारी Excel या असली PDF डालें।'); o = parsePdfBank(p); }
+  if (sig.startsWith('%PDF')) { const p = pdf === undefined ? await (await import('./pdfRead')).readPdf(file, { ask }) : pdf; if (!p) throw bad('यह फ़ोटो / scan वाली PDF है। बैंक के ऐप या net banking से उतारी Excel या असली PDF डालें।'); o = parsePdfBank(p); }
   else { const X = await import('xlsx'); let wb; try { wb = X.read(buf, { type: 'array', cellDates: false }); } catch { throw bad('यह file पढ़ी नहीं गई। बैंक की Excel, CSV या PDF डालें।'); } for (const n of wb.SheetNames.slice(0, 5)) { o = parseSheet(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', blankrows: false }).slice(0, 20000)); if (o) break; } }
   if (!o?.list.length) throw bad('इस file में तारीख़, जमा, निकासी वाली सूची नहीं मिली। बैंक से Excel में स्टेटमेंट उतारकर डालें।');
-  const s = summary(o.list, o.acc, { ...year, type: o.type, bank: o.bank || bankOf(file.name) }); return o.left ? { ...s, close: -o.left } : s;
+  return { ...o, bank: o.bank || bankOf(file.name), det: detailOf(o.head) };
+}
+const oneYear = (o, year) => { const s = summary(o.list, o.acc, { ...year, type: o.type, bank: o.bank }), { pf, pt } = o.det || {}, now = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), top = [pt, year.to, now].filter(Boolean).sort()[0]; if (pf) { const a = year.from && pf < year.from ? year.from : pf; if (a < s.from) s.from = a; if (top > s.to) s.to = top; } return { ...s, ...(o.det?.lk ? { lk: o.det.lk } : {}), ...(o.left ? { close: -o.left } : {}) }; };
+export async function readBank(file, year = {}) { return oneYear(await openBank(file), year); }
+/** 🆕 अप्रैल से मार्च के हिसाब से बाँटो. जितने साल का स्टेटमेंट, उतने हिस्से; आख़िरी साल सबसे पहले */
+export function bankYears(o) {
+  const fy = d => (+d.slice(5, 7) >= 4 ? +d.slice(0, 4) : +d.slice(0, 4) - 1), ys = [...new Set(o.list.filter(x => x.d && (x.cr || x.dr)).map(x => fy(x.d)))].sort((a, b) => b - a); if (!ys.length) throw bad('इस file में लेन-देन की सूची नहीं मिली।');
+  return ys.slice(0, 4).map((y, i) => ({ fy: y, data: { ...oneYear(i ? { ...o, left: null } : o, { from: `${y}-04-01`, to: `${y + 1}-03-31` }), cut: 0 } }));
+}
+/** 🆕 लोन खाते में सबसे ज़्यादा बार जमा हुई रक़म = किस्त, और किस तारीख़ को */
+export function emiOf(list) {
+  const m = new Map(); for (const x of list) if (x.cr >= 500) { const q = m.get(x.cr) || { v: x.cr, n: 0, d: [] }; q.n++; q.d.push(+x.d.slice(8, 10)); m.set(x.cr, q); } const b = [...m.values()].sort((p, q) => q.n - p.n || q.v - p.v)[0]; if (!b || b.n < 2) return null;
+  const day = [...new Set(b.d)].sort((p, q) => b.d.filter(x => x === q).length - b.d.filter(x => x === p).length)[0]; return { emi: b.v, day };
 }
