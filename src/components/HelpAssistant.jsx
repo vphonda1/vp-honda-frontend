@@ -693,7 +693,7 @@ function UnlockCard({ user, onDone }) {
     <Bubble>
       <div style={{ fontWeight: 800, fontSize: 13.5 }}>🔐 डेटा देखने के लिए एक बार पहचान</div>
       <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
-        {isAdmin ? 'मालिक का password डालें।' : 'अपना login password (या पुराना PIN) डालें।'} यह फ़ोन 30 दिन तक याद रखेगा। "कैसे करें" वाले सवाल बिना पहचान भी चलते हैं।
+        {isAdmin ? 'मालिक का password डालें।' : 'अपना login password (या पुराना PIN) डालें।'} "कैसे करें" वाले सवाल बिना पहचान भी चलते हैं।
       </div>
       <form onSubmit={submit} style={{ display: 'flex', gap: 6, marginTop: 7 }}>
         <input type="password" value={val} onChange={(e) => setVal(e.target.value)}

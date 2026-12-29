@@ -194,7 +194,8 @@ export default function Navbar({ user, onLogout }) {
                   </button>
                   {is && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(158px, 1fr))', gap: 4, padding: '6px 6px 8px' }}>{g.items.map(i => <Item key={i.path} i={i} g={g} on={at?.i.path === i.path} go={shut} />)}</div>}
                 </section>); })}
-              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button type="button" onClick={() => { shut(); window.dispatchEvent(new Event('vp-passkey-open')); }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%', marginTop: 12, background: '#ecfdf5', border: '1px solid #86d7ae', borderRadius: 13, padding: '12px 8px', fontWeight: 800, fontSize: 14.5, color: '#14532d' }}>👆 फिंगरप्रिंट / चेहरे से खोलना</button>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button type="button" onClick={() => { setAccOpen(true); shut(); }} style={{ flex: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: '#fff', border: '1px solid #c7d2e5', borderRadius: 13, padding: '12px 8px', fontWeight: 800, fontSize: 14, color: '#0f172a' }}><KeyRound size={16} />{user?.name?.split(' ')[0] || 'मेरा'}: login, password</button>
                 <button type="button" onClick={() => { onLogout(); shut(); }} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: '#b3000f', border: 0, borderRadius: 13, padding: '12px 8px', fontWeight: 800, fontSize: 14, color: '#fff' }}><LogOut size={16} />Logout</button>
               </div></>}
