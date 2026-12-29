@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
-// OwnerBookPage.jsx — 💼 मेरा पूरा हिसाब (सिर्फ़ मालिक): /my-business   ?m=2026-11   ?tab=month | loan | match | link 🆕
-//   (पहला)      components/OwnerHome.jsx: हर काम का बड़ा बटन, और एक table में क्या डालना है, CA को क्या गया
+// OwnerBookPage.jsx — 💼 मेरा पूरा हिसाब (सिर्फ़ मालिक): /my-business   ?m=2026-11   ?tab=home | month | loan | match | link 🆕
+//   (पहला)      components/OwnerOne.jsx: 📊 एक पेज में सब: महीने का ख़र्च, सैलरी, किराया, किस्त, मुनाफ़ा या घाटा, लोन, स्टॉक, प्रॉपर्टी, ग्राफ़ के साथ 🆕
+//   home        components/OwnerHome.jsx: हर काम का बड़ा बटन, और एक table में क्या डालना है, CA को क्या गया
 //   month       components/MonthBook.jsx: हर महीने कमाई, ख़र्च, ब्याज, मुनाफ़ा या घाटा, अलग-अलग और एक साथ; नीचे चुने महीने का पूरा पर्चा
 //   loan        components/OwnerAccounts.jsx: बैंक खाते, OD, लोन, पेंशन, हर एक का अपना अपलोड बटन और पूरी डिटेल
 //   match       components/MatchList.jsx: bill, Excel, GST, ITR, बैंक, लोन आपस में मिलते हैं या नहीं
@@ -16,10 +17,10 @@ import { C, btn, card, chip, GOOD, BAD, small, monL, Head, None } from '../compo
 import { rs, rowsOf, colsOf, VIEWS, fyL } from '../utils/ownerView';
 import { down, kb, shareFiles } from '../utils/fileSend';
 import { useFresh } from '../utils/pollControl';
-import OwnerHome from '../components/OwnerHome';
+import OwnerOne from '../components/OwnerOne';
 
-const OwnerAccounts = lazy(() => import('../components/OwnerAccounts')), MonthBook = lazy(() => import('../components/MonthBook')), MatchList = lazy(() => import('../components/MatchList')), OwnerLink = lazy(() => import('../components/OwnerLink'));
-const TABS = [['', '🏠 सब एक जगह'], ['month', '📆 मुनाफ़ा, घाटा'], ['loan', '🏦 खाते, लोन, पेंशन'], ['match', '✅ मिलान'], ['link', '🔗 MD, फ़ाइनेंस']], LV = { red: ['🔴', '#b91c1c', '#fef2f2', '#fecaca'], amber: ['🟡', '#b45309', '#fffbeb', '#fde68a'], info: ['ℹ️', '#1e40af', '#eff6ff', '#bfdbfe'] };
+const OwnerHome = lazy(() => import('../components/OwnerHome')), OwnerAccounts = lazy(() => import('../components/OwnerAccounts')), MonthBook = lazy(() => import('../components/MonthBook')), MatchList = lazy(() => import('../components/MatchList')), OwnerLink = lazy(() => import('../components/OwnerLink'));
+const TABS = [['', '📊 एक पेज में सब'], ['home', '📥 काम, अपलोड'], ['month', '📆 मुनाफ़ा, घाटा'], ['loan', '🏦 खाते, लोन, पेंशन'], ['match', '✅ मिलान'], ['link', '🔗 MD, फ़ाइनेंस']], LV = { red: ['🔴', '#b91c1c', '#fef2f2', '#fecaca'], amber: ['🟡', '#b45309', '#fffbeb', '#fde68a'], info: ['ℹ️', '#1e40af', '#eff6ff', '#bfdbfe'] };
 const tone = v => (v < 0 ? BAD : GOOD), Box = ({ children, st, id }) => <section id={id} style={{ ...card, padding: 14, scrollMarginTop: 66, ...st }}>{children}</section>;
 const th = { padding: '8px 9px', textAlign: 'right', borderBottom: `2px solid ${C.line}`, fontSize: 12.5, color: C.sub, whiteSpace: 'nowrap', fontWeight: 800, background: '#f8fafc' }, td = { padding: '8px 9px', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: `1px solid ${C.line}`, fontSize: 13.5 }, first = { textAlign: 'left', position: 'sticky', left: 0, background: '#fff', fontWeight: 700 };
 
@@ -64,13 +65,13 @@ export default function OwnerBookPage() {
   useFresh(load); useEffect(() => { if (tab === 'docs') nav('/gst', { replace: true }); }, [tab, nav]); const qm = sp.get('m'); useEffect(() => { if (qm) setM(qm); }, [qm]);      // पुराना पता ?tab=docs अब GST का पेज है
   const go = t => { setSp(t ? { tab: t } : {}, { replace: true }); window.scrollTo(0, 0); }, y0 = d ? (+d.cur.slice(5, 7) >= 4 ? +d.cur.slice(0, 4) : +d.cur.slice(0, 4) - 1) : 0, years = useMemo(() => [y0, y0 - 1, y0 - 2].filter(y => y >= 2024), [y0]);
   return (
-    <Page icon="💼" title="मेरा पूरा हिसाब" sub="VP Honda, MD Automobile, फ़ाइनेंस, लोन और पेंशन, सब एक जगह" color="#0f5132" max={920} right={<button type="button" onClick={() => (d ? pull(d) : load())} style={topBtn}>{sync ? '⏳ ताज़ा हो रहा है…' : '🔄 ताज़ा करें'}</button>}>
+    <Page icon="💼" title="मेरा पूरा हिसाब" sub="ख़र्च, किस्त, मुनाफ़ा, लोन, स्टॉक, प्रॉपर्टी, सब एक जगह" color="#0f5132" max={920} right={<button type="button" onClick={() => (d ? pull(d) : load())} style={topBtn}>{sync ? '⏳ ताज़ा हो रहा है…' : '🔄 ताज़ा करें'}</button>}>
       <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => go(k)} style={chip(tab === k)}>{l}</button>)}</div>
       <Err>{err}</Err>
       {!d && !err && <Box><None>⏳ तीनों धंधों का हिसाब जोड़ा जा रहा है…</None></Box>}
       {d && tab !== 'link' && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>{years.map(y => <button key={y} type="button" aria-pressed={d.fy === y} onClick={() => { setM(''); setFy(y); }} style={chip(d.fy === y)}>{fyL(y)}</button>)}</div>}
       {d?.miss?.length > 0 && <div style={{ ...card, background: '#fffaf0', fontSize: 13.5 }}>⚠️ यह हिस्सा अभी नहीं आया: {d.miss.join(', ')}। थोड़ी देर बाद ताज़ा करें।</div>}
-      {d && (!tab ? <OwnerHome key={d.fy} d={d} go={go} reload={load} put={put} setM={setM} /> : <Suspense fallback={<Box><None>खुल रहा है…</None></Box>}>{tab === 'loan' ? <OwnerAccounts key={d.fy} d={d} put={put} reload={load} /> : tab === 'match' ? <MatchList key={d.fy} d={d} /> : tab === 'link' ? <OwnerLink d={d} put={put} sync={sync} pull={() => pull(d)} /> : tab === 'month' ? <Book d={d} m={m} setM={setM} go={go} nav={nav} /> : null}</Suspense>)}
+      {d && (!tab ? <OwnerOne key={d.fy} d={d} m={m} setM={setM} go={go} put={put} /> : <Suspense fallback={<Box><None>खुल रहा है…</None></Box>}>{tab === 'home' ? <OwnerHome key={d.fy} d={d} go={go} reload={load} put={put} setM={setM} /> : tab === 'loan' ? <OwnerAccounts key={d.fy} d={d} put={put} reload={load} /> : tab === 'match' ? <MatchList key={d.fy} d={d} /> : tab === 'link' ? <OwnerLink d={d} put={put} sync={sync} pull={() => pull(d)} /> : tab === 'month' ? <Book d={d} m={m} setM={setM} go={go} nav={nav} /> : null}</Suspense>)}
     </Page>
   );
 }
