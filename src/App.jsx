@@ -62,6 +62,7 @@ import Navbar from './components/Navbar';
 import SmartFAB from './components/SmartFAB';
 import UniversalSearch from './components/UniversalSearch';
 import SideDock from './components/SideDock';   // 🆕
+import AppLock from './components/AppLock';     // 🆕 🔒 फिंगरप्रिंट का ताला, OTP के 6 घंटे
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoginPage, { doLogout } from './pages/LoginPage';
@@ -70,7 +71,7 @@ import Dashboard from './pages/Dashboard';
 import { ensurePushSubscription } from './utils/pushSubscribe';
 import { scheduleRemindersNow } from './registerSW';
 import { checkSession } from './utils/authClient';   // 🆕 🔐
-import { wrongRole } from './utils/assistantSession';
+import { wrongRole, getAssistSession } from './utils/assistantSession';
 import { usePerms } from './utils/perms';         // 🆕 🔐 किसको क्या दिखे
 import { justMoved } from './utils/rightHome';      // 🆕 🏠
 
@@ -134,6 +135,8 @@ function readSavedUser() {
     if (!raw) return null;
     const u = JSON.parse(raw);
     if (!u || !u.role || wrongRole(u.role)) return null;
+    const till = getAssistSession()?.otpUntil;      // 🆕 ⏳ OTP के 6 घंटे ऐप बंद रहते पूरे हो गए → सीधे login पन्ना, अंदर की झलक नहीं
+    if (till && till <= Date.now()) { sessionStorage.setItem('vpLoginMsg', '🔐 सुरक्षा के लिए दोबारा OTP से लॉगिन करें — पिछले OTP का समय पूरा हो गया'); doLogout(); return null; }
     if (u.role === 'admin') return u;
     if (u.role === 'staff') {
       // staff तभी, जब वह staff list में अब भी मौजूद हो (LoginPage भी यही जाँचता है)
@@ -310,10 +313,10 @@ export default function App() {
     const verify = async () => {
       if (!on || asking || Date.now() - last < 15000) return;
       asking = true; last = Date.now();
-      const out = await checkSession() === 'out';
+      const out = await checkSession();
       asking = false;
       if (out && on) {
-        try { sessionStorage.setItem('vpLoginMsg', 'सुरक्षा के लिए दोबारा login करें। स्टाफ़ पहली बार: username में अपना मोबाइल नंबर और password में पुराना PIN लिखें।'); } catch {}
+        try { sessionStorage.setItem('vpLoginMsg', out !== 'out' ? out : 'सुरक्षा के लिए दोबारा login करें। स्टाफ़ पहली बार: username में अपना मोबाइल नंबर और password में पुराना PIN लिखें।'); } catch {}
         handleLogout();
       }
     };
@@ -322,7 +325,13 @@ export default function App() {
       verify();
     }, 2500);
     window.addEventListener('vp-401', verify);               // सर्वर ने कहा "पहले login करें"
-    return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); };
+    const over = e => {                                      // 🆕 ⏳ OTP के 6 घंटे पूरे → login पन्ना, वजह के साथ
+      if (!on) return;
+      try { sessionStorage.setItem('vpLoginMsg', `🔐 ${e.detail || 'OTP का समय पूरा हो गया'}`); } catch {}
+      handleLogout();
+    };
+    window.addEventListener('vp-otp-over', over);
+    return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); window.removeEventListener('vp-otp-over', over); };
   }, [user, handleLogout]);
 
   // 🆕 🧾 PDF import शुरू हुआ → हर पेज पर छोटी पट्टी (पहले से load नहीं — app हल्का रहे)
@@ -349,6 +358,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <AppLock user={user} onLogout={handleLogout} />      {/* 🆕 🔒 सबसे पहले, ताकि ताले के नीचे कुछ न झलके */}
       <NotificationNavigator />
       <div className="min-h-screen bg-gray-50">
         <Navbar user={user} onLogout={handleLogout} />
