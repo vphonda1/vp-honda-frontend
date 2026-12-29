@@ -5,13 +5,16 @@
 // इस file में या फ़ोन पर कोई password / PIN नहीं रहता, सिर्फ़ पहचान का token.
 //   क़दम: login → (नया फ़ोन हो और मालिक ने चालू किया हो तो otp) → (पहली बार हो तो first) → ऐप
 //         पासवर्ड भूल गए: forgot → otp → newpw → ऐप
+//   🆕 👆 OTP के बाद 6 घंटे तक इसी फ़ोन पर: "फिंगरप्रिंट / चेहरे से खोलें" बटन (utils/passkey.js)
 // ════════════════════════════════════════════════════════════════════════════
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { api } from '../utils/apiConfig';
+import { b3 } from '../utils/ui3d';
 import { clearAssistSession, saveAssistSession, wrongRole } from '../utils/assistantSession';
 import { authPost, pushEndpoint } from '../utils/authClient';
 import { clearApiCache, purgePrivate, unlockAs } from '../utils/apiGuard';
+import { afterLogin, allTrust, dropTrust, lastUser, leftText, loginWithPasskey, passkeySupported, pkMark, setMark, trustOf, warmLogin } from '../utils/passkey';      // 🆕 👆
 
 // App.jsx यहीं से doLogout लेता है
 export const doLogout = () => {
@@ -109,6 +112,9 @@ function Captcha({ cap, reload, value, onChange }) {
   );
 }
 
+/** 🆕 👆 इस फ़ोन पर फिंगरप्रिंट चालू है? {u, until} → बटन; until 0 → OTP के 6 घंटे पूरे; null → कुछ नहीं */
+const fpNow = () => { const u = lastUser(); return u && pkMark(u.uid) ? { u, until: trustOf(u.uid)?.until || 0 } : null; };
+
 export default function LoginPage({ onLogin }) {
   const [step, setStep]   = useState('login');
   const [f, setF]         = useState({ username: '', password: '', cap: '', code: '', user2: '', new1: '', new2: '' });
@@ -122,6 +128,7 @@ export default function LoginPage({ onLogin }) {
     try { const m = sessionStorage.getItem('vpLoginMsg') || ''; sessionStorage.removeItem('vpLoginMsg'); return m; } catch { return ''; }
   });
   const [now, setNow]     = useState(Date.now());
+  const [fp, setFp]       = useState(fpNow), [finger, setFinger] = useState(false);      // 🆕 👆
   const capRun = useRef(0), lock = useRef(false);
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setError(''); };
 
@@ -159,6 +166,28 @@ export default function LoginPage({ onLogin }) {
     return () => { capRun.current++; };
   }, []); // eslint-disable-line
 
+  // 🆕 👆 फ़ोन यह चला न पाए तो बटन नहीं. सर्वर कहे कि OTP का समय पूरा → बटन की जगह सूचना
+  const noFp = useCallback((uid, e) => {
+    const code = e?.data?.code;
+    if (code === 'OTP_REQUIRED') { dropTrust(uid); setFp(x => (x ? { ...x, until: 0 } : x)); return true; }
+    if (code === 'PASSKEY_UNAVAILABLE') { setMark(uid, null); setFp(null); }
+    return false;
+  }, []);
+  useEffect(() => {
+    if (!fp) return undefined;
+    let on = true;
+    passkeySupported().then(ok => { if (!on) return; if (!ok) setFp(null); else if (fp.until) warmLogin(fp.u.uid).catch(e => on && noFp(fp.u.uid, e)); });
+    const t = setInterval(() => { if (on) setFp(x => (x?.until && x.until <= Date.now() ? { ...x, until: 0 } : x && { ...x })); }, 30000);
+    return () => { on = false; clearInterval(t); };
+  }, []); // eslint-disable-line
+  const byFinger = async () => {
+    if (lock.current) return;
+    lock.current = true; setFinger(true); setError(''); setNote('');
+    try { landed(await loginWithPasskey(fp.u.uid)); return; }
+    catch (x) { if (!noFp(fp.u.uid, x)) setError(x.message); }
+    finally { lock.current = false; setFinger(false); }
+  };
+
   useEffect(() => {                                    // "दोबारा भेजें" की गिनती
     if (step !== 'otp') return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -169,7 +198,7 @@ export default function LoginPage({ onLogin }) {
 
   /** ऐप में दाख़िल — session की शक्ल पहले जैसी ही */
   const enter = (d) => {
-    saveAssistSession(d);
+    saveAssistSession(d); afterLogin(d);
     const user = { ...d.user, permissions: d.user.role === 'admin' ? ROLE_PERMISSIONS.admin : { ...ROLE_PERMISSIONS.staff, staffId: d.user.staffId } };
     localStorage.setItem('vpSession', JSON.stringify(user));
     if (user.role === 'admin') localStorage.setItem('vpAdminSession', 'true');
@@ -186,7 +215,7 @@ export default function LoginPage({ onLogin }) {
   };
   const landed = (d) => {
     if (!d.must && !d.first) return enter(d);
-    saveAssistSession(d);
+    saveAssistSession(d); afterLogin(d);
     setGot(d); setF(x => ({ ...x, user2: d.username === 'admin' ? '' : d.username })); go('first');
   };
 
@@ -207,7 +236,7 @@ export default function LoginPage({ onLogin }) {
 
   const login = run(async () => {
     needCap();
-    const d = await authPost('/login', { username: f.username, password: f.password, capId: cap.id, cap: f.cap, endpoint: await pushEndpoint() });
+    const d = await authPost('/login', { username: f.username, password: f.password, capId: cap.id, cap: f.cap, trust: allTrust(), endpoint: await pushEndpoint() });
     if (d.needOtp) { setOtp({ ...d, at: Date.now() }); setF(x => ({ ...x, code: '' })); setStep('otp'); } else landed(d);
   });
   const forgot = run(async () => {
@@ -246,13 +275,23 @@ export default function LoginPage({ onLogin }) {
 
         <div className="bg-white rounded-2xl shadow-2xl p-5">
           <h2 className="text-xl font-black text-gray-800 mb-3">{TITLE[step]}</h2>
-          {note && <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">{note}</div>}
+          {note && !(step === 'login' && fp && !fp.until && note.startsWith('🔐')) && <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">{note}</div>}
           {error && <div role="alert" className="mb-3 p-3 bg-red-50 border border-red-300 rounded-lg text-red-700 text-sm font-medium">{error}</div>}
+
+          {step === 'login' && fp && (fp.until ? (
+            <div className="mb-4">
+              <button type="button" onClick={byFinger} disabled={busy || finger} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 14, padding: '16px 10px', fontSize: 17, fontWeight: 900 }}>{finger ? 'फ़ोन पर उँगली / चेहरा लगाएँ…' : '👆 फिंगरप्रिंट / चेहरे से खोलें'}</button>
+              <p className="text-xs text-gray-600 text-center mt-2">खाता: <b>{fp.u.name || fp.u.username}</b> ({fp.u.username}) · OTP के {leftText(fp.until)} बाक़ी — उसके बाद पासवर्ड + OTP</p>
+              <p className="text-sm text-gray-500 text-center mt-3" style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>या password से login करें</p>
+            </div>
+          ) : (
+            <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">🔐 OTP के {fp.u.h || 6} घंटे पूरे हो गए — नीचे पासवर्ड और OTP से लॉगिन करें. उसके बाद {fp.u.h || 6} घंटे फिर फिंगरप्रिंट से खुलेगा.</div>
+          ))}
 
           {step === 'login' && (
             <form onSubmit={login} className="space-y-4">
               <Field label="Username" hint="username, मोबाइल नंबर या पूरा नाम">
-                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus className={INPUT} />
+                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus={!fp?.until} className={INPUT} />
               </Field>
               <Field label="Password" hint="स्टाफ़ पहली बार: password की जगह अपना पुराना PIN लिखें">
                 <PassInput value={f.password} onChange={set('password')} auto="current-password" />
@@ -277,7 +316,7 @@ export default function LoginPage({ onLogin }) {
           {step === 'otp' && (
             <form onSubmit={verify} className="space-y-4">
               <div className="text-sm text-gray-700">
-                {!otp.reset && <p className="mb-1">password सही है। अब OTP डालें, तभी login होगा।</p>}
+                {!otp.reset && <p className="mb-1">password सही है। अब OTP डालें, तभी login होगा।{otp.hours > 0 && ` इसके बाद ${otp.hours} घंटे तक इस फ़ोन पर OTP दोबारा नहीं लगेगी।`}</p>}
                 OTP यहाँ गया है:
                 <ul className="mt-1 space-y-1">{(otp.sent || []).map(x => <li key={x} className="font-bold">✅ {x}</li>)}</ul>
                 {(otp.sent || []).some(x => /^ईमेल/.test(x)) && <p className="mt-1 text-xs text-gray-600">ईमेल न दिखे तो Spam में भी देखें।</p>}
