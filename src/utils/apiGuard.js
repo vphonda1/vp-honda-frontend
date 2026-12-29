@@ -5,7 +5,7 @@
 // हर एक को छेड़ने की जगह यहाँ एक ही बार fetch के आगे token जोड़ देते हैं.
 //   • token सिर्फ़ हमारे सर्वर को जाता है, किसी और website को कभी नहीं
 //   • जिस fetch ने ख़ुद Authorization भेजा हो, उसे नहीं छूते
-//   • सर्वर 401 कहे → 'vp-401' event → App.jsx पक्का करके login पन्ना दिखाता है
+//   • सर्वर 401 कहे → 'vp-401' event → App.jsx पक्का करके login पन्ना दिखाता है. 🆕 OTP के 6 घंटे पूरे (OTP_REQUIRED) → 'vp-otp-over' → सीधे login पन्ना, वजह के साथ
 // main.jsx में यह सबसे पहला import है — बाक़ी code चलने से पहले लगना ज़रूरी है.
 // ════════════════════════════════════════════════════════════════════════════
 import { API_BASE } from './apiConfig';
@@ -31,6 +31,11 @@ function tokenNow() {
   return getAssistSession()?.token || '';
 }
 
+/** 🆕 ⏳ OTP के 6 घंटे पूरे. used = जिस token पर सर्वर ने मना किया (इस बीच नया login हो चुका हो तो उसे मत छेड़ो) */
+export function otpOver(msg, used) {
+  const now = getAssistSession()?.token;
+  if (!now || !used || now === used) window.dispatchEvent(new CustomEvent('vp-otp-over', { detail: msg }));
+}
 const realFetch = window.fetch.bind(window);
 window.fetch = (input, init) => {
   const url = typeof input === 'string' ? input : (input?.url || String(input));
@@ -41,7 +46,10 @@ window.fetch = (input, init) => {
     if (token) headers.set('Authorization', `Bearer ${token}`);
   }
   return realFetch(input, { ...init, headers }).then(res => {
-    if (res.status === 401 && !url.includes('/api/auth/')) window.dispatchEvent(new Event('vp-401'));
+    if (res.status === 401 && !url.includes('/api/auth/')) {
+      const used = (headers.get('Authorization') || '').slice(7);
+      res.clone().json().catch(() => ({})).then(d => (d?.code === 'OTP_REQUIRED' ? otpOver(d.error, used) : window.dispatchEvent(new Event('vp-401'))));
+    }
     // 🆕 कुछ भी सेव हुआ (फ़ॉर्म, import, रसीद, हाज़िरी…) → खुला हुआ Dashboard तुरंत ताज़ा
     if (res.ok && !/^(GET|HEAD)$/i.test(init?.method || input?.method || 'GET') && !/\/api\/(assistant|auth|push|messages|reminder-push|home)/.test(url)) window.dispatchEvent(new Event('vp-saved'));
     return res;
