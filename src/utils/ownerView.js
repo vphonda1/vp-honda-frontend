@@ -47,3 +47,33 @@ export function totalOf(list) {
   const l = list.filter(x => x.p !== null), up = l.filter(x => x.p >= 0), down = l.filter(x => x.p < 0), cost = new Map(); for (const x of l) for (const [k, v] of x.bits) if (v) cost.set(k, (cost.get(k) || 0) + v); const int = sum(l, x => x.int); if (int) cost.set('लोन, OD का ब्याज', int);
   return { n: l.length, in: sum(l, x => x.in), out: sum(l, x => x.out), int, p: sum(l, x => x.p), up: { n: up.length, v: sum(up, x => x.p) }, down: { n: down.length, v: sum(down, x => x.p) }, cost: [...cost].sort((a, b) => b[1] - a[1]) };
 }
+
+// ── 📊 एक पेज में सब: महीने का पैसा कहाँ से आया, किस पर गया, क्या बचा 🆕 ──
+/** [चाबी, निशान, नाम, रंग, किसमें गिने]. ग्राफ़ में 8 से ज़्यादा रंग नहीं, इसलिए gift, एक बार का सामान और दूसरे धंधों का ख़र्च "बाक़ी" में */
+export const CUTS = [['staff', '👥', 'सैलरी', '#257de0'], ['rent', '🏠', 'किराया', '#f47230'], ['emi', '🏦', 'लोन की किस्त', '#00b894'], ['od', '💳', 'OD का ब्याज, बैंक charge', '#f2a600'], ['shop', '🧾', 'दुकान का ख़र्च', '#ee7fac'], ['used', '🔩', 'बिके parts की लागत', '#008a17'], ['home', '🏡', 'घर का ख़र्च', '#6a4ce2'], ['gift', '🎁', 'Gift', '#94a3b8'], ['once', '🛠️', 'एक बार का सामान', '#94a3b8'], ['apps', '🛵', 'MD Automobile, फ़ाइनेंस का ख़र्च', '#94a3b8'], ['pay', '👥', 'सैलरी, किराया', '#257de0']];
+const SMALL = ['gift', 'once', 'apps'], r2 = v => Math.round(n0(v) * 100) / 100;
+/** एक महीना: { in:[[नाम, रक़म]], out:{ चाबी: रक़म }, got, went, biz, left, emis:[[लोन, रक़म, ब्याज]], ods }. got − went = left, पैसे-पैसे (left वही जो महीने के पर्चे में "सब घटाकर बचा") */
+export function cutOf(r, loans) {
+  const v = r.vp, a = r.md, f = r.fin, L = new Map(loans.map(l => [l.id, l])), emi = x => L.has(x.id) && L.get(x.id).k !== 'od', fo = f ? n0(f.cost) + n0(f.loss) : 0, side = (x, c) => (x ? (c === null ? [Math.max(0, x.p), Math.max(0, -x.p)] : [x.p + c, c]) : [0, 0]), [mi, mo] = side(a, a?.cost ?? null), [fi, fc] = side(f, f ? fo : null);
+  const bi = Math.min(sum(r.ints.filter(emi), x => x.v), n0(r.int)), E = new Map(), add = (id, val, int = 0) => { const e = E.get(id) || [L.get(id)?.n || 'लोन', 0, 0]; e[1] = r2(e[1] + val); e[2] = r2(e[2] + int); E.set(id, e); }; for (const x of r.ints.filter(emi)) add(x.id, x.v, x.v); for (const x of [...r.prins, ...r.emis.filter(emi)]) add(x.id, x.v);
+  const out = { staff: n0(v?.staff), rent: n0(v?.rent), pay: v && v.staff === undefined ? n0(v.pay) : 0, emi: bi + sum(r.prins, x => x.v) + sum(r.emis.filter(emi), x => x.v), od: n0(r.int) - bi + sum(r.emis.filter(x => !emi(x)), x => x.v), shop: n0(v?.other), used: n0(v?.used), home: n0(r.home), gift: n0(v?.gift), once: n0(r.once), apps: mo + fc }; for (const k of Object.keys(out)) out[k] = r2(out[k]);
+  const inn = [['VP Honda की कमाई', v ? n0(v.inc) : 0], ['MD Automobile', mi], ['फ़ाइनेंस का ब्याज, फ़ीस', fi], ['पेंशन', n0(r.pen)]].filter(x => x[1]).map(([l, x]) => [l, r2(x)]), got = r2(sum(inn, x => x[1])), went = r2(Object.values(out).reduce((t, x) => t + x, 0));
+  return { m: r.m, live: r.live, none: !v, in: inn, out, got, went, biz: r.biz, left: r2(got - went), emis: [...E.values()].filter(x => x[1]), ods: [...r.ints, ...r.emis].filter(x => !emi(x)).map(x => [x.n.replace(/ का ब्याज$/, ''), x.v, 0]) };
+}
+/** कई महीनों का जोड़ */
+export function cutSum(l) {
+  const join = f => { const m = new Map(); for (const x of l) for (const [n, v, i] of x[f]) { const e = m.get(n) || [n, 0, 0]; e[1] = r2(e[1] + v); e[2] = r2(e[2] + n0(i)); m.set(n, e); } return [...m.values()]; }, out = {}; for (const x of l) for (const [k, v] of Object.entries(x.out)) out[k] = r2(n0(out[k]) + v); const b = l.filter(x => x.biz !== null);
+  return { live: l.some(x => x.live), in: join('in'), out, got: r2(sum(l, x => x.got)), went: r2(sum(l, x => x.went)), biz: b.length ? r2(sum(b, x => x.biz)) : null, left: r2(sum(l, x => x.left)), emis: join('emis'), ods: join('ods'), n: l.length };
+}
+/** ग्राफ़ के हिस्से: 7 नाम वाले, बाक़ी एक में → [{ k, l, v, c }] */
+export const slices = out => { const l = CUTS.filter(([k]) => !SMALL.includes(k) && out[k] > 0).map(([k, , t, c]) => ({ k, l: t, v: out[k], c })), rest = SMALL.reduce((t, k) => t + Math.max(0, n0(out[k])), 0); return rest > 0 ? [...l, { k: 'rest', l: 'बाक़ी', v: r2(rest), c: '#94a3b8' }] : l; };
+
+/** आज मेरे पास कितना है, देना कितना है. चालू साल में ही बैंक का पैसा (पुराने साल का बैलेंस आज का नहीं) */
+export const PROPS = { land: ['🌾', 'ज़मीन, plot'], home: ['🏡', 'मकान'], shop: ['🏬', 'दुकान, शोरूम'], car: ['🚗', 'अपनी गाड़ी'], gold: ['🪙', 'सोना, चाँदी'], fd: ['💰', 'FD, बचत, नक़द'], other: ['📦', 'दूसरा'] };
+export const WAY = { me: 'आपकी लिखी आज की क़ीमत', gov: 'रजिस्ट्री की सरकारी क़ीमत', buy: 'जितने में ली' };
+export function worthOf(d) {
+  const now = d.fy === (+d.cur.slice(5, 7) >= 4 ? +d.cur.slice(0, 4) : +d.cur.slice(0, 4) - 1), acs = now ? d.acs.filter(a => a.bal !== null && a.bal !== undefined) : [], cut = x => x.l.replace(/^VP Honda: /, ''), at = a => (a.balAt ? a.balAt.split('-').reverse().join('-') : '');
+  const G = [['stock', '📦', 'दुकान का स्टॉक', d.have.filter(x => (x.g || 'stock') === 'stock').map(x => ({ l: cut(x), s: x.q ? `${x.q.toLocaleString('en-IN')} ${x.u || ''}` : '', v: x.v, to: x.to || '' })), '#257de0'], ['prop', '🏠', 'प्रॉपर्टी, FD, सोना', (d.props || []).map(x => ({ l: `${PROPS[x.k]?.[0] || '📦'} ${x.n}`, s: WAY[x.by], v: x.now })), '#f47230'], ['due', '📒', 'लोगों से लेना है', d.have.filter(x => x.g === 'due').map(x => ({ l: cut(x), s: x.q ? `${x.q.toLocaleString('en-IN')} ${x.u || ''}` : '', v: x.v, to: x.to || '' })), '#00b894'], ['bank', '🏦', 'बैंक में', acs.filter(a => a.bal > 0).map(a => ({ l: a.n, s: at(a) ? `${at(a)} को` : '', v: a.bal, to: 'loan' })), '#f2a600']].map(([k, i, l, rows, c]) => ({ k, i, l, rows, c, v: r2(sum(rows, x => x.v)) }));
+  const loan = d.owe.filter(x => x.loan || (x.loan === undefined && d.loans.some(l => l.n === x.l))), rest = d.owe.filter(x => !loan.includes(x)), minus = acs.filter(a => a.bal < 0).map(a => ({ l: a.n, s: 'खाता minus में', v: -a.bal, to: 'loan' })), O = [['loan', '🏦', 'लोन और OD', loan.map(x => ({ l: x.l, s: x.own ? 'घर, पर्सनल' : 'धंधे का', v: x.v, to: 'loan' })), '#eb6834'], ['owe', '🤝', 'कंपनी, स्टाफ़, किराया देना', [...rest.map(x => ({ l: cut(x), s: '', v: x.v, to: x.to || '' })), ...minus], '#94a3b8']].map(([k, i, l, rows, c]) => ({ k, i, l, rows, c, v: r2(sum(rows, x => x.v)) }));
+  const have = r2(sum(G, x => x.v)), owe = r2(sum(O, x => x.v)); return { now, G, O, have, owe, net: r2(have - owe) };
+}
