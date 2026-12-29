@@ -4,7 +4,7 @@
 //   listPdf(d)                     हर खाते का नंबर, IFSC, बाक़ी रक़म; हर लोन की किस्त, ब्याज, मूलधन; पेंशन कब-कब आई
 //   onePdf(items, { pack, onStep }) items = [{ t:नाम, file }]. PDF के पन्ने, फ़ोटो, और Excel की table, सब एक के बाद एक. सबसे ऊपर सूची
 //   oneZip(items, pack)            असली file जैसी हैं वैसी (Excel भी)        pack = { t: ऊपर का नाम, when: 'अक्टूबर से दिसंबर 2026', file: 'GST_Oct-Dec_2026' }
-//   billsPdf(list, …)              पक्के बिलों की सूची, फिर हर बिल की फ़ोटो
+//   billsPdf(list, …)              पक्के बिलों की सूची, फिर हर बिल की फ़ोटो. बिना GST + GST + Round Off = कुल
 // ════════════════════════════════════════════════════════════════════════════
 import { PDF_CSS, SHOP, dmy, pdfTable, todayIst } from './gstReport';
 import { htmlToPdf, htmlsToPdf } from './domPdf';
@@ -63,9 +63,9 @@ export async function onePdf(items, { pack, onStep, ask, bare } = {}) {
 }
 /** 📸 पक्के बिल: ऊपर सूची (सप्लायर, नंबर, GST), फिर हर बिल. get(id) = असली file */
 export async function billsPdf(list, { pack, get, onStep, ask }) {
-  const K = { parts: 'Parts', acc: 'Accessories', cost: 'ख़र्च' }, n = v => n2(v) || '0.00', l = [...list].sort((a, b) => (a.d < b.d ? -1 : 1)), html = page('Bill Soochi', `${top(pack)}${pdfTable([5, 26, 20, 17, 11, 10, 11], [['#', 'c'], ['सप्लायर'], ['GSTIN'], ['बिल नंबर, तारीख़'], ['बिना GST', 'r'], ['GST', 'r'], ['कुल', 'r']], l.map((b, i) => [i + 1, `<b>${esc(b.sup)}</b><br><span class="mut">${K[b.kind] || ''}</span>`, esc(b.gstin), `${esc(b.no || '-')}<br>${dmy(b.d)}`, n(b.t), n(b.g), n(b.v)]), ['', 'कुल', '', `${l.length} बिल`, n(sum(l, b => b.t)), n(sum(l, b => b.g)), n(sum(l, b => b.v))])}`);
+  const K = { parts: 'Parts', acc: 'Accessories', cost: 'ख़र्च', asset: 'सामान, मशीन' }, n = v => n2(v) || '0.00', ro = b => Math.round((n0(b.v) - n0(b.t) - n0(b.g)) * 100) / 100, l = [...list].sort((a, b) => (a.d < b.d ? -1 : 1)), html = page('Bill Soochi', `${top(pack)}${pdfTable([5, 22, 18, 15, 11, 10, 8, 11], [['#', 'c'], ['सप्लायर'], ['GSTIN'], ['बिल नंबर, तारीख़'], ['बिना GST', 'r'], ['GST', 'r'], ['Round Off', 'r'], ['कुल', 'r']], l.map((b, i) => [i + 1, `<b>${esc(b.sup)}</b><br><span class="mut">${K[b.kind] || ''}</span>`, esc(b.gstin), `${esc(b.no || '-')}<br>${dmy(b.d)}`, n(b.t), n(b.g), n(ro(b)), n(b.v)]), ['', 'कुल', '', `${l.length} बिल`, n(sum(l, b => b.t)), n(sum(l, b => b.g)), n(sum(l, ro)), n(sum(l, b => b.v))])}`);
   const { PDFDocument } = await import('pdf-lib'), first = await htmlToPdf(html, 'Bill Soochi'), pics = l.filter(b => b.file), items = []; for (const [i, b] of pics.entries()) { onStep?.(i + 1, pics.length, `${b.sup} ${b.no}`); items.push({ t: `${b.sup} ${b.no || dmy(b.d)}`, file: await get(b.file) }); }
-  if (!items.length) return file(first, `Pakke_Bill_${pack.file}.pdf`); const r = await onePdf(items, { pack, ask, bare: true }), out = await PDFDocument.load(await first.arrayBuffer()), src = await PDFDocument.load(await r.file.arrayBuffer()); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); return file(await out.save(), `Pakke_Bill_${pack.file}.pdf`);
+  if (!items.length) return file(first, `${pack.nm || 'Pakke_Bill'}_${pack.file}.pdf`); const r = await onePdf(items, { pack, ask, bare: true }), out = await PDFDocument.load(await first.arrayBuffer()), src = await PDFDocument.load(await r.file.arrayBuffer()); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); return file(await out.save(), `${pack.nm || 'Pakke_Bill'}_${pack.file}.pdf`);
 }
 const clean = s => String(s).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, ' ').replace(/\s+/g, ' ').trim();
 export async function oneZip(items, pack) {
