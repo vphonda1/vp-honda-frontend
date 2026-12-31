@@ -18,7 +18,7 @@ import { b3 } from '../utils/ui3d';
 import { clearAssistSession, saveAssistSession, wrongRole } from '../utils/assistantSession';
 import { authPost, pushEndpoint } from '../utils/authClient';
 import { clearApiCache, purgePrivate, unlockAs } from '../utils/apiGuard';
-import { afterLogin, allTrust, dropTrust, lastUser, leftText, loginWithPasskey, passkeySupported, pkMark, setMark, trustOf, warmLogin } from '../utils/passkey';      // 🆕 👆
+import { BIO, bioWait, allKeys, afterLogin, allTrust, dropTrust, lastUser, leftText, loginWithPasskey, passkeySupported, pkMark, setMark, trustOf, warmLogin } from '../utils/passkey';      // 🆕 👆
 
 // 🆕 ग्राहक वाला हिस्सा तभी download होता है जब कोई "ग्राहक" चुने
 const CustLogin = lazy(() => import('../components/CustLogin').catch(() => ({ default: () => <a href="/my/" style={{ display: 'block', textAlign: 'center', padding: 16, borderRadius: 12, background: '#c8102e', color: '#fff', fontWeight: 800, textDecoration: 'none' }}>ग्राहक ऐप खोलें</a> })));
@@ -256,7 +256,7 @@ export default function LoginPage({ onLogin }) {
 
   const login = run(async () => {
     needCap();
-    const d = await authPost('/login', { as, username: f.username, password: f.password, capId: cap.id, cap: f.cap, trust: allTrust(), endpoint: await pushEndpoint() });
+    const d = await authPost('/login', { as, username: f.username, password: f.password, capId: cap.id, cap: f.cap, trust: allTrust(), pks: allKeys(), endpoint: await pushEndpoint() });
     if (d.needOtp) { setOtp({ ...d, at: Date.now() }); setF(x => ({ ...x, code: '' })); setStep('otp'); } else landed(d);
   });
   const forgot = run(async () => {
@@ -265,7 +265,7 @@ export default function LoginPage({ onLogin }) {
     setOtp({ ...d, reset: true, at: Date.now() }); setF(x => ({ ...x, code: '' })); setNote(''); setStep('otp');
   });
   const verify = run(async () => {
-    const d = await authPost('/otp/verify', { rid: otp.rid, code: f.code, endpoint: await pushEndpoint() });
+    const d = await authPost('/otp/verify', { rid: otp.rid, code: f.code, pks: allKeys(), endpoint: await pushEndpoint() });
     if (d.ticket) { setTicket(d.ticket); setF(x => ({ ...x, username: d.username, new1: '', new2: '' })); setStep('newpw'); } else landed(d);
   });
   const resend = run(async () => {
@@ -306,12 +306,12 @@ export default function LoginPage({ onLogin }) {
 
           {step === 'login' && myFp && (myFp.until ? (
             <div className="mb-4">
-              <button type="button" onClick={byFinger} disabled={busy || finger} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 14, padding: '16px 10px', fontSize: 17, fontWeight: 900 }}>{finger ? 'फ़ोन पर उँगली / चेहरा लगाएँ…' : '👆 फिंगरप्रिंट / चेहरे से खोलें'}</button>
+              <button type="button" onClick={byFinger} disabled={busy || finger} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 14, padding: '16px 10px', fontSize: 17, fontWeight: 900 }}>{finger ? bioWait : `👆 ${BIO} से खोलें`}</button>
               <p className="text-xs text-gray-600 text-center mt-2">खाता: <b>{fp.u.name || fp.u.username}</b> ({fp.u.username}) · OTP के {leftText(fp.until)} बाक़ी — उसके बाद पासवर्ड + OTP</p>
               <p className="text-sm text-gray-500 text-center mt-3" style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12 }}>या password से login करें</p>
             </div>
           ) : (
-            <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">🔐 OTP के {fp.u.h || 6} घंटे पूरे हो गए — नीचे पासवर्ड और OTP से लॉगिन करें. उसके बाद {fp.u.h || 6} घंटे फिर फिंगरप्रिंट से खुलेगा.</div>
+            <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">🔐 OTP के {fp.u.h || 6} घंटे पूरे हो गए — नीचे पासवर्ड और OTP से लॉगिन करें. उसके बाद logout करने तक फिर फिंगरप्रिंट से खुलेगा.</div>
           ))}
 
           {step === 'login' && (as === 'admin' || as === 'staff') && (
