@@ -14,6 +14,8 @@ import { ledger, istToday, fmtD, fmtFull, fmtMonth, fmtRange, rs } from '../util
 import { labelOf, printSlip, printForm16 } from '../utils/salaryPrint';
 import { getStableLocation, accuracyHint } from '../utils/stableGps';   // 🆕 स्थिर GPS
 import { authPost } from '../utils/authClient';   // 🆕 🔐 password सर्वर पर जाँचा जाता है
+import LockBox from '../components/LockBox';      // 🆕 🔓 स्टाफ़ के login का ताला हटाना
+import { isOwner } from '../utils/owner';
 import { unlockAs } from '../utils/apiGuard';     // 🆕 🔒 इसी पन्ने तक किसी और की पहचान
 
 // ⚠️ पहले यह सूची April से शुरू थी, पर value 1 = January सेव होता था — "December" चुनने पर September दर्ज होता था
@@ -677,6 +679,7 @@ export default function StaffManagementPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
       <div className="max-w-7xl mx-auto space-y-4">
+        {isOwner() && <LockBox part="staff" />}
 
         {/* ===== LANDING PAGE (shown when no one is logged in) ===== */}
         {showLandingPage && (

@@ -13,6 +13,7 @@ import { Page, topBtn, Err, F, C, btn, card, chip, fld, fmt } from '../component
 import { small, Grid, Stat, GOOD, BAD, BLUE } from '../components/DashKit';
 import { nice } from '../utils/msgText';
 import BottomSheet from '../components/BottomSheet';
+import LockBox from '../components/LockBox';      // 🆕 🔓 ताला हटाना
 import SmsBox from '../components/SmsBox';      // 🆕 code का SMS: चालू है या क्यों नहीं
 import InviteSheet, { wa } from '../components/InviteSheet';
 
@@ -29,7 +30,7 @@ export default function CustAppPage() {
   return <Page icon="📱" title="ग्राहक ऐप" sub="बुकिंग, शिकायत, चैट और वीडियो कॉल" color="#c8102e" right={<><button type="button" onClick={() => setInv(true)} style={{ ...topBtn, background: '#16a34a' }}>📤 ऐप का link भेजें</button><button type="button" onClick={load} style={topBtn}>🔄</button></>}>
     <Err>{err}</Err>
     <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginRight: 56, paddingBottom: 6, marginBottom: 6 }}>{[['', `💬 बातें${todo.length ? ` (${todo.length})` : ''}`], ['code', `🔢 code भेजें${d?.codes.length ? ` (${d.codes.length})` : ''}`], ...(owner ? [['who', '👥 कौन जुड़ा'], ['news', '📢 सूचना भेजें']] : [])].map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(t ? { tab: t } : {})} style={{ ...chip(tab === t), whiteSpace: 'nowrap' }}>{l}</button>)}</div>
-    {!d ? !err && <div style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ आ रहा है…</div> : tab === 'code' ? <><Codes l={d.codes} load={load} />{owner && <SmsBox />}</> : tab === 'who' && owner ? <Who /> : tab === 'news' && owner ? <News acc={d.acc} push={d.push} /> : <>
+    {!d ? !err && <div style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ आ रहा है…</div> : tab === 'code' ? <>{owner && <LockBox />}<Codes l={d.codes} load={load} />{owner && <SmsBox />}</> : tab === 'who' && owner ? <Who /> : tab === 'news' && owner ? <News acc={d.acc} push={d.push} /> : <>
       <div style={{ marginRight: 56 }}><Grid min={92}><Stat l="जवाब बाक़ी" v={todo.length} tone={todo.length ? BAD : GOOD} /><Stat l="ऐप चला रहे" v={d.acc} sub={`${d.push} की सूचना चालू`} tone={BLUE} /><Stat l="राय" v={d.nStars ? `⭐ ${d.avg}` : '—'} sub={d.nStars ? `${d.nStars} ने दी` : 'अभी किसी ने नहीं'} /></Grid></div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{[['open', 'चालू'], ...Object.entries(kinds).filter(([x]) => R.some(r => r.k === x)).map(([x, [i, t]]) => [x, `${i} ${t}`]), ['all', 'सब']].map(([x, l]) => <button key={x} type="button" aria-pressed={k === x} onClick={() => setK(x)} style={chip(k === x)}>{l}</button>)}</div>
       {R.length > 6 && <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 नाम, मोबाइल या बात" aria-label="खोजें" style={{ ...fld, marginTop: 0, marginBottom: 8 }} />}
