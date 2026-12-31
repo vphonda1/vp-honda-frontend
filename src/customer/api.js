@@ -18,7 +18,7 @@ export async function call(path, body) {
   catch { throw Object.assign(new Error('internet नहीं चल रहा, या सर्वर चालू हो रहा है। थोड़ी देर बाद फिर करें।'), { net: true }); } finally { clearTimeout(late); }
   const d = await res.json().catch(() => ({}));
   if (res.status === 401 && t) { clearAll(); window.dispatchEvent(new Event('vpc-out')); }
-  if (!res.ok) throw Object.assign(new Error(res.status === 404 && d.path ? 'ऐप अभी तैयार हो रहा है। थोड़ी देर बाद देखें।' : d.error || 'अभी नहीं हो पाया। थोड़ी देर बाद फिर करें।'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(res.status === 404 && d.path ? 'ऐप अभी तैयार हो रहा है। थोड़ी देर बाद देखें।' : d.error || 'अभी नहीं हो पाया। थोड़ी देर बाद फिर करें।'), { status: res.status, wait: d.wait || 0, call: !!d.call });
   return d;
 }
 
