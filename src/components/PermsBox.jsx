@@ -9,8 +9,9 @@ import { apiPut } from '../utils/apiConfig';
 import { C, btn, chip } from './EntryKit';
 import { small, GOOD, BAD } from './DashKit';
 
-const ONLY = ['मुनाफ़ा / P&L', 'दूसरों का वेतन और किराया', 'दुकान का ख़र्च', 'सुराना का हिसाब', 'गाड़ी पर दुकान की बचत', 'कुछ भी हटाना या पुराना बदलना', 'Excel import, backup, सेटिंग्स', 'सबको एक साथ संदेश'], CUST = ['सिर्फ़ अपनी गाड़ी, सर्विस, बिल और बीमा', 'सर्विस, शिकायत, चैट, वीडियो कॉल', 'पैसा बाक़ी हो तो गाड़ी नंबर और बीमा नंबर नहीं'];
+const ONLY = ['मुनाफ़ा, घाटा और महीने का ख़र्च', 'खाते, लोन, OD, पेंशन, प्रॉपर्टी', 'GST, ITR, CA के काग़ज़, पक्के बिल', 'दूसरों का वेतन और किराया', 'दुकान का ख़र्च', 'सुराना का हिसाब', 'गाड़ी पर दुकान की बचत', 'कुछ भी हटाना या पुराना बदलना', 'Excel import, backup, सेटिंग्स', 'सबको एक साथ संदेश'], CUST = ['सिर्फ़ अपनी गाड़ी, सर्विस, बिल और बीमा', 'सर्विस, शिकायत, चैट, वीडियो कॉल', 'पैसा बाक़ी हो तो गाड़ी नंबर और बीमा नंबर नहीं'];
 export default function PermsBox({ s, saved }) {
+  // 🆕 login पन्ने पर भी यही तीन रास्ते हैं: Admin, स्टाफ़, ग्राहक
   const P = s.perms, [who, setWho] = useState(() => (P?.staff[0] ? `s:${P.staff[0].id}` : 'r:sales')), [m, setM] = useState(''); if (!P) return <p style={small}>सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं।</p>;
   const isS = who[0] === 's', id = who.slice(2), man = isS ? P.staff.find(x => x.id === id) : null, now = isS ? man?.keys || [] : P.now[id] || [], own = isS ? man?.own : JSON.stringify([...(P.now[id] || [])].sort()) !== JSON.stringify([...(P.std[id] || [])].sort());
   const put = async (keys, say) => { setM('…'); try { saved(await apiPut('/api/home/settings', { part: 'perms', value: { ...(isS ? { id } : { role: id }), keys } })); setM(say); } catch (e) { setM(`⚠️ ${e.message}`); } };
