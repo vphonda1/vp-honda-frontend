@@ -26,6 +26,17 @@ export const CSS = `
 .vc .say{max-width:84%;border-radius:14px;padding:9px 12px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.vc .say small{display:block;font-size:11.5px;opacity:.7;margin-top:2px}
 .vc .me{background:${K.ink};color:#fff;margin-left:auto;border-bottom-right-radius:4px}.vc .us{background:#fff;border:1px solid ${K.line};border-bottom-left-radius:4px}
 .vc .err{background:#fdecee;border:1px solid #f5b9c1;color:${K.deep};border-radius:12px;padding:10px 12px;font-weight:700;margin:10px 0}
+/* 🆕 सजावट: लाल पट्टी, कारण के डिब्बे, चिट्ठी, ग्राहकों की राय */
+.vc .hero{position:relative;overflow:hidden;border-radius:20px;margin:14px 0;color:#fff;background:linear-gradient(150deg,#e0122f 0%,${K.red} 38%,#6d0719 100%);box-shadow:0 10px 26px rgba(143,10,32,.28)}
+.vc .hero::after{content:"";position:absolute;right:-70px;top:-90px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.2),rgba(255,255,255,0) 68%);pointer-events:none}
+.vc .hin{position:relative;z-index:1;padding:22px 18px 20px}.vc .hero.sm .hin{padding:18px 16px}.vc .hero h1{color:#fff;font-weight:800}
+.vc .b.lt{background:#fff;color:${K.deep};border-color:#fff}.vc .b.gh{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.65)}
+.vc .pics{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.vc .pics::-webkit-scrollbar{display:none}.vc .pics img{flex:0 0 100%;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;scroll-snap-align:start;display:block}
+.vc .hh{font-size:20px;margin:22px 0 10px}
+.vc .why{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.vc .wc{background:#fff;border:1px solid ${K.line};border-radius:16px;padding:14px 12px;display:flex;flex-direction:column;gap:4px;box-shadow:0 2px 8px rgba(23,32,46,.05)}.vc .wc i{font-style:normal;font-size:28px;line-height:1.15}.vc .wc b{font-size:16.5px;line-height:1.3}.vc .wc span{font-size:14.5px;line-height:1.45;color:${K.sub}}
+.vc .let{background:#fffaf1;border-color:#f0dfc0;padding:18px 16px}
+.vc .ask{box-shadow:0 6px 18px rgba(23,32,46,.09)}
+.vc .says{display:grid;gap:10px}@media(min-width:560px){.vc .says{grid-template-columns:1fr 1fr}.vc .why{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .vc .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(min-width:520px){.vc .g2{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:no-preference){.vc .c{animation:vci .18s ease-out}@keyframes vci{from{opacity:.4;transform:translateY(4px)}}}`;
 const MON = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];

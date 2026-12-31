@@ -1,6 +1,8 @@
 // customer/Pages.jsx — 📱 ग्राहक ऐप के पन्ने: होम, मेरी गाड़ी, सेवा, showroom, मेरी जानकारी 🆕
 import { useEffect, useState } from 'react';
 import { call, clearAll, dev, pushOn, pushOff, canPush } from './api';
+import { LockSet, turnOff } from './lock';      // 🆕 👆
+import AskBox from './AskBox';      // 🆕 🔎
 import { K, Plate, Row, Wait, day, rs, ago, nice, when } from './ui';
 
 const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -11,15 +13,22 @@ function Setup() {
   if (hide) return null; const later = () => { setHide(true); try { sessionStorage.setItem('vpcSetup', '1'); } catch { /* */ } }, box = { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 };
   if (!standalone() && (ask || ios())) return <section className="c" style={{ background: K.soft, borderColor: '#f3c9cf' }}><h2>📲 यह ऐप अपने फ़ोन में रखें</h2><p style={{ margin: 0 }}>{ios() && !ask ? 'नीचे Safari में Share का निशान ⬆️ दबाएँ, फिर "Add to Home Screen" चुनें।' : 'अगली बार link ढूँढना नहीं पड़ेगा, और हमारी सूचना सीधे फ़ोन पर आएगी।'}</p><div style={box}>{ask && <button type="button" className="b" onClick={async () => { ask.prompt(); const r = await ask.userChoice.catch(() => null); window.__vpcInstall = null; setAsk(null); if (r?.outcome !== 'accepted') later(); }}>फ़ोन में रखें</button>}<button type="button" className="b w" onClick={later}>बाद में</button></div></section>;
   if (st === 'default') return <section className="c" style={{ background: K.soft, borderColor: '#f3c9cf' }}><h2>🔔 सूचना चालू करें</h2><p style={{ margin: 0 }}>सर्विस की तारीख़, आपके सवाल का जवाब और वीडियो कॉल की घंटी फ़ोन पर आएगी।</p><div style={box}><button type="button" className="b" onClick={async () => { setM('…'); try { const r = await pushOn(true); setSt(canPush() ? Notification.permission : 'no'); setM(r === 'denied' ? 'इजाज़त नहीं मिली। फ़ोन की Settings से चालू कर सकते हैं।' : ''); } catch (e) { setM(e.message); } }}>चालू करें</button><button type="button" className="b w" onClick={later}>बाद में</button></div>{m && <p className="s" style={{ margin: '8px 0 0' }}>{m}</p>}</section>;
-  return null;
+  return <LockSet offer />;
 }
 const dueNote = c => (c.left > 0 ? <section className="c" style={{ borderColor: '#efc98a', background: '#fffaf0' }}><h2 style={{ color: K.warn }}>{rs(c.left)} बाक़ी हैं</h2><p style={{ margin: 0 }}>{(() => { const d = c.due.find(x => !x.emi)?.due; return d ? `${day(d)} तक देने थे। `.replace('देने थे', ago(d) < 0 ? 'देने थे' : 'देने हैं') : ''; })()}{c.regHid || c.ins.hid ? `जमा होते ही ${[c.regHid && 'गाड़ी नंबर', c.ins.hid && 'बीमा नंबर'].filter(Boolean).join(' और ')} यहाँ दिखेगा।` : 'showroom पर आकर या फ़ोन करके जमा करें।'}</p></section> : null);
 const nextSay = n => { const a = ago(n.d); return a < 0 ? `${-a} दिन निकल गए` : a === 0 ? 'आज है' : a === 1 ? 'कल है' : `${a} दिन बाद`; }, NTH = ['', 'पहली', 'दूसरी', 'तीसरी', 'चौथी', 'पाँचवीं', 'छठी', 'सातवीं'];
 
-export function Home({ d, go }) {
+const hello = () => { const h = new Date().getHours(); return h < 4 ? 'नमस्ते' : h < 12 ? 'सुप्रभात' : h < 17 ? 'नमस्ते' : 'शुभ संध्या'; };
+/** हमारे साथ कितने दिन से: "1 साल 3 महीने" */
+const since = s => { const m = Math.floor(-ago(s) / 30.44), y = Math.floor(m / 12); return m < 1 ? '' : [y ? `${y} साल` : '', m % 12 ? `${m % 12} महीने` : ''].filter(Boolean).join(' '); };
+/** ⭐ एक दबाव में राय: तारा चुनो, आगे का पन्ना उसी तारे के साथ खुलता है */
+const Rate = ({ go }) => <section className="c" style={{ textAlign: 'center' }}><h2 style={{ marginBottom: 2 }}>हमारी सेवा कैसी लगी?</h2><p className="s" style={{ margin: 0 }}>तारा दबाकर बताएँ</p><div role="group" aria-label="तारे" style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 6 }}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" aria-label={`${n} तारे`} onClick={() => go(`ask/feedback/${n}`)} style={{ border: 0, background: 'none', padding: '4px 6px', fontSize: 34, lineHeight: 1, color: '#e0a100', cursor: 'pointer' }}>☆</button>)}</div></section>;
+
+export function Home({ d, go, load }) {
   const c = d.cars[0], tel = d.shop.phones[0]?.p, has = k => d.shop.kinds.some(x => x.k === k), T = d.shop.kinds.filter(x => x.k !== 'chat');
   return <>
-    <h1 style={{ marginTop: 16 }}>नमस्ते{d.name ? `, ${nice(d.name)} जी` : ''}</h1>
+    <section className="hero sm"><div className="hin"><h1 style={{ fontSize: 'clamp(23px,6.6vw,30px)' }}>{hello()}{d.name ? `, ${nice(d.name)} जी` : ''}{'\u00a0'}🙏</h1><p style={{ margin: '6px 0 0', lineHeight: 1.5, opacity: .95 }}>{c ? (since(c.sold) ? `आप ${since(c.sold)} से V P HONDA परिवार में हैं। आपकी गाड़ी का ख़याल हमारी ज़िम्मेदारी।` : 'V P HONDA परिवार में आपका स्वागत है। आपकी गाड़ी का ख़याल हमारी ज़िम्मेदारी।') : 'आपकी पहली Honda, आपके घर के पास से। देखिए, चलाइए, फिर तय कीजिए।'}</p></div></section>
+    <AskBox d={d} go={go} load={load} />
     <Setup />
     {c && <section className="c"><button type="button" onClick={() => go('car')} style={{ border: 0, background: 'none', padding: 0, width: '100%', textAlign: 'left', cursor: 'pointer' }} aria-label="गाड़ी की पूरी जानकारी"><Plate reg={c.reg} hid={c.regHid} /><b style={{ display: 'block', fontSize: 18, marginTop: 10 }}>{c.model}</b><span className="s">{[nice(c.color), c.sold && `${day(c.sold)} को ली`].filter(Boolean).join(' · ')}</span></button>
       {c.next?.d && <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', borderTop: `1px solid ${K.line}`, marginTop: 12, paddingTop: 12 }}><div><b>🔧 {NTH[c.next.n] || 'अगली'} सर्विस{c.next.free && ago(c.next.d) > -30 ? ' (मुफ़्त)' : ''}</b><div className="s" style={{ color: ago(c.next.d) < 0 ? K.red : K.sub }}>{day(c.next.d)} · {nextSay(c.next)}</div></div>{has('service') && <button type="button" className="b" onClick={() => go('ask/service')}>बुक करें</button>}</div>}
@@ -27,8 +36,10 @@ export function Home({ d, go }) {
       {d.cars.length > 1 && <p className="s" style={{ margin: '10px 0 0' }}>आपकी {d.cars.length} गाड़ियाँ हैं। "मेरी गाड़ी" में सब दिखेंगी।</p>}</section>}
     {c && dueNote(c)}
     {!c && <section className="c"><h2>नई Honda देख रहे हैं?</h2><p>मॉडल और दाम देखें, test ride बुक करें, या सीधे पूछ लें।</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="b" onClick={() => go('car')}>गाड़ियाँ देखें</button>{has('ride') && <button type="button" className="b w" onClick={() => go('ask/ride')}>🛵 Test ride</button>}</div><p className="s" style={{ margin: '12px 0 0' }}>गाड़ी हमसे ली है पर यहाँ नहीं दिख रही? तो बिल पर दूसरा नंबर लिखा होगा। उस नंबर से आएँ, या "बातचीत" में लिख दें।</p></section>}
-    <h2 style={{ margin: '18px 0 8px' }}>क्या करना है?</h2>
+    <h2 className="hh">क्या करना है?</h2>
     <div className="g2">{T.slice(0, 6).map(x => <button key={x.k} type="button" className="tile" onClick={() => go(`ask/${x.k}`)}><i>{x.i}</i>{x.t}</button>)}<button type="button" className="tile" onClick={() => go('talk')}><i>💬</i>हमसे बात करें</button>{tel && <a className="tile" href={`tel:${tel}`}><i>📞</i>फ़ोन करें</a>}</div>
+    {has('feedback') && c && <Rate go={go} />}
+    <button type="button" className="c" onClick={() => go('shop')} style={{ display: 'flex', width: '100%', gap: 14, alignItems: 'center', textAlign: 'left', cursor: 'pointer' }}><span style={{ fontSize: 28 }}>🏬</span><span style={{ flex: 1 }}><b style={{ display: 'block' }}>{d.shop.title || 'V P HONDA'}</b><span className="s">हमारे बारे में, पता और रास्ता</span></span><span aria-hidden="true">›</span></button>
     {d.news.length > 0 && <><h2 style={{ margin: '20px 0 0' }}>📢 showroom की ख़बरें</h2>{d.news.slice(0, 5).map(n => <section key={n.id} className="c"><b>{n.t}</b>{n.b && <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{n.b}</p>}<div className="s">{when(n.at)}</div></section>)}</>}
   </>;
 }
@@ -53,17 +64,6 @@ export function Car({ d, go, n }) {
 const SAY = { service: 'दिन चुनें, हम समय पक्का करके बताएँगे', issue: 'आवाज़, ब्रेक, स्टार्ट, कुछ भी', part: 'जो चाहिए लिख दें, आते ही बताएँगे', complaint: 'सीधे मालिक तक जाती है', feedback: 'सर्विस या showroom कैसा लगा', video: 'गाड़ी दिखाकर बात करें', ride: 'चलाकर देखें, फिर लें', paper: 'बिल, बीमा या RC की कॉपी' };
 export function Services({ d, go }) { return <><h1 style={{ marginTop: 16 }}>हम क्या कर सकते हैं?</h1><div style={{ display: 'grid', gap: 10, marginTop: 12 }}>{d.shop.kinds.map(x => <button key={x.k} type="button" className="tile" onClick={() => go(x.k === 'chat' ? 'talk' : `ask/${x.k}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 0 }}><i>{x.i}</i><span>{x.t}<span className="s" style={{ display: 'block', fontWeight: 400 }}>{SAY[x.k] || 'लिखकर पूछें'}</span></span></button>)}</div></>; }
 
-/** 🏪 showroom का परिचय (login से पहले भी यही) */
-export function Shop({ s, out }) {
-  const tel = s.phones[0]?.p, link = 'https://vp-honda-frontend.vercel.app/my/', share = async () => { const t = `V P HONDA, भोपाल: नई गाड़ी, सर्विस और सीधे बात। ${link}`; if (navigator.share) navigator.share({ title: 'V P HONDA', text: t }).catch(() => {}); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank'); };
-  return <>
-    <section className="c"><h2 style={{ fontSize: 19 }}>V P HONDA के बारे में</h2><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{s.about}</p></section>
-    {s.why.length > 0 && <section className="c"><h2>हमसे क्यों लें</h2><ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>{s.why.map((w, i) => <li key={i} style={{ display: 'flex', gap: 10, padding: '7px 0', borderTop: i ? `1px solid ${K.line}` : 0 }}><span aria-hidden="true" style={{ color: K.ok, fontWeight: 800 }}>✓</span><span>{w}</span></li>)}</ul></section>}
-    <section className="c"><h2>📍 यहाँ मिलें</h2><p style={{ marginBottom: 6 }}>{s.address}</p>{s.hours && <p className="s">🕘 {s.hours}</p>}<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><a className="b w" href={s.map} target="_blank" rel="noreferrer">🗺️ रास्ता देखें</a>{tel && <a className="b w" href={`https://wa.me/91${tel}`} target="_blank" rel="noreferrer">💬 WhatsApp</a>}</div>{s.phones.map(x => <div className="row" key={x.p} style={{ marginTop: 10 }}><span>{x.n}</span><a href={`tel:${x.p}`} style={{ fontWeight: 800 }}>📞 {x.p}</a></div>)}</section>
-    {!out && <section className="c"><h2>जुड़े रहें</h2><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{s.group && <a className="b" href={s.group} target="_blank" rel="noreferrer">📢 WhatsApp पर जुड़ें</a>}<button type="button" className="b w" onClick={share}>दोस्त को भेजें</button></div></section>}
-  </>;
-}
-
 const WHO = [['self', 'मेरा ही है'], ['nom', 'नॉमिनी का'], ['fam', 'परिवार में किसी का'], ['other', 'किसी और का'], ['bad', 'पता नहीं, हटा दें']];
 export function Me({ d, load, out }) {
   const [e, setE] = useState(d.email || ''), [nm, setNm] = useState(d.name || ''), [m, setM] = useState(''), [who, setWho] = useState({}), save = async (b, ok) => { setM(''); try { await call('/me', b); await load(); setM(ok); } catch (x) { setM(`⚠️ ${x.message}`); } };
@@ -73,6 +73,7 @@ export function Me({ d, load, out }) {
     {!d.cars.length && <section className="c"><label>आपका नाम<input className="fld" value={nm} maxLength={40} onChange={x => setNm(x.target.value)} /></label><button type="button" className="b" style={{ marginTop: 10 }} onClick={() => save({ name: nm }, '✅ नाम सेव हुआ')}>सेव करें</button></section>}
     <section className="c"><label>ईमेल <span className="s">(चाहें तो, बिल और सूचना इस पर भी आएगी)</span><input className="fld" type="email" value={e} onChange={x => setE(x.target.value.trim())} autoComplete="email" /></label><button type="button" className="b" style={{ marginTop: 10 }} disabled={e === (d.email || '')} onClick={() => save({ email: e }, '✅ ईमेल सेव हुआ')}>सेव करें</button></section>
     <section className="c"><label style={{ display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={!d.stop} onChange={() => save({ stop: !d.stop }, d.stop ? '✅ ऑफ़र के संदेश आएँगे' : '✅ अब ऑफ़र के संदेश नहीं आएँगे')} style={{ width: 24, height: 24 }} /><span>ऑफ़र और बधाई के संदेश भेजें<span className="s" style={{ display: 'block' }}>सर्विस और आपके सवाल का जवाब फिर भी आएगा</span></span></label></section>
-    <section className="c" style={{ display: 'grid', gap: 8 }}><button type="button" className="b w" onClick={async () => { await pushOff(); await call('/out', { dev: dev() }).catch(() => {}); clearAll(); out(); }}>इस फ़ोन से बाहर निकलें</button><button type="button" className="b w" onClick={async () => { if (!window.confirm('सारे फ़ोन से बाहर निकलें?')) return; await pushOff(); await call('/out', { all: true }).catch(() => {}); clearAll(); out(); }}>सारे फ़ोन से बाहर निकलें</button></section>
+    <LockSet />
+    <section className="c" style={{ display: 'grid', gap: 8 }}><button type="button" className="b w" onClick={async () => { await turnOff(); await pushOff(); await call('/out', { dev: dev() }).catch(() => {}); clearAll(); out(); }}>इस फ़ोन से बाहर निकलें</button><button type="button" className="b w" onClick={async () => { if (!window.confirm('सारे फ़ोन से बाहर निकलें?')) return; await turnOff(); await pushOff(); await call('/out', { all: true }).catch(() => {}); clearAll(); out(); }}>सारे फ़ोन से बाहर निकलें</button></section>
   </>;
 }

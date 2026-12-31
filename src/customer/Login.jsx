@@ -18,11 +18,11 @@ export default function Login({ shop, link, done }) {
   const second = e => { e.preventDefault(); if (code.length !== 6) return setErr('6 अंकों का code भरें।'); return run(async () => enter(await call('/verify', { rid: rid.rid, code, dev: dev() }))); };
   const wa = (shop?.phones || [])[0]?.p, sec = hold?.till ? Math.max(0, Math.ceil((hold.till - Date.now()) / 1000)) : 0;
   if (rid) return <form className="c" onSubmit={second} aria-label="code भरें"><h2>code भरें</h2>
-    <p>{rid.sms ? `+91 ${p} पर SMS से 6 अंकों का code भेजा है।` : `+91 ${p} का code इनमें से किसी जगह आएगा:`}</p>
-    {!rid.sms && <ul style={{ margin: '0 0 10px', paddingLeft: 20, lineHeight: 1.55 }}><li>इसी नंबर से V P HONDA ऐप पहले से चल रहा हो: फ़ोन की सूचना में</li><li>ईमेल दर्ज हो: ईमेल में (Spam भी देखें)</li><li>नहीं तो showroom से WhatsApp पर, दुकान खुली हो तो कुछ मिनट में</li></ul>}
+    <p>{rid.sms || rid.wa ? `+91 ${p} पर ${[rid.wa && 'WhatsApp', rid.sms && 'SMS'].filter(Boolean).join(' और ')} से 6 अंकों का code भेजा है।` : `+91 ${p} का code इनमें से किसी जगह आएगा:`}</p>
+    {!rid.sms && !rid.wa && <ul style={{ margin: '0 0 10px', paddingLeft: 20, lineHeight: 1.55 }}><li>इसी नंबर से V P HONDA ऐप पहले से चल रहा हो: फ़ोन की सूचना में</li><li>ईमेल दर्ज हो: ईमेल में (Spam भी देखें)</li><li>नहीं तो showroom से WhatsApp पर, दुकान खुली हो तो कुछ मिनट में</li></ul>}
     <input className="fld" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-label="6 अंकों का code" autoFocus style={{ fontSize: 26, letterSpacing: '.3em', textAlign: 'center' }} />
     <Err>{err}</Err><button className="b f" disabled={busy} style={{ marginTop: 12 }}>{busy ? 'देख रहे हैं…' : 'अंदर जाएँ'}</button>
-    {!rid.sms && wa && <a className="b w f" style={{ marginTop: 8 }} href={`https://wa.me/91${wa}?text=${encodeURIComponent('नमस्ते, मुझे V P HONDA ऐप का code चाहिए।')}`} target="_blank" rel="noreferrer">💬 WhatsApp पर code माँगें</a>}
+    {!rid.sms && !rid.wa && wa && <a className="b w f" style={{ marginTop: 8 }} href={`https://wa.me/91${wa}?text=${encodeURIComponent('नमस्ते, मुझे V P HONDA ऐप का code चाहिए।')}`} target="_blank" rel="noreferrer">💬 WhatsApp पर code माँगें</a>}
     <button type="button" className="b w f" style={{ marginTop: 8 }} onClick={() => { setRid(null); setCode(''); setErr(''); pic(); }}>नंबर बदलें या code फिर माँगें</button></form>;
   return <form className="c" onSubmit={first} aria-label="login">
     <h2>{viaLink ? 'अपना नंबर पक्का करें' : 'अपने मोबाइल नंबर से आएँ'}</h2>
