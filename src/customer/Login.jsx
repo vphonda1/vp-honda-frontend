@@ -13,7 +13,8 @@ export default function Login({ shop, link, done }) {
   const second = e => { e.preventDefault(); if (code.length !== 6) return setErr('6 अंकों का code भरें।'); return run(async () => enter(await call('/verify', { rid: rid.rid, code, dev: dev() }))); };
   const wa = (shop?.phones || [])[0]?.p;
   if (rid) return <form className="c" onSubmit={second} aria-label="code भरें"><h2>code भरें</h2>
-    <p>{rid.sms ? `+91 ${p} पर SMS से 6 अंकों का code भेजा है।` : `+91 ${p} के WhatsApp पर 6 अंकों का code showroom से आएगा। दुकान खुली हो तो कुछ मिनट लगते हैं।`}{!rid.sms && ' ईमेल दर्ज हो तो उस पर भी आता है।'}</p>
+    <p>{rid.sms ? `+91 ${p} पर SMS से 6 अंकों का code भेजा है।` : `+91 ${p} का code इनमें से किसी जगह आएगा:`}</p>
+    {!rid.sms && <ul style={{ margin: '0 0 10px', paddingLeft: 20, lineHeight: 1.55 }}><li>इसी नंबर से V P HONDA ऐप पहले से चल रहा हो: फ़ोन की सूचना में</li><li>ईमेल दर्ज हो: ईमेल में (Spam भी देखें)</li><li>नहीं तो showroom से WhatsApp पर, दुकान खुली हो तो कुछ मिनट में</li></ul>}
     <input className="fld" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} aria-label="6 अंकों का code" autoFocus style={{ fontSize: 26, letterSpacing: '.3em', textAlign: 'center' }} />
     <Err>{err}</Err><button className="b f" disabled={busy} style={{ marginTop: 12 }}>{busy ? 'देख रहे हैं…' : 'अंदर जाएँ'}</button>
     {!rid.sms && wa && <a className="b w f" style={{ marginTop: 8 }} href={`https://wa.me/91${wa}?text=${encodeURIComponent('नमस्ते, मुझे V P HONDA ऐप का code चाहिए।')}`} target="_blank" rel="noreferrer">💬 WhatsApp पर code माँगें</a>}
