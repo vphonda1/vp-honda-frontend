@@ -11,7 +11,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { b3 } from '../utils/ui3d';
-import { pkMark, setMark, stale, touch, forget, otpUntil, leftText, passkeySupported, warmUnlock, unlockWithPasskey, offerFlag, clearOffer, skipped } from '../utils/passkey';
+import { pkMark, setMark, stale, touch, forget, otpUntil, keepOn, BIO, bioWait, leftText, passkeySupported, warmUnlock, unlockWithPasskey, offerFlag, clearOffer, skipped } from '../utils/passkey';
 
 const PasskeySheet = lazy(() => import('./PasskeySheet'));
 const TOP = 2147483000;                                       // सबसे ऊपर — कोई popup ताले के ऊपर न दिखे
@@ -30,7 +30,7 @@ function LockScreen({ user, onOpen, onLogout }) {
     if (busy) return;
     setBusy(true); setMsg('');
     try { await unlockWithPasskey(user.id); onOpen(); return; }
-    catch (e) { if (e.gone || e.data?.code === 'PASSKEY_UNAVAILABLE') setMark(user.id, null); setMsg(e.message); }
+    catch (e) { if (e.gone || e.data?.gone || e.data?.code === 'PASSKEY_UNAVAILABLE') setMark(user.id, null); setMsg(e.message); }
     setBusy(false);
   };
   // ताला पहले नहीं हटता: "रद्द" दबाया तो भी बंद ही रहे
@@ -41,9 +41,9 @@ function LockScreen({ user, onOpen, onLogout }) {
         <img src="/logo.png" alt="" width={76} height={76} style={{ width: 76, height: 76, objectFit: 'contain', borderRadius: '50%', background: '#fff', margin: '0 auto 10px', display: 'block' }} />
         <div style={{ fontSize: 24, fontWeight: 900, letterSpacing: 1 }}>🔒 VP Honda</div>
         <div style={{ fontSize: 16, color: '#cbd5e1', margin: '4px 0 22px' }}>{user.role === 'admin' ? 'मालिक' : user.name}</div>
-        <button type="button" onClick={open} disabled={busy} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 16, padding: '17px 12px', fontSize: 18, fontWeight: 900, cursor: 'pointer', opacity: busy ? .8 : 1 }}>{busy ? 'फ़ोन पर उँगली / चेहरा लगाएँ…' : '👆 फिंगरप्रिंट / चेहरे से खोलें'}</button>
+        <button type="button" onClick={open} disabled={busy} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 16, padding: '17px 12px', fontSize: 18, fontWeight: 900, cursor: 'pointer', opacity: busy ? .8 : 1 }}>{busy ? bioWait : `👆 ${BIO} से खोलें`}</button>
         {msg && <div role="alert" style={{ background: '#fef2f2', color: '#991b1b', borderRadius: 12, padding: '11px 13px', marginTop: 12, fontSize: 14.5, fontWeight: 700, whiteSpace: 'pre-line', textAlign: 'left' }}>{msg}</div>}
-        {!!until && <div style={{ fontSize: 14, color: '#cbd5e1', marginTop: 12 }}>{over ? '🔐 OTP का समय पूरा हो गया, अब पासवर्ड और OTP से खुलेगा' : `OTP के ${leftText(until)} बाक़ी`}</div>}
+        {!!until && <div style={{ fontSize: 14, color: '#cbd5e1', marginTop: 12 }}>{over ? '🔐 OTP का समय पूरा हो गया, अब पासवर्ड और OTP से खुलेगा' : keepOn() ? 'logout करने तक OTP नहीं लगेगा' : `OTP के ${leftText(until)} बाक़ी`}</div>}
         <button type="button" onClick={out} style={{ background: 'transparent', color: '#fff', border: '1.5px solid rgba(255,255,255,.45)', borderRadius: 13, padding: '11px 16px', marginTop: 24, fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>पासवर्ड से लॉगिन करें</button>
       </div>
     </div>

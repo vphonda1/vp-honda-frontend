@@ -23,7 +23,7 @@ const F = ({ label, hint, children }) => (
 const when = t => new Date(t).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
 
 /** 🆕 OTP कब: h = कितने घंटे वाला नियम (0 = बंद) */
-const WHEN = h => [<option key="a" value="always">{h ? `हर ${h} घंटे में (बीच में फिंगरप्रिंट)` : 'हर login पर'}</option>, <option key="n" value="new">सिर्फ़ नए फ़ोन पर</option>, <option key="o" value="off">बंद</option>];
+const WHEN = h => [<option key="a" value="always">{h ? `हर ${h} घंटे में (फिंगरप्रिंट चालू हो तो logout तक नहीं)` : 'हर login पर'}</option>, <option key="n" value="new">सिर्फ़ नए फ़ोन पर</option>, <option key="o" value="off">बंद</option>];
 
 const bad = e => '❌ ' + String(e.message || '').replace(/^❌\s*/, '');
 
@@ -72,7 +72,7 @@ export default function AccountModal({ onClose }) {
           <button onClick={onClose} aria-label="बंद करें" style={{ ...btn('#e2e8f0', C.ink), padding: '6px 12px' }}>✕</button>
         </div>
         {!a && !msg && <p style={{ color: C.sub }}>⏳ खुल रहा है…</p>}
-        {a && <button type="button" onClick={() => { onClose(); window.dispatchEvent(new Event('vp-passkey-open')); }} style={{ ...btn('#15803d'), width: '100%', marginBottom: 14 }}>👆 फिंगरप्रिंट / चेहरे से खोलना</button>}
+        {a && <button type="button" onClick={() => { onClose(); window.dispatchEvent(new Event('vp-passkey-open')); }} style={{ ...btn('#15803d'), width: '100%', marginBottom: 14 }}>👆 {/Android/i.test(navigator.userAgent) ? 'फिंगरप्रिंट' : 'फिंगरप्रिंट / चेहरे'} से खोलना</button>}
         {a && (
           <form onSubmit={save}>
             <F label="Username" hint={owner ? 'login में यह, या नीचे लिखा ईमेल/मोबाइल चलेगा' : 'login में यह या आपका मोबाइल नंबर चलेगा'}>
@@ -94,14 +94,14 @@ export default function AccountModal({ onClose }) {
                 <label><b>स्टाफ़ के login पर ईमेल OTP</b>
                   <select value={f.otpStaff} onChange={e => set('otpStaff', e.target.value)} style={{ ...inp, marginTop: 5 }}>
                     {WHEN(a.otpHours)}</select></label>
-                {a.otpHours > 0 && <div style={{ color: C.sub, marginTop: 5 }}>{f.otpStaff === 'always' ? `OTP डालने के बाद ${a.otpHours} घंटे तक उसी फ़ोन पर सिर्फ़ फिंगरप्रिंट / चेहरा, फिर पासवर्ड और OTP।` : 'इस चुनाव में स्टाफ़ के फ़ोन पर फिंगरप्रिंट नहीं चलेगा।'}</div>}
+                {a.otpHours > 0 && <div style={{ color: C.sub, marginTop: 5 }}>{f.otpStaff === 'always' ? `जिस फ़ोन पर फिंगरप्रिंट चालू है वहाँ logout करने तक OTP नहीं। बाक़ी फ़ोन पर हर ${a.otpHours} घंटे में password और OTP।` : 'इस चुनाव में स्टाफ़ के फ़ोन पर फिंगरप्रिंट नहीं चलेगा।'}</div>}
                 <div style={{ color: C.sub, marginTop: 5 }}>चालू हो तो स्टाफ़ अपना password भी OTP से ही बदल पाएगा।</div>
                 {a.noMail?.length > 0 && f.otpStaff !== 'off' && <div style={{ color: '#b45309', fontWeight: 700, marginTop: 6 }}>⚠️ इनका ईमेल Staff पन्ने पर भरा नहीं है, इसलिए इनका OTP आपके पास आएगा: {a.noMail.join(', ')}</div>}
               </div>}
               <div style={{ background: C.soft, border: `1px solid ${C.line}`, borderRadius: 10, padding: 11, marginBottom: 12, fontSize: 13.5 }}>
                 <label><b>मेरे अपने login पर OTP</b>
                   <select value={f.otpOwn} onChange={e => set('otpOwn', e.target.value)} style={{ ...inp, marginTop: 5 }}>{a.otpHours ? WHEN(a.otpHours) : WHEN(0).slice(1)}</select></label>
-                {a.otpHours > 0 && f.otpOwn === 'always' && <div style={{ color: C.sub, marginTop: 5 }}>बीच में सिर्फ़ फिंगरप्रिंट / चेहरा। OTP कभी न आए तो Render में ASSISTANT_OWNER_PASSWORD बदल दें, वह password बिना OTP के चलता है।</div>}
+                {a.otpHours > 0 && f.otpOwn === 'always' && <div style={{ color: C.sub, marginTop: 5 }}>फिंगरप्रिंट चालू हो तो logout करने तक OTP नहीं। OTP कभी न आए तो Render में ASSISTANT_OWNER_PASSWORD बदल दें, वह password बिना OTP के चलता है।</div>}
                 {a.otpHours > 0 && f.otpOwn !== 'always' && <div style={{ color: C.sub, marginTop: 5 }}>इस चुनाव में आपके फ़ोन पर फिंगरप्रिंट नहीं चलेगा।</div>}
                 {f.otpOwn === 'always' && !f.email.trim() && <div style={{ color: '#b45309', fontWeight: 700, marginTop: 6 }}>⚠️ ऊपर "OTP का ईमेल" नहीं भरा है। भरें, वरना आपके login पर OTP नहीं लग पाएगी और फिंगरप्रिंट चालू नहीं होगा।</div>}
               </div>
