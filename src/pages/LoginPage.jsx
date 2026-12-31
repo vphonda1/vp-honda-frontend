@@ -1,13 +1,17 @@
 // ════════════════════════════════════════════════════════════════════════════
 // src/pages/LoginPage.jsx — 🔐 Login: username + password + captcha · OTP से नया password
 // ════════════════════════════════════════════════════════════════════════════
-// मालिक और स्टाफ़ दोनों का एक ही login. जाँच पूरी तरह सर्वर पर (/api/auth) —
+// 🆕 ऊपर तीन रास्ते: 👑 Admin · 👷 स्टाफ़ · 🏍️ ग्राहक. हर एक का अपना login, और अंदर वही दिखता है जो उसके नियम में है:
+//   Admin  — पूरा ऐप
+//   स्टाफ़  — वही हिस्से जो मालिक ने "किसको क्या दिखे" में दिए (utils/perms.js, सर्वर: utils/apiLock.js)
+//   ग्राहक — मोबाइल नंबर + code (components/CustLogin.jsx) → अलग ग्राहक ऐप /my/, दुकान का कुछ नहीं
+// Admin और स्टाफ़ की जाँच पूरी तरह सर्वर पर (/api/auth): ग़लत रास्ता चुना तो अंदर नहीं —
 // इस file में या फ़ोन पर कोई password / PIN नहीं रहता, सिर्फ़ पहचान का token.
 //   क़दम: login → (नया फ़ोन हो और मालिक ने चालू किया हो तो otp) → (पहली बार हो तो first) → ऐप
 //         पासवर्ड भूल गए: forgot → otp → newpw → ऐप
 //   🆕 👆 OTP के बाद 6 घंटे तक इसी फ़ोन पर: "फिंगरप्रिंट / चेहरे से खोलें" बटन (utils/passkey.js)
 // ════════════════════════════════════════════════════════════════════════════
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { api } from '../utils/apiConfig';
 import { b3 } from '../utils/ui3d';
@@ -15,6 +19,18 @@ import { clearAssistSession, saveAssistSession, wrongRole } from '../utils/assis
 import { authPost, pushEndpoint } from '../utils/authClient';
 import { clearApiCache, purgePrivate, unlockAs } from '../utils/apiGuard';
 import { afterLogin, allTrust, dropTrust, lastUser, leftText, loginWithPasskey, passkeySupported, pkMark, setMark, trustOf, warmLogin } from '../utils/passkey';      // 🆕 👆
+
+// 🆕 ग्राहक वाला हिस्सा तभी download होता है जब कोई "ग्राहक" चुने
+const CustLogin = lazy(() => import('../components/CustLogin').catch(() => ({ default: () => <a href="/my/" style={{ display: 'block', textAlign: 'center', padding: 16, borderRadius: 12, background: '#c8102e', color: '#fff', fontWeight: 800, textDecoration: 'none' }}>ग्राहक ऐप खोलें</a> })));
+const WAYS = [
+  { k: 'admin',    i: '👑', t: 'Admin',  s: 'मालिक का login',            c: '#1e3a8a', see: 'पूरा ऐप: मुनाफ़ा, GST, ITR, वेतन, सारी सेटिंग' },
+  { k: 'staff',    i: '👷', t: 'स्टाफ़',  s: 'कर्मचारी का login',          c: '#0f766e', see: 'वही काम जो मालिक ने आपको दिए हैं' },
+  { k: 'customer', i: '🏍️', t: 'ग्राहक', s: 'मोबाइल नंबर और code से', c: '#c8102e', see: 'सिर्फ़ आपकी अपनी गाड़ी, सर्विस, बिल और बीमा' },
+];
+const uidRole = u => (u ? (u.uid === 'admin-1' ? 'admin' : 'staff') : '');
+/** पिछली बार क्या चुना था; पहली बार ख़ाली → तीनों बड़े बटन */
+const wayNow = () => { let w = ''; try { w = localStorage.getItem('vpLoginAs') || ''; } catch { /* storage बंद */ } return WAYS.some(x => x.k === w) ? w : uidRole(lastUser()); };
+const keepWay = w => { try { localStorage.setItem('vpLoginAs', w); } catch { /* storage बंद */ } };
 
 // App.jsx यहीं से doLogout लेता है
 export const doLogout = () => {
@@ -129,7 +145,10 @@ export default function LoginPage({ onLogin }) {
   });
   const [now, setNow]     = useState(Date.now());
   const [fp, setFp]       = useState(fpNow), [finger, setFinger] = useState(false);      // 🆕 👆
+  const [as, setAs]       = useState(wayNow);         // 🆕 admin | staff | customer | '' (अभी चुना नहीं)
+  const way = WAYS.find(w => w.k === as), myFp = fp && uidRole(fp.u) === as ? fp : null;      // मालिक का फिंगरप्रिंट स्टाफ़ वाले हिस्से में नहीं, और उल्टा भी नहीं
   const capRun = useRef(0), lock = useRef(false);
+  const pick = k => { if (busy || finger || k === as) return; setAs(k); keepWay(k); setError(''); setNote(''); setF(x => ({ ...x, username: '', password: '' })); };
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setError(''); };
 
   const loadCap = useCallback(async () => {
@@ -198,7 +217,7 @@ export default function LoginPage({ onLogin }) {
 
   /** ऐप में दाख़िल — session की शक्ल पहले जैसी ही */
   const enter = (d) => {
-    saveAssistSession(d); afterLogin(d);
+    saveAssistSession(d); afterLogin(d); keepWay(d.user.role === 'admin' ? 'admin' : 'staff');
     const user = { ...d.user, permissions: d.user.role === 'admin' ? ROLE_PERMISSIONS.admin : { ...ROLE_PERMISSIONS.staff, staffId: d.user.staffId } };
     localStorage.setItem('vpSession', JSON.stringify(user));
     if (user.role === 'admin') localStorage.setItem('vpAdminSession', 'true');
@@ -226,6 +245,7 @@ export default function LoginPage({ onLogin }) {
     try { await fn(); }
     catch (x) {
       setError(x.message);
+      if (x.data?.as) { setAs(x.data.as); setError(x.data.as === 'admin' ? 'यह मालिक का खाता है, इसलिए ऊपर "Admin" चुन दिया है। तस्वीर के नए अंक भरकर Login दबाएँ।' : 'यह स्टाफ़ का खाता है, इसलिए ऊपर "स्टाफ़" चुन दिया है। तस्वीर के नए अंक भरकर Login दबाएँ।'); }      // 🆕
       if (x.data?.expired) { setStep(otp.reset ? 'forgot' : 'login'); loadCap(); }
       else if (step === 'login' || step === 'forgot') loadCap();       // captcha एक ही बार चलती है
     }
@@ -236,7 +256,7 @@ export default function LoginPage({ onLogin }) {
 
   const login = run(async () => {
     needCap();
-    const d = await authPost('/login', { username: f.username, password: f.password, capId: cap.id, cap: f.cap, trust: allTrust(), endpoint: await pushEndpoint() });
+    const d = await authPost('/login', { as, username: f.username, password: f.password, capId: cap.id, cap: f.cap, trust: allTrust(), endpoint: await pushEndpoint() });
     if (d.needOtp) { setOtp({ ...d, at: Date.now() }); setF(x => ({ ...x, code: '' })); setStep('otp'); } else landed(d);
   });
   const forgot = run(async () => {
@@ -261,7 +281,7 @@ export default function LoginPage({ onLogin }) {
   });
 
   const wait = Math.min(60, Math.max(0, 60 - Math.floor((now - (otp.at || 0)) / 1000)));
-  const TITLE = { login: 'Login करें', forgot: 'पासवर्ड भूल गए?', otp: 'OTP डालें', newpw: 'नया password बनाएँ', first: got?.must ? 'अपना password बनाएँ' : 'नया password बना लें' };
+  const TITLE = { login: way ? `${way.i} ${way.t} login` : 'आप कौन हैं?', forgot: 'पासवर्ड भूल गए?', otp: 'OTP डालें', newpw: 'नया password बनाएँ', first: got?.must ? 'अपना password बनाएँ' : 'नया password बना लें' };
   const passHint = `कम से कम ${got?.user?.role === 'admin' ? 8 : 6} अक्षर। नाम, मोबाइल या 123456 जैसा न रखें।`;
 
   return (
@@ -274,11 +294,17 @@ export default function LoginPage({ onLogin }) {
         </div>
 
         <div className="bg-white rounded-2xl shadow-2xl p-5">
+          {/* 🆕 तीन रास्ते: पहली बार बड़े बटन, फिर ऊपर तीन छोटे */}
+          {step === 'login' && way && <div role="group" aria-label="किसका login" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, marginBottom: 16 }}>{WAYS.map(w => { const on = w.k === as; return <button key={w.k} type="button" aria-pressed={on} onClick={() => pick(w.k)} style={{ ...(on ? b3(w.c) : { background: '#fff' }), border: `2px solid ${on ? w.c : '#d1d5db'}`, color: on ? '#fff' : '#1f2937', borderRadius: 12, padding: '9px 4px', minHeight: 66, fontSize: 15, fontWeight: 800, lineHeight: 1.3 }}><span style={{ display: 'block', fontSize: 22 }}>{w.i}</span>{w.t}</button>; })}</div>}
           <h2 className="text-xl font-black text-gray-800 mb-3">{TITLE[step]}</h2>
-          {note && !(step === 'login' && fp && !fp.until && note.startsWith('🔐')) && <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">{note}</div>}
+          {step === 'login' && way && <p style={{ margin: '-6px 0 14px', fontSize: 14, lineHeight: 1.45, color: '#4b5563' }}>अंदर दिखेगा: {way.see}</p>}
+          {step === 'login' && !way && <div style={{ display: 'grid', gap: 10 }}>{WAYS.map(w => <button key={w.k} type="button" onClick={() => pick(w.k)} style={{ ...b3(w.c), display: 'flex', alignItems: 'center', gap: 14, width: '100%', textAlign: 'left', border: 0, borderRadius: 14, padding: '14px 16px', color: '#fff' }}><span style={{ fontSize: 30, lineHeight: 1 }}>{w.i}</span><span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: 19, lineHeight: 1.3 }}>{w.t}</b><span style={{ fontSize: 14, lineHeight: 1.4 }}>{w.s}</span></span></button>)}</div>}
+          {note && !(step === 'login' && myFp && !myFp.until && note.startsWith('🔐')) && <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">{note}</div>}
           {error && <div role="alert" className="mb-3 p-3 bg-red-50 border border-red-300 rounded-lg text-red-700 text-sm font-medium">{error}</div>}
 
-          {step === 'login' && fp && (fp.until ? (
+          {step === 'login' && as === 'customer' && <Suspense fallback={<p className="text-sm text-gray-600 text-center" style={{ padding: 20 }}>खुल रहा है…</p>}><CustLogin /></Suspense>}
+
+          {step === 'login' && myFp && (myFp.until ? (
             <div className="mb-4">
               <button type="button" onClick={byFinger} disabled={busy || finger} style={{ ...b3('#15803d'), width: '100%', color: '#fff', border: 0, borderRadius: 14, padding: '16px 10px', fontSize: 17, fontWeight: 900 }}>{finger ? 'फ़ोन पर उँगली / चेहरा लगाएँ…' : '👆 फिंगरप्रिंट / चेहरे से खोलें'}</button>
               <p className="text-xs text-gray-600 text-center mt-2">खाता: <b>{fp.u.name || fp.u.username}</b> ({fp.u.username}) · OTP के {leftText(fp.until)} बाक़ी — उसके बाद पासवर्ड + OTP</p>
@@ -288,23 +314,23 @@ export default function LoginPage({ onLogin }) {
             <div className="mb-3 p-3 bg-blue-50 border border-blue-300 rounded-lg text-blue-900 text-sm">🔐 OTP के {fp.u.h || 6} घंटे पूरे हो गए — नीचे पासवर्ड और OTP से लॉगिन करें. उसके बाद {fp.u.h || 6} घंटे फिर फिंगरप्रिंट से खुलेगा.</div>
           ))}
 
-          {step === 'login' && (
-            <form onSubmit={login} className="space-y-4">
+          {step === 'login' && (as === 'admin' || as === 'staff') && (
+            <form key={as} onSubmit={login} className="space-y-4">
               <Field label="Username" hint="username, मोबाइल नंबर या पूरा नाम">
-                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus={!fp?.until} className={INPUT} />
+                <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus={!myFp?.until} className={INPUT} />
               </Field>
-              <Field label="Password" hint="स्टाफ़ पहली बार: password की जगह अपना पुराना PIN लिखें">
+              <Field label="Password" hint={as === 'staff' ? 'पहली बार: password की जगह अपना पुराना PIN लिखें' : ''}>
                 <PassInput value={f.password} onChange={set('password')} auto="current-password" />
               </Field>
               <Captcha cap={cap} reload={loadCap} value={f.cap} onChange={set('cap')} />
-              <button type="submit" disabled={busy || !cap.svg} className={BTN}>{busy ? '⏳ जाँच रहे हैं…' : 'Login'}</button>
+              <button type="submit" disabled={busy || !cap.svg} className={BTN} style={{ background: way.c }}>{busy ? '⏳ जाँच रहे हैं…' : 'Login'}</button>
               <div className="text-center"><button type="button" onClick={() => go('forgot')} className={LINK}>पासवर्ड भूल गए?</button></div>
             </form>
           )}
 
           {step === 'forgot' && (
             <form onSubmit={forgot} className="space-y-4">
-              <Field label="Username या मोबाइल नंबर" hint="स्टाफ़ का OTP ईमेल पर आता है। ईमेल न जा पाए तो मालिक की ऐप पर।">
+              <Field label="Username या मोबाइल नंबर" hint={as === 'staff' ? 'OTP आपके ईमेल पर आता है। ईमेल न जा पाए तो मालिक की ऐप पर।' : 'OTP आपके ईमेल पर आता है।'}>
                 <input value={f.username} onChange={e => set('username')(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus className={INPUT} />
               </Field>
               <Captcha cap={cap} reload={loadCap} value={f.cap} onChange={set('cap')} />
