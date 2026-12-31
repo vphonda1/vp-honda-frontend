@@ -24,7 +24,7 @@ export const phoneTime = d => (d?.otpUntil ? d.otpUntil - (d.now || Date.now()) 
 
 /** 🆕 login / password बदलने पर सर्वर से मिली पहचान सेव */
 export function saveAssistSession(data) {
-  const s = { token: data.token, tier: data.tier, name: data.name, allowed: data.allowed || [], at: Date.now(), otpUntil: phoneTime(data) };      // 🆕 otpUntil: OTP के 6 घंटे कब तक
+  const s = { token: data.token, tier: data.tier, name: data.name, allowed: data.allowed || [], at: Date.now(), otpUntil: phoneTime(data), keep: !!data.keep };      // 🆕 otpUntil: OTP के 6 घंटे कब तक
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
   if (data.perms || s.tier === 'owner') savePerms(data.perms || null);
   return s;

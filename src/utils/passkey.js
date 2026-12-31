@@ -13,7 +13,7 @@
 //                  vpOfferPasskey      login के बाद एक बार पूछना है
 // ════════════════════════════════════════════════════════════════════════════
 import { authPost, pushEndpoint } from './authClient';
-import { getAssistSession, phoneTime } from './assistantSession';
+import { getAssistSession, phoneTime, saveAssistSession } from './assistantSession';
 
 // ── याद रखना (storage बंद हो तो भी ऐप चले) ──────────────────────────────────────
 const get = (s, k) => { try { return JSON.parse(s().getItem(k) || 'null'); } catch { return null; } };
@@ -36,6 +36,10 @@ export const offerFlag = () => get(S, 'vpOfferPasskey');
 export const clearOffer = () => put(S, 'vpOfferPasskey', null);
 /** OTP का समय कब तक (0 = यह नियम इस login पर नहीं) */
 export const otpUntil = () => Number(getAssistSession()?.otpUntil) || 0;
+/** 🆕 इस फ़ोन पर फिंगरप्रिंट से चल रहा login: logout करने तक, 6 घंटे वाली सीमा नहीं */
+export const keepOn = () => !!getAssistSession()?.keep;
+/** 🆕 इस फ़ोन पर लिखी चाबियाँ: password / OTP से login करते समय सर्वर को बताते हैं */
+export const allKeys = () => { try { return Object.keys(localStorage).filter(k => k.startsWith('vpPasskey:')).map(k => pkMark(k.slice(10))?.id).filter(Boolean).slice(0, 8); } catch { return []; } };
 /** "5 घंटे 20 मिनट" */
 export function leftText(until) {
   const m = Math.max(0, Math.ceil((until - Date.now()) / 60000)), h = Math.floor(m / 60);
@@ -65,6 +69,10 @@ export const passkeySupported = () => CAN || (CAN = (async () => {
 })());
 export const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const isPhone = () => /Android/i.test(navigator.userAgent);
+/** 🆕 इस फ़ोन में क्या चलेगा, वही लिखो. Android में Chrome चेहरा तभी मानता है जब फ़ोन का face unlock सबसे पक्के दर्जे (Class 3) का हो; ज़्यादातर में नहीं होता */
+export const BIO = isPhone() ? 'फिंगरप्रिंट' : isApple() ? 'Face ID / फिंगरप्रिंट' : 'फिंगरप्रिंट / चेहरे';
+export const bioWait = isPhone() ? 'फ़ोन पर उँगली लगाएँ…' : 'फ़ोन पर उँगली / चेहरा लगाएँ…';
+export const androidFace = isPhone() ? 'चेहरा (Face lock): ज़्यादातर Android फ़ोन अपना face unlock किसी वेबसाइट या ऐप को नहीं देते, इसलिए यहाँ उँगली माँगी जाती है। जिस फ़ोन में मिलेगा, वहाँ डिब्बे में ख़ुद दिखेगा। उँगली न पढ़े तो उसी डिब्बे में फ़ोन का PIN या pattern चलेगा।' : '';
 
 // ── base64url ↔ ArrayBuffer ──────────────────────────────────────────────────
 const enc = b => { const a = new Uint8Array(b); let s = ''; for (let i = 0; i < a.length; i += 1) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -130,13 +138,13 @@ export async function enablePasskey(uid) {
   } catch (e) {
     if (e.name !== 'InvalidStateError') throw whyMake(e);
     used(key);                                                   // इसी खाते की चाबी यहाँ पहले से है (iCloud / Google से आई, या निशान मिट गया था) — नई मत बनाओ
-    const m = { id: null, name: 'पहले से जुड़ी चाबी' }; setMark(uid, m); return { ...m, already: true };
+    const m = { id: null, name: 'पहले से जुड़ी चाबी' }; setMark(uid, m); await unlockWithPasskey(uid).catch(() => {}); return { ...(pkMark(uid) || m), already: true };      // 🆕 एक बार खोलकर login भी लंबा कर लो
   }
   used(key);
   const r = c.response, pk = r.getPublicKey?.();
   if (!pk) throw say('यह फ़ोन / browser फिंगरप्रिंट से खोलना नहीं चला पाता');
   const d = await authPost('/passkey/register', { id: c.id, rawId: enc(c.rawId), type: c.type, response: { clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.getAuthenticatorData()), publicKey: enc(pk), publicKeyAlgorithm: r.getPublicKeyAlgorithm() } });
-  setMark(uid, { id: d.id, name: d.name });
+  setMark(uid, { id: d.id, name: d.name }); if (d.session) saveAssistSession(d.session);
   return { name: d.name };
 }
 
@@ -159,7 +167,9 @@ export async function unlockWithPasskey(uid) {
   if (m?.id && !o.allowCredentials.some(k => k.id === m.id)) { used(key); throw say('इस फ़ोन की चाबी हटा दी गई है — पासवर्ड से लॉगिन करें', { gone: true }); }
   let c; try { c = await ask(o); } catch (e) { throw whyGet(e); }
   used(key);
-  return authPost('/passkey/unlock', proof(c));
+  const d = await authPost('/passkey/unlock', proof(c));
+  if (d.session) saveAssistSession(d.session); if (d.id && m && !m.id) setMark(uid, { ...m, id: d.id });      // 🆕 हर बार खोलने पर login आगे बढ़ता है
+  return d;
 }
 
 /** login पन्ना खुलते ही options मँगा लो → दबाते ही उँगली माँगे. सर्वर कहे "समय पूरा" तो पन्ने को पहले ही पता चल जाए */
