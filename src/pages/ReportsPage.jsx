@@ -202,7 +202,6 @@ function Settings({ open, setOpen }) {
 
 // ── 🧰 औज़ार ─────────────────────────────────────────────────────────────────
 const KEEP = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'vpStaffSession', 'vpAssistToken', 'vpDev', 'deletedServiceKeys', 'vp_targets', 'vph_expense_overrides'];
-const FP = /^vp(Passkey|OtpTrust)/;      // 🆕 👆 फिंगरप्रिंट चालू है, और OTP का बचा समय — सफ़ाई में न मिटे
 const BACK = [['customers', 'ग्राहक'], ['invoices', 'bill'], ['parts', 'Parts'], ['staff', 'स्टाफ़'], ['salaries', 'वेतन दिया'], ['salary-entities', 'वेतन / किराया खाते'], ['attendance', 'हाज़िरी']];
 function Tools({ user, open }) {
   const nav = useNavigate(), [m, setM] = useState(''), [busy, setBusy] = useState(''), [sv, setSv] = useState(null), black = getLS('deletedServiceKeys', []);
@@ -210,8 +209,8 @@ function Tools({ user, open }) {
   useEffect(() => { ping(); }, []);
   const fix = async (what, l) => { setBusy(what); try { setM((await apiPost('/api/home/fix', { what })).say); } catch (e) { setM(`⚠️ ${l}: ${e.message}`); } setBusy(''); };
   const back = async (k, l) => { setBusy(k); try { const r = await fetch(api(`/api/${k}`)); if (!r.ok) throw new Error(`सर्वर ने मना किया (${r.status})`); const d = await r.json(), u = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `vphonda_${k}_${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); setM(`✅ ${l}: ${d.length ?? ''} record उतर गए`); } catch (e) { setM(`⚠️ ${l}: ${e.message}`); } setBusy(''); };
-  const wipe = () => { if (!window.confirm('इस फ़ोन में रखी पुरानी copy साफ़ करें?\n\nसर्वर का data नहीं मिटता और login बना रहता है।')) return; Object.keys(localStorage).forEach(k => { if (!KEEP.includes(k) && !FP.test(k)) localStorage.removeItem(k); }); try { window.caches?.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch { /* */ } setM('✅ साफ़ हो गया, ऐप दोबारा खुल रहा है…'); setTimeout(() => window.location.reload(), 900); };
-  const out = () => { if (!window.confirm('इस फ़ोन से logout करें?')) return; Object.keys(localStorage).forEach(k => { if (k !== 'vpDev' && !FP.test(k)) localStorage.removeItem(k); }); window.location.href = '/login'; };
+  const wipe = () => { if (!window.confirm('इस फ़ोन में रखी पुरानी copy साफ़ करें?\n\nसर्वर का data नहीं मिटता और login बना रहता है।')) return; Object.keys(localStorage).forEach(k => { if (!KEEP.includes(k)) localStorage.removeItem(k); }); try { window.caches?.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch { /* */ } setM('✅ साफ़ हो गया, ऐप दोबारा खुल रहा है…'); setTimeout(() => window.location.reload(), 900); };
+  const out = () => { if (!window.confirm('इस फ़ोन से logout करें?')) return; const d = localStorage.getItem('vpDev'); localStorage.clear(); if (d) localStorage.setItem('vpDev', d); window.location.href = '/login'; };
   const B = ({ k, on, children, bg = '#fff', fg = C.ink }) => <button type="button" disabled={!!busy} onClick={on} style={{ ...btn(bg, fg, bg === '#fff' ? C.line : bg), textAlign: 'left' }}>{busy === k ? '⏳ ' : ''}{children}</button>, G = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(165px,1fr))', gap: 7, marginTop: 9 }}>{children}</div>;
   return <>
     {m && <div role="status" style={{ ...card, fontWeight: 800, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</div>}
