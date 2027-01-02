@@ -62,6 +62,7 @@ import Navbar from './components/Navbar';
 import SmartFAB from './components/SmartFAB';
 import UniversalSearch from './components/UniversalSearch';
 import SideDock from './components/SideDock';   // 🆕
+import NotifyAsk from './components/NotifyAsk';   // 🆕 🔔 फ़ोन में सूचना बंद हो तो ऊपर पट्टी
 import AppLock from './components/AppLock';     // 🆕 🔒 फिंगरप्रिंट का ताला, OTP के 6 घंटे
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -121,6 +122,7 @@ const CustAppPage                = lazy(() => import('./pages/CustAppPage'));   
 const DemandFormPage             = lazy(() => import('./pages/DemandFormPage'));  // 🆕 📝 ग्राहक को कौन सा part चाहिए
 const VisitFormPage              = lazy(() => import('./pages/VisitFormPage'));   // 🆕 👁️ showroom में आए लोग
 const LeavePage                  = lazy(() => import('./pages/LeavePage'));   // 🆕 🌴 छुट्टी
+const AttGate                    = lazy(() => import('./components/StaffMonth').then(m => ({ default: m.AttGate })));   // 🆕 🔒 कल का काम भरे बिना हाज़िरी का पेज नहीं
 const SopPage                    = lazy(() => import('./pages/SopPage'));   // 🆕 SOP व दैनिक रिपोर्ट
 // 🏍️ नई गाड़ियों का स्टॉक — Challan Excel से; बिकी गाड़ी अपने-आप हटती है
 const VehicleStockPage           = lazy(() => import('./pages/VehicleStockPage'));
@@ -321,9 +323,11 @@ export default function App() {
       }
     };
     const t = setTimeout(async () => {                       // ऐप खुलने पर एक बार
-      await ensurePushSubscription(false).catch(() => {});
-      verify();
+      let r = await ensurePushSubscription(false).catch(() => ({ ok: false }));
+      if (!r.ok && window.Notification?.permission === 'granted') { await new Promise(z => setTimeout(z, 20000)); if (on) r = await ensurePushSubscription(false).catch(() => ({ ok: false })); }      // 🆕 सर्वर जाग रहा हो तो एक बार और
+      if (on) window.dispatchEvent(new CustomEvent('vp-push', { detail: r }));
     }, 2500);
+    const t2 = setTimeout(verify, 2600);                     // 🆕 ऊपर वाले का इंतज़ार किए बिना
     window.addEventListener('vp-401', verify);               // सर्वर ने कहा "पहले login करें"
     const over = e => {                                      // 🆕 ⏳ OTP के 6 घंटे पूरे → login पन्ना, वजह के साथ
       if (!on) return;
@@ -331,7 +335,7 @@ export default function App() {
       handleLogout();
     };
     window.addEventListener('vp-otp-over', over);
-    return () => { on = false; clearTimeout(t); window.removeEventListener('vp-401', verify); window.removeEventListener('vp-otp-over', over); };
+    return () => { on = false; clearTimeout(t); clearTimeout(t2); window.removeEventListener('vp-401', verify); window.removeEventListener('vp-otp-over', over); };
   }, [user, handleLogout]);
 
   // 🆕 🧾 PDF import शुरू हुआ → हर पेज पर छोटी पट्टी (पहले से load नहीं — app हल्का रहे)
@@ -363,6 +367,7 @@ export default function App() {
       <div className="min-h-screen bg-gray-50">
         <Navbar user={user} onLogout={handleLogout} />
         {moved && <Moved close={() => setMoved(false)} />}
+        <NotifyAsk user={user} />
         <UniversalSearch />
         <SideDock user={user} />      {/* 🆕 दाईं तरफ़: 📝 फ़ॉर्म + ✨ कुछ भी मदद — हर पेज पर */}
 
@@ -419,7 +424,7 @@ export default function App() {
               <Route path="/pdf-import" element={<Navigate to="/data-import" replace />} />
 
               {/* स्टाफ़ */}
-              <Route path="/staff-management"  element={<StaffManagementPage />} />
+              <Route path="/staff-management"  element={<AttGate on={user?.role === 'staff'}><StaffManagementPage /></AttGate>} />
               <Route path="/profit" element={<AdminOnly user={user}><ProfitPage /></AdminOnly>} />   {/* 🆕 💹 */}
               <Route path="/my-business" element={<AdminOnly user={user}><OwnerBookPage /></AdminOnly>} />   {/* 🆕 💼 */}
               <Route path="/salary-management" element={<AdminOnly user={user}><SalaryKhataPage /></AdminOnly>} />   {/* 🆕 सरल खाता */}
