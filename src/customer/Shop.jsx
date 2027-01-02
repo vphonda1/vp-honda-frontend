@@ -3,8 +3,8 @@
 // ⭐ राय असली ग्राहकों की: ग्राहक ने दिखाने की इजाज़त दी और मालिक ने चुनी, तभी. औसत सबकी राय का.
 import { useEffect, useRef, useState } from 'react';
 import { K } from './ui';
+import ShareApp from '../components/ShareApp';      // 🆕 📤
 
-const LINK = 'https://vp-honda-frontend.vercel.app/my/';
 const km = (a, b) => { const r = x => x * Math.PI / 180, h = Math.sin(r(b[0] - a[0]) / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(r(b[1] - a[1]) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
 export const Stars = ({ n, size = 18 }) => <span role="img" aria-label={`5 में से ${n} तारे`} style={{ fontSize: size, letterSpacing: 1, color: '#d97706' }}>{'★'.repeat(Math.round(n))}<span style={{ color: '#d5d9e0' }}>{'★'.repeat(5 - Math.round(n))}</span></span>;
 
@@ -30,7 +30,7 @@ function Photos({ l }) {
 export const reviewBtn = (s, cls = 'b') => (s.review ? <a className={cls} href={s.review} target="_blank" rel="noreferrer">⭐ Google पर review लिखें</a> : null);
 
 export default function Shop({ s, out, go, name }) {
-  const tel = s.phones[0]?.p, has = k => s.kinds?.some(x => x.k === k), share = async () => { const t = `V P HONDA, भोपाल: नई गाड़ी, सर्विस और सीधे बात। ${LINK}`; if (navigator.share) navigator.share({ title: 'V P HONDA', text: t }).catch(() => {}); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank'); };
+  const tel = s.phones[0]?.p, has = k => s.kinds?.some(x => x.k === k);
   const wa = tel && `https://wa.me/91${tel}?text=${encodeURIComponent('नमस्ते, मुझे नई Honda के बारे में जानना है।')}`;
   return <>
     <section className="hero">{s.photos?.length > 0 && <Photos l={s.photos} />}
@@ -47,6 +47,7 @@ export default function Shop({ s, out, go, name }) {
 
     {s.why.length > 0 && <section className="c"><h2>हमारे यहाँ यह भी</h2><ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>{s.why.map((w, i) => <li key={i} style={{ display: 'flex', gap: 10, padding: '6px 0' }}><span aria-hidden="true" style={{ color: K.ok, fontWeight: 800 }}>✓</span><span>{w}</span></li>)}</ul></section>}
     <section className="c"><h2 style={{ fontSize: 19 }}>📍 आइए, चाय पर मिलते हैं</h2><p style={{ marginBottom: 6 }}>{s.address}</p>{s.hours && <p className="s">🕘 {s.hours}</p>}<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><a className="b" href={s.map} target="_blank" rel="noreferrer">🗺️ रास्ता देखें</a>{tel && <a className="b w" href={`https://wa.me/91${tel}`} target="_blank" rel="noreferrer">💬 WhatsApp</a>}</div><Far at={s.at} map={s.map} />{s.phones.map(x => <div className="row" key={x.p} style={{ marginTop: 10 }}><span>{x.n}</span><a href={`tel:+91${x.p}`} style={{ fontWeight: 800 }}>📞 {x.p}</a></div>)}</section>
-    {!out && <section className="c"><h2>अपनों को भी बताएँ</h2><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="b" onClick={share}>दोस्त को भेजें</button>{s.group && <a className="b w" href={s.group} target="_blank" rel="noreferrer">📢 WhatsApp पर जुड़ें</a>}</div></section>}
+    {out && <section className="c"><details><summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 17 }}>📤 यह ऐप किसी को भेजें (QR और link)</summary><div style={{ marginTop: 12 }}><ShareApp /></div></details></section>}
+    {!out && <section className="c"><h2>अपनों को भी बताएँ</h2><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="b" onClick={() => go('share')}>📤 QR या link भेजें</button>{s.group && <a className="b w" href={s.group} target="_blank" rel="noreferrer">📢 WhatsApp पर जुड़ें</a>}</div></section>}
   </>;
 }
