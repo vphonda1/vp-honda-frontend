@@ -8,7 +8,7 @@ import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { api } from '../utils/apiConfig';
 import { getAssistSession, clearAssistSession, requestAssistSession } from '../utils/assistantSession';
 import { b3, cardLook, fldLook, TONES, toneBox } from '../utils/ui3d';      // 🆕 🎨
-import { ROLES, FORMS, CHECKS, fillStats, pct, money, todayIST, addDaysYmd, fmtDay } from '../utils/sopData';
+import { ROLES, FORMS, CHECKS, FEEL, YN, fillStats, pct, money, todayIST, addDaysYmd, fmtDay } from '../utils/sopData';
 
 const PaperSheet = lazy(() => import('./PaperSheet'));      // 🆕 📄 A4 PDF
 /** 📄 एक कर्मचारी की रिपोर्ट का A4 पन्ना (report न हो तो ख़ाली फ़ॉर्म) */
@@ -69,7 +69,7 @@ export function PinCard({ user, onDone }) {
   return (
     <form onSubmit={submit} style={{ ...card, maxWidth: 420, margin: '20px auto' }}>
       <div style={{ fontWeight: 900, fontSize: 15 }}>🔐 एक बार पहचान</div>
-      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login password (या पुराना PIN) डालें'} — यह फ़ोन 30 दिन याद रखेगा।</div>
+      <div style={{ fontSize: 12.5, color: C.sub, margin: '3px 0 8px' }}>{isAdmin ? 'मालिक का password डालें' : 'अपना login password (या पुराना PIN) डालें'}।</div>
       <div style={{ display: 'flex', gap: 6 }}>
         <input type="password" value={val} onChange={(e) => setVal(e.target.value)} placeholder="Password"
           aria-label="Password" autoComplete="current-password" style={{ ...fld, flex: 1 }} />
@@ -98,6 +98,11 @@ const showVal = (it, v) => {
   return v;
 };
 
+/** 🆕 हाँ / ठीक-ठाक / नहीं — दोबारा दबाने पर हटे */
+export function Tap3({ v, onChange, label, off }) {
+  return <span role="group" aria-label={label} style={{ display: 'inline-flex', gap: 5, flexShrink: 0 }}>{Object.entries(YN).map(([k, [ic, t, c]]) => <button key={k} type="button" disabled={off} aria-pressed={v === k} onClick={() => onChange(v === k ? '' : k)} style={{ background: v === k ? c : '#fff', color: v === k ? '#fff' : C.ink, border: `1px solid ${v === k ? c : '#cbd5e1'}`, borderRadius: 9, padding: '7px 9px', fontSize: 12.5, fontWeight: 800, cursor: off ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>{ic} {t}</button>)}</span>;
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // 📋 ReportForm — दैनिक रिपोर्ट भरना
 //   props: formKey, me (/me), staffId+staffName (मालिक किसी की ओर से भरे), date, onSaved
@@ -109,6 +114,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
   const [items, setItems] = useState({});
   const [checks, setChecks] = useState({});
   const [extra, setExtra] = useState({});
+  const [free, setFree] = useState([]), [feel, setFeel] = useState({}), [app, setApp] = useState({});      // 🆕 ख़ुद के जोड़े काम · हाँ/ठीक/नहीं · ऐप में दर्ज गिनती
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -124,11 +130,12 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
       const q = new URLSearchParams({ date, formKey, ...(staffId ? { staffId } : {}) });
       const { report } = await tFetch(`/api/sop/report?${q}`);
       setRep(report);
-      setItems(report?.data?.items || {}); setChecks(report?.data?.checks || {}); setExtra(report?.data?.extra || {});
+      setItems(report?.data?.items || {}); setChecks(report?.data?.checks || {}); setExtra(report?.data?.extra || {}); setFree(report?.data?.free || []); setFeel(report?.data?.feel || {});
     } catch (e) { setMsg('⚠️ ' + e.message); }
     setLoading(false);
   }, [date, formKey, staffId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { let on = true; setApp({}); tFetch(`/api/sop/app?date=${date}${staffId ? `&staffId=${encodeURIComponent(staffId)}` : ''}`).then(r => { if (on && r.role === formKey) setApp(r.v || {}); }).catch(() => {}); return () => { on = false; }; }, [date, formKey, staffId]);      // 🆕 मदद भर है, न आए तो फ़ॉर्म वैसा ही
 
   const setItem = (k, part, v) => setItems(x => ({ ...x, [k]: { ...(x[k] || {}), [part]: v } }));
   const save = async (submit) => {
@@ -138,7 +145,7 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
     }
     setBusy(true); setMsg('');
     try {
-      const { report } = await post('/api/sop/report', { date, formKey, staffId, data: { items, checks, extra }, submit });
+      const { report } = await post('/api/sop/report', { date, formKey, staffId, data: { items, checks, extra, free: free.filter(x => x.l?.trim() || x.v?.trim()), feel }, submit });
       setRep(report);
       setMsg(submit ? '✅ रिपोर्ट मालिक को जमा हो गई।' : '💾 सेव हो गई — शाम को पूरी करके "जमा करें" दबाएँ।');
       onSaved?.(report);
@@ -245,9 +252,31 @@ export function ReportForm({ formKey, me, staffId, date: date0, targets = {}, on
                         onChange={e => setItem(it.k, 'note', e.target.value)} style={{ ...fld, flex: 1 }} />
                     )}
                   </div>
+                  {app[it.k] > 0 && Number(v || 0) !== app[it.k] && !locked && <button type="button" onClick={() => setItem(it.k, 'v', String(app[it.k]))} style={{ background: '#eff6ff', color: C.blue, border: '1px dashed #93c5fd', borderRadius: 8, padding: '5px 9px', fontSize: 12.5, fontWeight: 700, marginTop: 5, cursor: 'pointer' }}>📲 ऐप में {it.t === 'money' ? money(app[it.k]) : app[it.k]} दर्ज है, दबाकर भरें</button>}
                 </div>
               );
             })}
+          </div>
+
+          {/* 🆕 ➕ जो ऊपर नहीं है, ख़ुद लिखें */}
+          <div style={{ ...card, ...toneBox(TONES[1]) }}>
+            <Band t={1}>➕ और क्या-क्या किया (अपने हिसाब से जोड़ें)</Band>
+            {free.map((x, i) => (
+              <div key={i} style={{ borderTop: i ? `1px dashed ${C.line}` : 'none', padding: '7px 0' }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input disabled={locked} value={x.l || ''} maxLength={160} placeholder="कौन सा काम" aria-label={`काम ${i + 1}`} onChange={e => setFree(l => l.map((y, j) => (j === i ? { ...y, l: e.target.value } : y)))} style={{ ...fld, flex: 1 }} />
+                  {!locked && <button type="button" aria-label={`काम ${i + 1} हटाएँ`} onClick={() => setFree(l => l.filter((_, j) => j !== i))} style={{ ...btn('#fff', '#b91c1c', C.line), padding: '6px 10px' }}>✕</button>}
+                </div>
+                <input disabled={locked} value={x.v || ''} maxLength={300} placeholder="क्या हुआ, कितना हुआ" aria-label={`काम ${i + 1} में क्या हुआ`} onChange={e => setFree(l => l.map((y, j) => (j === i ? { ...y, v: e.target.value } : y)))} style={{ ...fld, width: '100%', margin: '5px 0' }} />
+                <Tap3 off={locked} label={`काम ${i + 1} हुआ`} v={x.st} onChange={v => setFree(l => l.map((y, j) => (j === i ? { ...y, st: v } : y)))} />
+              </div>
+            ))}
+            {!locked && free.length < 12 && <button type="button" onClick={() => setFree(l => [...l, { l: '', v: '', st: '' }])} style={{ ...btn('#fff', C.ink, '#94a3b8'), width: '100%', marginTop: 6 }}>➕ काम जोड़ें</button>}
+          </div>
+
+          <div style={{ ...card, ...toneBox(TONES[2]) }}>
+            <Band t={2}>👍 दिन कैसा रहा</Band>
+            {FEEL.map(([k, l], i) => <div key={k} style={{ display: 'flex', flexWrap: 'wrap', gap: '5px 8px', alignItems: 'center', justifyContent: 'space-between', padding: '7px 0', borderTop: i ? `1px dashed ${C.line}` : 'none' }}><span style={{ fontSize: 13.5, fontWeight: 700 }}>{l}</span><Tap3 off={locked} label={l} v={feel[k]} onChange={v => setFeel(x => { const n = { ...x }; if (v) n[k] = v; else delete n[k]; return n; })} /></div>)}
           </div>
 
           <CheckList t={3} title="🌙 क्लोजिंग चेकलिस्ट (दिन का अंत)" list={ck.close} />
@@ -296,6 +325,8 @@ export function ReportView({ report, targets = {} }) {
           })}
         </tbody>
       </table>
+      {(d.free || []).map((x, i) => <div key={i} style={{ marginTop: 5 }}>➕ <b>{x.l}</b>{x.v ? `: ${x.v}` : ''}{x.st && <span style={{ color: YN[x.st][2], fontWeight: 800 }}> {YN[x.st][0]} {YN[x.st][1]}</span>}</div>)}
+      {FEEL.some(([k]) => d.feel?.[k]) && <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>{FEEL.filter(([k]) => d.feel?.[k]).map(([k, l]) => <span key={k}>{YN[d.feel[k]][0]} {l}</span>)}</div>}
       <div style={{ marginTop: 6, fontSize: 12, color: C.sub }}>
         ओपनिंग: {ck.open.filter(c => d.checks?.[c.k]).length}/{ck.open.length} · क्लोजिंग: {ck.close.filter(c => d.checks?.[c.k]).length}/{ck.close.length}
         {[...ck.open, ...ck.close].filter(c => !d.checks?.[c.k]).length > 0 && (

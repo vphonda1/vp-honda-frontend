@@ -192,6 +192,7 @@ function StaffDayCard({ s, date, me, targets, reload }) {
         {rep && <button onClick={() => setPaper(true)} style={{ ...btn('#fff', C.blue, C.line), padding: '6px 10px', fontSize: 12 }}>📤 PDF</button>}{paper && <SopPaper formKey={fk} report={rep} name={s.name} targets={tg} close={() => setPaper(false)} />}
         {(role || rep) && <button onClick={() => setEdit(e => !e)} style={{ ...btn('#fff', C.ink, C.line), padding: '6px 10px', fontSize: 12 }}>✏️ {rep ? 'बदलें' : 'उसकी ओर से भरें'}</button>}
         <button onClick={() => navigate(`/sop?tab=ledger&staff=${encodeURIComponent(s.id)}`)} style={{ ...btn('#fff', C.blue, C.line), padding: '6px 10px', fontSize: 12 }}>📅 महीने का लेखा-जोखा</button>
+        <button onClick={() => navigate(`/sop?tab=result&staff=${encodeURIComponent(s.id)}&m=${date.slice(0, 7)}`)} style={{ ...btn('#fff', '#7e22ce', C.line), padding: '6px 10px', fontSize: 12 }}>🏆 महीने का रिज़ल्ट</button>
       </div>
 
       {open && rep && (

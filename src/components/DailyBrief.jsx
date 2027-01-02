@@ -22,6 +22,7 @@ import { api } from '../utils/apiConfig';
 import { getStableLocation } from '../utils/stableGps';   // 🆕
 import { getAssistSession, requestAssistSession, clearAssistSession } from '../utils/assistantSession';
 import { DayStrip } from './DashKit';
+import { MiniMonth, TeamLines, GateCard } from './StaffMonth';      // 🆕 🎯 टारगेट, रिज़ल्ट; 🔒 कल का काम
 import { ROLES, ROLE_SOP, CHECKS, isMonday, lastSaturday } from '../utils/sopData';   // 🆕 SOP
 
 export const BRIEF_KEY = 'vpBrief';
@@ -117,6 +118,7 @@ function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }
     <>
       {brief?.notice && <div role="note" style={{ background: '#fef9c3', border: '1px solid #fde047', borderRadius: 12, padding: '10px 12px', marginBottom: 10, fontSize: 15, fontWeight: 700, lineHeight: 1.5 }}>📢 {brief.notice}</div>}
       <LeaveBox leave={brief?.leave} go={go} />
+      {step === 1 && !(brief?.gate && !attDone) && <MiniMonth x={brief?.perf} go={go} />}
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {steps.map(([n, l]) => (
           <button key={n} onClick={() => setStep(n)} style={{
@@ -126,7 +128,7 @@ function StaffBrief({ brief, needPin, user, reload, close, attDone, setAttDone }
           }}>{(n === 1 && attDone && step !== 1) ? '✅ आज' : `${n}. ${l}`}</button>
         ))}
       </div>
-      {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); reload(); }} next={() => setStep(2)}>{needPin ? <PinCard user={user} onDone={reload} /> : <ForYou cards={brief?.cards} go={go} />}</AttendanceStep>}
+      {step === 1 && <AttendanceStep user={user} brief={brief} done={attDone} onDone={() => { setAttDone(true); markSeen(user, true); reload(); }} reload={reload} next={() => setStep(2)}>{needPin ? <PinCard user={user} onDone={reload} /> : <ForYou cards={brief?.cards} go={go} />}</AttendanceStep>}
       {step === 2 && (needPin ? <PinCard user={user} onDone={reload} /> : <SopStep brief={brief} close={close} next={() => setStep(3)} />)}
       {step === 3 && (needPin ? <PinCard user={user} onDone={reload} /> : <TasksStep brief={brief} reload={reload} next={() => setStep(4)} close={close} />)}
       {step === 4 && (needPin ? <PinCard user={user} onDone={reload} /> : <FeedbackStep brief={brief} close={close} />)}
@@ -184,7 +186,9 @@ function ForYou({ cards, go }) {
   );
 }
 
-function AttendanceStep({ user, brief, done, onDone, next, children }) {
+function AttendanceStep({ user, brief, done, onDone, next, reload, children }) {
+  const [gate, setGate] = useState(null);      // 🆕 🔒 कल का काम नहीं भरा
+  useEffect(() => { setGate(brief?.gate || null); }, [brief]);
   const [att, setAtt] = useState(brief?.attendance || null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -214,7 +218,7 @@ function AttendanceStep({ user, brief, done, onDone, next, children }) {
       if (!res.ok) {
         // पहले से लगी हो तो वह भी "हो गया" ही है
         if (/पहले से/.test(d.error || '')) { setMsg('✅ आज की हाज़िरी पहले से लगी है।'); onDone(); }
-        else { setBad(true); setMsg(d.error || 'हाज़िरी नहीं लगी।'); }
+        else { if (d.need === 'report' && d.gate) setGate(d.gate); setBad(true); setMsg(d.error || 'हाज़िरी नहीं लगी।'); }
       } else {
         setAtt({ in: d.attendance?.checkInTime, late: !!d.isLate });
         setMsg(`${d.message || '✅ हाज़िरी लग गई'} · दूरी ${d.distance ?? 0}m (±${loc.accuracy}m)`); onDone();
@@ -224,6 +228,7 @@ function AttendanceStep({ user, brief, done, onDone, next, children }) {
   };
 
   const isDone = done || !!att?.in;
+  if (gate && !isDone && getAssistSession()) return <GateCard gate={gate} onDone={() => { setGate(null); setBad(false); setMsg('✅ काम जमा हो गया। अब हाज़िरी लगाएँ।'); reload(); }} />;
   return (
     <div style={{ textAlign: 'center', padding: '8px 4px' }}>
       <div style={{ fontSize: 44 }}>{isDone ? '✅' : '🕘'}</div>
@@ -512,6 +517,9 @@ function OwnerBrief({ brief, needPin, user, reload, close }) {
           {!attendance.present.length && !attendance.absent.length && <span style={{ fontSize: 12.5, color: C.sub }}>स्टाफ़ सूची ख़ाली है।</span>}
         </div>
       </Section>
+
+      {/* 🆕 🏆 किसका महीना कैसा चल रहा है */}
+      {brief.team?.length > 0 && <Section title="🏆 स्टाफ़ का महीना: टारगेट और रिज़ल्ट" action={['पूरा देखें', () => go('/sop?tab=result')]}><TeamLines list={brief.team} go={go} /></Section>}
 
       {/* 🆕 🌴 छुट्टी — मंज़ूरी बाक़ी */}
       <LeaveBox leave={brief.leave} owner go={go} />

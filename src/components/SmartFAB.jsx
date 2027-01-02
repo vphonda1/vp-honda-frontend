@@ -1,9 +1,10 @@
 // SmartFAB.jsx — Smart Floating Action Button
 // Features: Voice input, QR scan, Dark/Light theme toggle, Language switch
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Mic, MicOff, QrCode, Sun, Moon, Globe, X, Zap } from 'lucide-react';
 import { showInAppToast } from '../utils/smartUtils';
+const ShareApp = lazy(() => import('./ShareApp')), BottomSheet = lazy(() => import('./BottomSheet'));      // 🆕 📤 दबाने पर ही उतरते हैं
 
 // ── THEME ──────────────────────────────────────────────
 const applyTheme = (dark) => {
@@ -85,7 +86,7 @@ export default function SmartFAB({ user }) {
   //    BottomNav खुद सेट करता है (पट्टी न हो तो 0px)
   const fabBottom  = `calc(${isChat ? 130 : 20}px + var(--vp-bottom-nav, 0px))`;
   const menuBottom = `calc(${isChat ? 190 : 80}px + var(--vp-bottom-nav, 0px))`;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [share, setShare] = useState(false);
   const [isDark, setIsDark] = useState(() => localStorage.getItem('vp_theme') !== 'light');
   const [lang, setLang] = useState(getLang());
   const [listening, setListening] = useState(false);
@@ -147,7 +148,7 @@ export default function SmartFAB({ user }) {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       const video = document.createElement('video');
       video.srcObject = stream; video.play();
-      const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
+      const detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
       let found = false;
       const scan = async () => {
         if (found) return;
@@ -192,6 +193,12 @@ export default function SmartFAB({ user }) {
   };
 
   const actions = [
+    {
+      icon: <QrCode size={18}/>,
+      label: '📤 ग्राहक ऐप: QR और link',      // 🆕 हर पन्ने से
+      color: '#c8102e',
+      onClick: () => { setOpen(false); setShare(true); },
+    },
     {
       icon: listening ? <MicOff size={18}/> : <Mic size={18}/>,
       label: listening ? 'Stop' : `🎤 Voice (${lang==='hi'?'हिंदी':'English'})`,
@@ -264,6 +271,8 @@ export default function SmartFAB({ user }) {
           ))}
         </div>
       )}
+
+      {share && <Suspense fallback={null}><BottomSheet title="📱 ग्राहक ऐप का QR और link" close={() => setShare(false)}><ShareApp staff /></BottomSheet></Suspense>}
 
       {/* Main FAB Button */}
       <button className={open || listening ? undefined : 'vp-float'}       // नीचे पढ़ते समय किनारे खिसकता है (SideDock.jsx)
