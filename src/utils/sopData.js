@@ -350,6 +350,11 @@ export const FORMS = {
 };
 
 // रिपोर्ट के मुख्य आँकड़े (टीम का दिन / लेखा-जोखा में दिखते हैं)
+/** 🆕 महीने के जोड़ में "आज की कुल बिक्री" → "कुल बिक्री" */
+export const monthLabel = l => String(l || '').replace(/^आज (की |के |का )?/, '');
+/** 🆕 हर पद के फ़ॉर्म में नीचे: एक दबाव में जवाब (backend utils/sopLabels.js में भी यही) */
+export const YN = { yes: ['✅', 'हाँ', '#15803d'], ok: ['👌', 'ठीक-ठाक', '#b45309'], no: ['❌', 'नहीं', '#b91c1c'] };
+export const FEEL = [['tasks', 'मालिक का दिया काम पूरा हुआ'], ['cust', 'ग्राहक ख़ुश होकर गए'], ['match', 'पैसे, बिल, सामान का मिलान हुआ'], ['clean', 'अपनी जगह साफ़ छोड़ी'], ['next', 'कल का काम तय किया']];
 export const KEY_ITEMS = {
   sales: ['visitors', 'leads', 'bookings', 'deliveries', 'sales_amount'],
   reception: ['calls', 'connected', 'visit_confirmed', 'service_reminders', 'pending_complaints'],

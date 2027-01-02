@@ -9,7 +9,7 @@
 // fs = अक्षर का नाप. onePage() इसे तब तक छोटा करता है जब तक सब एक ही पन्ने में न आ जाए. PDF हर बार data से बनती है, database में नहीं रखी जाती.
 // खाने SOP के utils/sopData.js से आते हैं: वहाँ बदले तो पन्ना भी बदलेगा.
 // ════════════════════════════════════════════════════════════════════════════
-import { FORMS, CHECKS, ROLES, ROLE_KEYS, KEY_ITEMS, money, pct } from './sopData';
+import { FORMS, CHECKS, ROLES, ROLE_KEYS, KEY_ITEMS, FEEL, YN, monthLabel, money, pct } from './sopData';
 
 const H = 1118;                       // A4 = 794 × 1123
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -30,6 +30,8 @@ th{background:#e5e7eb;font-weight:700}.h{background:#1e1b4b;color:#fff;font-weig
 .l{color:#374151}.v{font-weight:700}.c{display:inline-block;width:1.05em;height:1.05em;border:1px solid #374151;text-align:center;line-height:1;font-weight:700;margin-right:.4em}
 .sg{display:flex;justify-content:space-between;gap:26px;padding-top:34px}.sg div{flex:1;border-top:1px solid #374151;text-align:center;padding-top:3px}
 .s{color:#4b5563;font-size:.86em}@media print{@page{size:A4 portrait;margin:0}}</style></head><body><div class="pg">${body}</div></body></html>`;
+/** 🆕 ख़ुद के जोड़े काम + हाँ/ठीक/नहीं */
+const more = d => (d.free || []).map(x => `<div><b>${esc(x.l)}</b>${x.v ? `: ${esc(x.v)}` : ''}${x.st ? ` (${YN[x.st][1]})` : ''}</div>`).join('') + (FEEL.some(([k]) => d.feel?.[k]) ? `<div class="s">${FEEL.filter(([k]) => d.feel?.[k]).map(([k, l]) => `${l}: <b>${YN[d.feel[k]][1]}</b>`).join(' &nbsp; ')}</div>` : '');
 const head = (t, right = '') => `<div class="hd"><div><b>V P HONDA</b><div class="s">नरसिंहगढ़ रोड, परवलिया सड़क, भोपाल &nbsp; 9713394738</div></div><div class="t">${t}${right ? `<div style="font-weight:400;font-size:12px">${right}</div>` : ''}</div></div>`;
 const sign = (...l) => `<div class="sg">${l.map(x => `<div>${x}</div>`).join('')}</div>`;
 // टिक वाला डिब्बा तस्वीर से: PDF में ✓ अक्षर अपने पीछे डिब्बे की लाइन मिटा देता है
@@ -49,7 +51,7 @@ export function sopPaper(key, fs = 13, { report = null, name = '', date = '', ta
 <table><tr><td style="width:46%">नाम: <b>${esc(name)}</b></td><td style="width:32%">तारीख़: <b>${dmy(day)}</b>${day ? ` ${dayName(day)}` : ''}</td><td>${full ? `जमा: <b>${report.status === 'submitted' ? at(report.submittedAt) : 'अधूरी'}</b>` : 'समय:'}</td></tr></table>
 <table style="margin-top:.6em"><tr>${list('दिन की शुरुआत', ck.open)}${list('दिन का अंत', ck.close)}</tr></table>
 <table style="margin-top:.6em"><colgroup><col style="width:5%"><col style="width:37%"><col style="width:19%"><col></colgroup><tr><th>क्र.</th><th>काम</th><th>आज का आँकड़ा</th><th>टिप्पणी या कारण</th></tr>${rows}</table>
-<div style="border:1px solid #6b7280;margin-top:.6em;padding:.4em .6em;flex:1;min-height:${full ? 40 : 90}px"><b>आज का पूरा काम, ख़ास बात या समस्या</b><div>${esc(d.extra?.work)}</div></div>
+<div style="border:1px solid #6b7280;margin-top:.6em;padding:.4em .6em;flex:1;min-height:${full ? 40 : 90}px"><b>आज का पूरा काम, ख़ास बात या समस्या</b><div>${esc(d.extra?.work)}</div>${more(d)}</div>
 ${full && (report.smCheck || report.review) ? `<table style="margin-top:.6em">${report.smCheck ? `<tr><td style="width:30%">सर्विस मैनेजर की जाँच</td><td><b>${esc(report.smCheck.by)}</b> ${esc(report.smCheck.note)}</td></tr>` : ''}${report.review ? `<tr><td style="width:30%">मालिक की समीक्षा</td><td><b>${report.review.rating ? `${report.review.rating}/5` : 'जाँची'}</b> ${esc(report.review.note)}</td></tr>` : ''}</table>` : ''}
 ${sign('कर्मचारी के हस्ताक्षर', ...(key === 'mechanic' ? ['सर्विस मैनेजर'] : []), 'मालिक के हस्ताक्षर')}`);
 }
@@ -64,11 +66,28 @@ export function teamPaper(day, fs = 12) {
     const grid = []; for (let i = 0; i < nums.length; i += 4) { const g = nums.slice(i, i + 4); grid.push(`<tr>${g.map(cell).join('')}${'<td></td>'.repeat(4 - g.length)}</tr>`); }
     const done = s.tasks.filter(t => t.status === 'completed'), left = s.tasks.filter(t => t.status !== 'completed'), ok = r?.status === 'submitted';
     return `<div style="border:1px solid #6b7280;margin-top:.6em"><div style="background:#eef2f7;padding:.3em .6em;display:flex;justify-content:space-between;gap:8px"><span><b>${esc(s.name)}</b> &nbsp;${esc(ROLES[k]?.label || s.position)}</span><span>${a?.in ? `आए ${esc(String(a.in).slice(0, 5))}${a.out ? `, गए ${esc(String(a.out).slice(0, 5))}` : ''}${a.late ? ' (देर)' : ''}` : 'हाज़िरी नहीं'} &nbsp; <b style="color:${ok ? '#166534' : '#b91c1c'}">${ok ? `रिपोर्ट जमा ${at(r.submittedAt)}` : r ? 'रिपोर्ट अधूरी' : 'रिपोर्ट नहीं भरी'}</b></span></div>
-${grid.length ? `<table>${grid.join('')}</table>` : ''}<div style="padding:.3em .6em">${text.map(i => `<div><span class="s">${esc(i.l)}:</span> ${esc(d.items[i.k].v)}</div>`).join('')}${d.extra?.work ? `<div><b>काम:</b> ${esc(d.extra.work)}</div>` : ''}${r ? `<div>चेकलिस्ट <b>${all.length - not.length}/${all.length}</b>${not.length ? ` <span style="color:#b91c1c">नहीं हुआ: ${not.map(c => esc(c.l.split(/[;,]/)[0])).join(', ')}</span>` : ''}</div>` : ''}${s.tasks.length ? `<div>दिए हुए काम: <b>${done.length} पूरे</b>${left.length ? `, <span style="color:#b91c1c">बाक़ी: ${left.map(t => esc(t.title)).join(', ')}</span>` : ''}</div>` : ''}${s.feedback.map(x => `<div>बात: ${esc(x.text)}</div>`).join('')}</div></div>`;
+${grid.length ? `<table>${grid.join('')}</table>` : ''}<div style="padding:.3em .6em">${text.map(i => `<div><span class="s">${esc(i.l)}:</span> ${esc(d.items[i.k].v)}</div>`).join('')}${d.extra?.work ? `<div><b>काम:</b> ${esc(d.extra.work)}</div>` : ''}${more(d)}${r ? `<div>चेकलिस्ट <b>${all.length - not.length}/${all.length}</b>${not.length ? ` <span style="color:#b91c1c">नहीं हुआ: ${not.map(c => esc(c.l.split(/[;,]/)[0])).join(', ')}</span>` : ''}</div>` : ''}${s.tasks.length ? `<div>दिए हुए काम: <b>${done.length} पूरे</b>${left.length ? `, <span style="color:#b91c1c">बाक़ी: ${left.map(t => esc(t.title)).join(', ')}</span>` : ''}</div>` : ''}${s.feedback.map(x => `<div>बात: ${esc(x.text)}</div>`).join('')}</div></div>`;
   };
   return page('VP_Honda_Team', fs, `${head('पूरी टीम का दिन', `${dmy(day.date)} ${dayName(day.date)}`)}
 <table><tr><td>कर्मचारी: <b>${T.length}</b></td><td>हाज़िर: <b>${here.length}</b></td><td>रिपोर्ट जमा: <b>${sent.length}</b></td><td>रिपोर्ट बाक़ी: <b>${T.length - sent.length}</b></td></tr></table>
 ${T.map(one).join('')}<div style="flex:1"></div>${sign('मालिक के हस्ताक्षर')}`);
+}
+
+/** 🏆 एक कर्मचारी का महीना, एक पन्ने पर. x = GET /api/sop/score/one */
+export function monthPaper(x, fs = 13) {
+  const f = FORMS[x.role], it = k => f?.items.find(i => i.k === k) || { l: k }, v = (k, n) => (it(k).t === 'money' ? money(n) : Number(n || 0).toLocaleString('en-IN')), M = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'], mon = `${M[+x.m.slice(5) - 1]} ${x.m.slice(0, 4)}`;
+  const A = { in: ['आए', '#dcfce7'], late: ['देर', '#ffedd5'], no: ['नहीं', '#fee2e2'], leave: ['छुट्टी', '#fce7f3'], sun: ['रवि', '#f1f5f9'] }, R = { ok: 'फ़ॉर्म ✔', late: 'देर से भरा', miss: 'नहीं भरा', half: 'अधूरा' }, PN = { target: 'टारगेट', report: 'रोज़ का फ़ॉर्म', att: 'हाज़िरी और समय', beh: 'व्यवहार', task: 'दिए हुए काम' };
+  const pad = (new Date(`${x.m}-01T12:00:00`).getDay() + 6) % 7, cells = [...Array(pad).fill(null), ...x.days], weeks = []; for (let i = 0; i < cells.length; i += 7) weeks.push([...cells.slice(i, i + 7), ...Array(7).fill(null)].slice(0, 7));
+  const sums = Object.entries(x.sums || {}).filter(([k, n]) => n && ['num', 'money'].includes(it(k).t)), grid = []; for (let i = 0; i < sums.length; i += 3) grid.push(sums.slice(i, i + 3));
+  return page('VP_Honda_Mahina', fs, `${head('महीने की रिपोर्ट', mon)}
+<table><tr><td style="width:40%">नाम: <b>${esc(x.name)}</b></td><td>पद: <b>${esc(ROLES[x.role]?.label || x.position)}</b></td><td style="background:#eef2f7">रिज़ल्ट: <b style="font-size:1.2em">${x.score === null ? 'अभी नहीं बना' : `${x.score}/100, ${esc(x.grade.t)}`}</b></td></tr></table>
+<div class="h">अंक कहाँ से मिले</div><table><tr>${Object.keys(x.max).map(k => `<td><div class="s">${PN[k]}</div><b>${x.parts[k] === null ? 'गिना नहीं' : `${x.parts[k]} / ${x.max[k]}`}</b></td>`).join('')}<td><div class="s">चेतावनी ${x.warn.n}</div><b>${x.minus ? `-${x.minus}` : '0'}</b></td></tr></table>
+<div class="h">महीने का टारगेट${x.target.p !== null ? `: ${x.target.p}% हुआ` : ''}</div>${x.target.rows.length || x.target.free.length ? `<table><tr><th style="width:46%">काम</th><th>टारगेट</th><th>हुआ</th><th>कितना</th></tr>${x.target.rows.map(r => `<tr><td>${esc(monthLabel(it(r.k).l))}</td><td>${v(r.k, r.n)}</td><td><b>${v(r.k, r.done)}</b></td><td><b>${r.p}%</b></td></tr>`).join('')}${x.target.free.map(r => `<tr><td colspan="2">${esc(r.l)}</td><td colspan="2"><b>${r.st ? YN[r.st][1] : 'बाक़ी'}</b></td></tr>`).join('')}</table>` : '<div style="padding:.4em .6em;border:1px solid #6b7280">टारगेट नहीं लिखा।</div>'}
+<div class="h">हर दिन: ${x.n.here} दिन आए, ${x.n.late} दिन देर से, ${x.n.good} दिन फ़ॉर्म समय पर</div><table><tr>${['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि', 'रवि'].map(d => `<th style="text-align:center">${d}</th>`).join('')}</tr>${weeks.map(w => `<tr>${w.map(d => (d ? `<td style="background:${A[d.a]?.[1] || '#fff'};padding:.2em .35em"><b>${+d.d.slice(8)}</b> ${A[d.a]?.[0] || ''}<div class="s">${R[d.r] || '&nbsp;'}</div></td>` : '<td></td>')).join('')}</tr>`).join('')}</table>
+${grid.length ? `<div class="h">महीने भर में किया काम</div><table>${grid.map(g => `<tr>${g.map(([k, n]) => `<td><span class="s">${esc(monthLabel(it(k).l))}</span> <b>${v(k, n)}</b></td>`).join('')}${'<td></td>'.repeat(3 - g.length)}</tr>`).join('')}</table>` : ''}
+${x.warn.list.length ? `<div style="margin-top:.6em"><b>चेतावनी:</b> ${x.warn.list.map(w => `${dmy(w.d)} ${w.k === 'miss' ? 'फ़ॉर्म नहीं भरा' : 'देर से भरा'}${w.off ? ' (माफ़)' : ''}`).join(', ')}</div>` : ''}
+${x.beh.v || x.beh.note ? `<div style="margin-top:.6em"><b>मालिक की राय:</b> ${x.beh.v ? `व्यवहार ${x.beh.v}/5. ` : ''}${esc(x.beh.note)}</div>` : ''}
+${x.pay.given.length ? `<div style="margin-top:.6em"><b>इनाम मिला:</b> ${x.pay.given.map(g => `${g.type === 'bonus' ? 'बोनस' : 'इंसेंटिव'} ${money(g.v)}`).join(', ')}</div>` : ''}<div style="flex:1"></div>${sign('कर्मचारी के हस्ताक्षर', 'मालिक के हस्ताक्षर')}`);
 }
 
 /** 🏍️ ग्राहक फ़ॉर्म. c = GET /api/entry/sale/:id */

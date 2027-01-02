@@ -54,6 +54,8 @@ export const MENU = [
     { icon: '🤝', label: 'सुराना पोर्टल', sub: 'Statement का मिलान', path: '/surana', own: 1 }] },
   { id: 'team', icon: '👔', label: 'स्टाफ़', color: '#7e22ce', items: [
     { icon: '📋', label: 'आज का काम', sub: 'किसे क्या करना है', path: '/dashboard?brief=1' },
+    { icon: '🏆', label: 'स्टाफ़ का रिज़ल्ट', sub: 'टारगेट, अंक, इंसेंटिव', path: '/sop?tab=result', own: 1 },
+    { icon: '🎯', label: 'मेरा टारगेट', sub: 'अंक, चेतावनी, इनाम', path: '/sop?tab=month', mine: 1 },
     { icon: '📘', label: 'SOP, रिपोर्ट', sub: 'दिन का काम और नियम', path: '/sop' },
     { icon: '👔', label: 'स्टाफ़', sub: 'हाज़िरी, काम, login', path: '/staff-management' },
     { icon: '🌴', label: 'छुट्टी', sub: 'आवेदन, मंज़ूरी', path: '/leave' },
@@ -71,7 +73,7 @@ export const MENU = [
     { icon: '❓', label: 'मदद, गाइड', sub: 'ऐप कैसे चलाएँ', path: '/help' }] },
 ];
 /** इस login को दिखने वाला मेनू */
-export const menuFor = (user, ok) => (['admin', 'staff'].includes(user?.role) ? MENU.map(g => ({ ...g, items: g.items.filter(i => (!i.own || user.role === 'admin') && ok(i.path)) })).filter(g => g.items.length) : []);
+export const menuFor = (user, ok) => (['admin', 'staff'].includes(user?.role) ? MENU.map(g => ({ ...g, items: g.items.filter(i => (!i.own || user.role === 'admin') && (!i.mine || user.role === 'staff') && ok(i.path)) })).filter(g => g.items.length) : []);
 /** अभी कौन सा पन्ना खुला है: पहले पूरा पता, फिर बिना ?… वाला */
 export function whereAt(groups, loc) {
   const full = loc.pathname + loc.search, q = new URLSearchParams(loc.search), all = groups.flatMap(g => g.items.map(i => ({ g, i })));

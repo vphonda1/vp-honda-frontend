@@ -15,6 +15,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 import { api } from './apiConfig';
 import { mergeInvoices, cacheInvoices } from './invoiceKey';
+import { dmsBill } from './dmsInvoice';      // 🆕 Honda के नए रूप वाला bill (MP01AI02…)
 
 /** PDF पढ़ने के तरीके का नंबर — बढ़ाने पर पुराने तरीके से पढ़े bill दोबारा import पर सुधरते हैं */
 const PARSER_V = 4;      // 4 = Engine Oil / Washing की छूटी पंक्तियाँ, गाड़ी का पूरा नंबर और model सही (असली bill से मिलाकर)
@@ -174,7 +175,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
   const flat = text.replace(/\n/g,' ').replace(/\s+/g,' ');
   const seenType = detectType(flat);
   const type = seenType || button;
-  const warnings = [];
+  const warnings = [], dms = type === 'service' ? dmsBill(layout) : null;      // 🆕
 
   const find = (patterns, fb='') => {
     for (const p of patterns) {
@@ -261,7 +262,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     /Total\s*Parts\s*Amount[^₹]*[₹]\s*([\d,]+\.\d{2})/i,
     /₹\s*([\d,]+\.\d{2})\s*Total\s*Labour/i,
   ]);
-  const pdfTotal = parseFloat((rawTotal||'0').replace(/,/g,'')) || 0;
+  const pdfTotal = dms?.total || parseFloat((rawTotal||'0').replace(/,/g,'')) || 0;
 
   // fallbackTotal removed — unreliable
 
@@ -286,7 +287,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     '08233-2MA-F1LG1': 'ENGINE OIL ILIN 900ML 5W30MA',
     '08233-2MAF1LG1':  'ENGINE OIL ILIN 900ML 5W30MA',
     '08233-2MB-F0LG1': 'ENGINE OIL 600ML 5W30MA',
-    '15412-K0N-D01':   'FILTER COMP ENGINE OIL',
+    '15412-K0N-D01':   'FILTER COMP ENGINE OIL', '15412-K0N-D00': 'FILTER COMP ENGINE OIL',
     '15412-K0N-DO1':   'FILTER COMP ENGINE OIL',
     '17220-K0N-D00':   'ELEMENT COMP AIR CLEANER',
     '17220-K0N-D0C':   'ELEMENT COMP AIR CLEANER',
@@ -445,10 +446,10 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
   // PRIMARY: पहले काग़ज़ की जगह देखकर, फिर text से. हर पंक्ति का गणित जाँचा जाता है.
   // ⚠️ एक ही part दो पंक्तियों में हो तो दोनों रखो — पहले दूसरी छूट जाती थी, इसलिए गिनती कम आती थी
   if (type !== 'vehicle') {
-    const fromLayout = partRows = rowsFromLayout(layout), fromText = fromLayout.length ? [] : rowsFromText(rawText);
+    const fromLayout = partRows = dms ? dms.rows : rowsFromLayout(layout), fromText = fromLayout.length || dms ? [] : rowsFromText(rawText);
     for (const r of [...fromLayout, ...fromText]) {
       if (NOISE.test(r.partNo)) continue;
-      const known = r.description || findDescription(r.partNo);
+      const known = (dms && !r.work && DESC_MAP[r.partNo]) || r.description || findDescription(r.partNo);      // नए रूप में नाम बीच से टूटा छपता है: जाना-पहचाना part हो तो पूरा नाम
       items.push({ srNo: items.length + 1, partNo: r.partNo, description: known, hsn: r.hsn, hsnCode: r.hsn, mrp: r.mrp, unitPrice: r.unitPrice,
         quantity: r.quantity, qty: r.quantity, total: r.taxable, taxableAmount: r.taxable, discPct: r.discPct, discount: r.discPct, discAmt: r.discAmt });
     }
@@ -593,7 +594,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     // PDF has both — use directly
     finalTotal = pdfTotal;
     gstAmount  = taxAmount;
-    subtotal   = finalTotal - gstAmount;
+    subtotal   = dms && itemsTotal > 0 ? Math.round(itemsTotal * 100) / 100 : finalTotal - gstAmount;      // 🆕 नए bill में पैसे पूरे किए हुए हैं (1132.82 → 1133)
   } else if (effectiveTotal > 0) {
     // PDF has total but no tax line — back-calculate from per-item GST
     finalTotal = pdfTotal;
@@ -632,6 +633,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     else if (printed > 0 && Math.min(Math.abs(printed - withGst), Math.abs(printed - itemsTotal), Math.abs(printed + labour - withGst)) > 1.5) warnings.push(`parts का जोड़ ₹${withGst.toFixed(2)}, bill में ₹${printed.toFixed(2)} — bill खोलकर मिलाएँ`);
     else if (partRows?.missed) warnings.push(`${partRows.missed} पंक्ति नहीं पढ़ी गई — bill खोलकर मिलाएँ`);
   }
+  if (dms?.bad) warnings.push(`${dms.bad} पंक्ति का हिसाब नहीं मिला, bill खोलकर मिलाएँ`);      // 🆕
   if (!(finalTotal > 0)) warnings.push('रक़म नहीं पढ़ी गई');
 
   // गाड़ी वाले bill की तालिका:  Model | Variant | Color | HSN | Chassis No | Engine No.  मॉडल दो लाइन में टूटता है ("ACTIVA DLX-" / "OBD2B"),
@@ -690,7 +692,7 @@ export const parseVPHondaInvoice = (rawText, filename, cells = [], button = 'ser
     serviceNumber: serviceNumber ? parseInt(serviceNumber) : null,
     items,                                   // (पहले यही सूची 'parts' नाम से दोबारा भी सेव होती थी — जगह दुगनी)
     ...(type === 'service' ? { partsOk: !warnings.some(w => /^parts|पंक्ति/.test(w)) } : {}),
-    ...extra, ...(color ? { color } : {}), ...(fatherName ? { fatherName: fatherName.trim() } : {}),
+    ...extra, ...(color ? { color } : {}), ...(fatherName ? { fatherName: fatherName.trim() } : {}), ...(dms ? dms.head : {}),      // 🆕 नया रूप: पता, रंग, कब-कहाँ से ली, अगली सर्विस भी
     totals: {
       subtotal,
       gstRate,
