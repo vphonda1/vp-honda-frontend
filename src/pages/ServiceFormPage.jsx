@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, apiPost } from '../utils/apiConfig';
 import BillActions from '../components/BillActions';
+import InviteSheet from '../components/InviteSheet';      // 🆕 📱
 import { WORK, NTH } from '../utils/serviceWork';
 import { C, btn, card, fld, grid2, chip, rs, num, today, fmt, daysAgo, Page, topBtn, Section, F, Money, Seg, Err, linkBtn, goField, goTop, useFormNav, useFormQuery, draft, newId } from '../components/EntryKit';
 
@@ -28,7 +29,7 @@ export default function ServiceFormPage({ user }) {
   const [err, setErr] = useState('');
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(null);
+  const [done, setDone] = useState(null), [inv, setInv] = useState(false);
   const [staff, setStaff] = useState([]);
   const [recent, setRecent] = useState([]);
   const set = o => { setF(x => ({ ...x, ...o })); if (bad && bad in o) { setBad(''); setErr(''); } };
@@ -111,8 +112,10 @@ export default function ServiceFormPage({ user }) {
           {[[`${e.n ? `${NTH[e.n - 1]} सर्विस` : 'सर्विस'} · ${Number(e.km).toLocaleString('en-IN')} KM`, 'ग्राहक के सर्विस record में'], done.nextDue && e.n ? [`अगली सर्विस ${fmt(done.nextDue)}${done.nextKm ? ` या ${Number(done.nextKm).toLocaleString('en-IN')} KM` : ''}`, 'रिमाइंडर अपने-आप आएगा'] : null, e.billNo ? [`bill ${e.billNo} · ${rs(e.total)}`, 'पार्ट्स stock से घट गए'] : null, done.due > 0 ? [`बाक़ी ${rs(done.due)}`, 'Payments और रिमाइंडर में'] : null].filter(Boolean)
             .map(([a, b]) => <div key={a} style={{ borderTop: `1px dashed ${C.line}`, padding: '7px 0', fontSize: 14 }}>✅ <b>{a}</b><div style={{ fontSize: 12.5, color: C.sub, paddingLeft: 24 }}>{b}</div></div>)}
           {done.billId && <div style={{ marginTop: 10 }}><BillActions bill={done.billId} /></div>}
+          {inv && <InviteSheet p={String(done.phone).replace(/\D/g, '').slice(-10)} n={e.name} close={() => setInv(false)} />}
           <div style={{ ...grid2, marginTop: 10 }}>
             <button onClick={fresh} style={btn(C.green)}>➕ एक और सर्विस</button>
+            <button onClick={() => setInv(true)} style={btn('#c8102e')}>📱 ऐप का link भेजें</button>
             <a href={`https://wa.me/91${String(done.phone).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" style={{ ...btn('#25D366'), textAlign: 'center', textDecoration: 'none' }}>💬 सर्विस का संदेश</a>
             {done.billId && <button onClick={() => navigate(`/invoice/${done.billId}`)} style={btn(C.navy)}>🧾 bill देखें</button>}
           </div>

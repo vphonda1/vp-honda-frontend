@@ -16,23 +16,25 @@ import BottomSheet from '../components/BottomSheet';
 import LockBox from '../components/LockBox';      // 🆕 🔓 ताला हटाना
 import SmsBox from '../components/SmsBox';      // 🆕 code का SMS: चालू है या क्यों नहीं
 import InviteSheet, { wa } from '../components/InviteSheet';
+import ShareApp from '../components/ShareApp';      // 🆕 📤
+import CustJoined from '../components/CustJoined';      // 🆕 नए ग्राहक
 
 const ST = { new: ['नया', BAD], doing: ['देख रहे हैं', '#b45309'], done: ['पूरा', GOOD] }, act = { ...btn('#fff', C.ink, C.line), padding: '9px 12px', fontSize: 13.5, textDecoration: 'none' };
 const when = t => { const m = Math.round((Date.now() - Date.parse(t)) / 6e4); return !Number.isFinite(m) ? '' : m < 1 ? 'अभी' : m < 60 ? `${m} मिनट पहले` : m < 1440 ? `${Math.round(m / 60)} घंटे पहले` : m < 10080 ? `${Math.round(m / 1440)} दिन पहले` : fmt(new Date(t).toISOString().slice(0, 10)); };
 
 const REV = [['', ''], ['⭐ दिखाने की इजाज़त है', '#b45309'], ['⭐ showroom पेज पर दिख रही है', GOOD]];
 export default function CustAppPage() {
-  const [sp, setSp] = useSearchParams(), tab = sp.get('tab') || '', id = sp.get('id') || '', owner = isOwner(), [d, setD] = useState(null), [err, setErr] = useState(''), [k, setK] = useState('open'), [mine, setMine] = useState(null), [q, setQ] = useState(''), [inv, setInv] = useState(false), [open, setOpen] = useState('');
+  const [sp, setSp] = useSearchParams(), tab = sp.get('tab') || '', id = sp.get('id') || '', owner = isOwner(), [d, setD] = useState(null), [err, setErr] = useState(''), [k, setK] = useState('open'), [mine, setMine] = useState(null), [q, setQ] = useState(''), [inv, setInv] = useState(false), [open, setOpen] = useState(''), [qr, setQr] = useState(sp.get('qr') === '1');
   useEffect(() => { if (id) { setSp(tab ? { tab } : {}, { replace: true }); setOpen(id); } }, [id]);      // eslint-disable-line react-hooks/exhaustive-deps -- पता पहले साफ़, फिर खिड़की: Back दबाने पर वही दोबारा न खुले
   const load = useCallback(() => apiFetch('/api/cust/desk').then(x => { setD(x); setErr(''); return true; }).catch(e => { setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। 2–3 मिनट बाद देखें।' : e.message); return false; }), []);
   useEffect(() => { load(); return visibleInterval(load, 45000); }, [load]);
   const go = o => setSp(o), s = q.trim().toLowerCase(), R = d?.rows || [], todo = R.filter(x => x.new > 0), kinds = d?.kinds || {};
   const DP = d?.depts || {}, my = Object.keys(DP).filter(x => DP[x].me), onlyMine = mine ?? (!owner && my.length > 0);      // 🆕 🧭 स्टाफ़ को पहले अपना काम
   const list = R.filter(x => (!onlyMine || my.includes(x.dept)) && (k === 'open' ? x.st !== 'done' || x.new > 0 : k === 'all' ? true : x.k === k) && (!s || `${x.n} ${x.p} ${x.say} ${x.car}`.toLowerCase().includes(s))).sort((a, b) => (b.new > 0) - (a.new > 0) || (a.st === 'done') - (b.st === 'done') || Date.parse(b.last) - Date.parse(a.last));
-  return <Page icon="📱" title="ग्राहक ऐप" sub="बुकिंग, शिकायत, चैट और वीडियो कॉल" color="#c8102e" right={<><button type="button" onClick={() => setInv(true)} style={{ ...topBtn, background: '#16a34a' }}>📤 ऐप का link भेजें</button><button type="button" onClick={load} style={topBtn}>🔄</button></>}>
+  return <Page icon="📱" title="ग्राहक ऐप" sub="बुकिंग, शिकायत, चैट और वीडियो कॉल" color="#c8102e" right={<><button type="button" onClick={() => setQr(true)} style={{ ...topBtn, background: '#0f172a' }}>📱 QR</button><button type="button" onClick={() => setInv(true)} style={{ ...topBtn, background: '#16a34a' }}>📤 ऐप का link भेजें</button><button type="button" onClick={load} style={topBtn}>🔄</button></>}>
     <Err>{err}</Err>
-    <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginRight: 56, paddingBottom: 6, marginBottom: 6 }}>{[['', `💬 बातें${todo.length ? ` (${todo.length})` : ''}`], ['code', `🔢 code भेजें${d?.codes.length ? ` (${d.codes.length})` : ''}`], ...(owner ? [['who', '👥 कौन जुड़ा'], ['news', '📢 सूचना भेजें']] : [])].map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(t ? { tab: t } : {})} style={{ ...chip(tab === t), whiteSpace: 'nowrap' }}>{l}</button>)}</div>
-    {!d ? !err && <div style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ आ रहा है…</div> : tab === 'code' ? <>{owner && <LockBox />}<Codes l={d.codes} load={load} />{owner && <SmsBox />}</> : tab === 'who' && owner ? <Who /> : tab === 'news' && owner ? <News acc={d.acc} push={d.push} /> : <>
+    <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginRight: 56, paddingBottom: 6, marginBottom: 6 }}>{[['', `💬 बातें${todo.length ? ` (${todo.length})` : ''}`], ['new', '🆕 नए ग्राहक'], ['code', `🔢 code भेजें${d?.codes.length ? ` (${d.codes.length})` : ''}`], ...(owner ? [['who', '👥 कौन जुड़ा'], ['news', '📢 सूचना भेजें']] : [])].map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(t ? { tab: t } : {})} style={{ ...chip(tab === t), whiteSpace: 'nowrap' }}>{l}</button>)}</div>
+    {!d ? !err && <div style={{ ...card, textAlign: 'center', padding: 28, color: C.sub }}>⏳ आ रहा है…</div> : tab === 'code' ? <>{owner && <LockBox />}<Codes l={d.codes} load={load} />{owner && <SmsBox />}</> : tab === 'new' ? <CustJoined /> : tab === 'who' && owner ? <Who /> : tab === 'news' && owner ? <News acc={d.acc} push={d.push} /> : <>
       <div style={{ marginRight: 56 }}><Grid min={92}><Stat l="जवाब बाक़ी" v={todo.length} tone={todo.length ? BAD : GOOD} /><Stat l="ऐप चला रहे" v={d.acc} sub={`${d.push} की सूचना चालू`} tone={BLUE} /><Stat l="राय" v={d.nStars ? `⭐ ${d.avg}` : '—'} sub={d.nStars ? `${d.nStars} ने दी` : 'अभी किसी ने नहीं'} /></Grid></div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{[['open', 'चालू'], ...Object.entries(kinds).filter(([x]) => R.some(r => r.k === x)).map(([x, [i, t]]) => [x, `${i} ${t}`]), ['all', 'सब']].map(([x, l]) => <button key={x} type="button" aria-pressed={k === x} onClick={() => setK(x)} style={chip(k === x)}>{l}</button>)}</div>
       {!owner && my.length > 0 && <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>{[[true, `👤 मेरा काम: ${my.map(x => DP[x].n).join(', ')}`], [false, 'सबकी बातें']].map(([v, l]) => <button key={l} type="button" aria-pressed={onlyMine === v} onClick={() => setMine(v)} style={chip(onlyMine === v)}>{l}</button>)}</div>}
@@ -44,7 +46,7 @@ export default function CustAppPage() {
         <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13.5 }}><span style={{ color: C.sub, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.w === 's' ? 'आप: ' : ''}{x.say}</span><b style={{ color: x.new ? BAD : ST[x.st]?.[1], whiteSpace: 'nowrap' }}>{x.new ? `${x.new} नया` : ST[x.st]?.[0]}</b></span>
         {(DP[x.dept] || x.show > 0) && <span style={{ ...small, display: 'block', marginTop: 3, fontWeight: 700 }}>{[DP[x.dept] && `${DP[x.dept].i} ${DP[x.dept].n}: ${DP[x.dept].who.join(', ') || 'मालिक'}`, REV[x.show]?.[0]].filter(Boolean).join(' · ')}</span>}</button>)}
     </>}
-    {open && <Thread id={open} dp={DP} owner={owner} close={() => { setOpen(''); load(); }} />}{inv && <AskWho close={() => setInv(false)} />}
+    {open && <Thread id={open} dp={DP} owner={owner} close={() => { setOpen(''); load(); }} />}{inv && <AskWho close={() => setInv(false)} />}{qr && <BottomSheet title="📱 ग्राहक ऐप का QR और link" close={() => setQr(false)}><ShareApp staff /></BottomSheet>}
   </Page>;
 }
 

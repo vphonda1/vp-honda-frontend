@@ -17,7 +17,7 @@ import { C, btn, card, chip, fld, BAD, GOOD, small, None } from '../components/D
 import { Space, Speed } from '../components/SpaceSpeed';
 
 import SendNow from '../components/ReminderPushButton';
-import { appVer } from '../utils/rightHome';
+import { appVer, HOME } from '../utils/rightHome';
 
 const ReminderHealth = lazy(() => import('../components/ReminderHealth'));
 // 🆕 ऐप की अपनी ख़राबी और दुकान के बाक़ी काम अलग-अलग: दूसरे वाले ऐप की गड़बड़ी नहीं हैं
@@ -29,10 +29,15 @@ const getLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'nu
 const lsMB = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch { /* */ } return n / 1048576; };
 
 /** इस फ़ोन की अपनी जाँच (सर्वर इसे नहीं देख सकता) */
-async function phoneCheck(serverAt, ms) {
+async function phoneCheck(serverAt, ms, { took = 0, up = 0 } = {}) {
   const out = [], good = [], add = (lv, ic, t, why, fix, more = {}) => out.push({ a: 'here', k: `here:${t}`, lv, ic, t, why, fix, ...more });
   const skew = Math.abs(Date.now() - serverAt) / 60000; if (skew > 6 && ms < 20000) add(2, '🕒', `इस फ़ोन की घड़ी ${Math.round(skew)} मिनट ग़लत है`, 'हाज़िरी और रिमाइंडर का समय ग़लत दिख सकता है।', ['फ़ोन की Settings → Date & time → "Automatic" चालू करें।']); else good.push({ a: 'here', t: 'फ़ोन की घड़ी सही है' });
-  if (ms > 15000) add(3, '🐢', `सर्वर ने ${Math.round(ms / 1000)} सेकंड में जवाब दिया`, 'सुबह पहली बार सर्वर जागने में आधा मिनट लगता है। दिन में बार-बार हो तो internet या सर्वर धीमा है।', ['एक मिनट बाद 🔄 दबाएँ।', 'फिर भी धीमा हो तो Wi-Fi / mobile data बदलकर देखें।']); else good.push({ a: 'here', t: `सर्वर ${(ms / 1000).toFixed(1)} सेकंड में जवाब दे रहा है` });
+  // 🆕 देर का असली कारण: सर्वर सोया था, जाँच ही लंबी थी, या internet धीमा है. सिर्फ़ आख़िरी वाला गड़बड़ी है
+  const s = v => Math.round(v / 1000), way = ms - took;
+  if (ms > 15000 && up * 1000 < ms + 15000) good.push({ a: 'here', t: `सर्वर सो रहा था, जागने और जाँच में ${s(ms)} सेकंड लगे। अब तेज़ चलेगा` });
+  else if (way > 8000) add(3, '🐢', `इस फ़ोन तक जवाब आने में ${s(way)} सेकंड लगे`, 'सर्वर जागा हुआ था और अपना काम कर चुका था, इसलिए देर internet की है।', ['Wi-Fi / mobile data बदलकर 🔄 दबाएँ।']);
+  else if (ms > 15000) good.push({ a: 'here', t: `पूरी जाँच में ${s(ms)} सेकंड लगे, क्योंकि सारे bill और खाते पढ़े गए। बाक़ी पेज पर इसका असर नहीं` });
+  else good.push({ a: 'here', t: `सर्वर ${(ms / 1000).toFixed(1)} सेकंड में जवाब दे रहा है` });
   const p = 'Notification' in window ? Notification.permission : 'none';
   if (p === 'denied') add(1, '🔕', 'इस फ़ोन में notification बंद है', 'सर्विस, पैसे और बीमा की याद इस फ़ोन पर नहीं आएगी।', ['Browser में पता लिखने की जगह के पास 🔒 दबाएँ → Permissions → Notifications → Allow।', 'ऐप install किया हो तो फ़ोन की Settings → Apps → VP Honda → Notifications चालू करें।']);
   else if (p === 'default') add(2, '🔔', 'इस फ़ोन पर notification चालू नहीं किया', 'बिना इसके याद नहीं आएगी।', ['सेटिंग्स → "इस फ़ोन पर रिमाइंडर" में चालू करें।'], { to: '/reports?tab=set&open=notif', btn: 'चालू करें' }); else if (p === 'granted') good.push({ a: 'here', t: 'इस फ़ोन पर notification चालू है' });
@@ -41,6 +46,9 @@ async function phoneCheck(serverAt, ms) {
   if (mine.length) { try { const db = await apiFetch('/api/invoices?lite=1'), n = mergeInvoices(db, mine).length - mergeInvoices(db, []).length; if (n > 0) add(1, '📴', `${n} bill सिर्फ़ इस फ़ोन में अटके हैं`, 'internet न होने पर बने थे और सर्वर तक नहीं पहुँचे। दूसरे फ़ोन पर नहीं दिखेंगे।', ['Invoice पेज खोलें, bill अपने-आप सर्वर पर जाने की कोशिश करेगा।', 'न जाए तो वही bill दोबारा सेव करें।'], { to: '/invoice-management', btn: 'Invoice पेज खोलें' }); else good.push({ a: 'here', t: 'कोई bill इस फ़ोन में अटका नहीं' }); } catch { /* ऊपर वाली जाँच में दिखेगा */ } }
   return { out, good };
 }
+
+/** 🆕 स्टाफ़ को: सूचना कैसे चालू करें, link के साथ */
+const waUrl = p => `https://wa.me/91${p.p}?text=${encodeURIComponent(`नमस्ते ${p.n} जी, आपके फ़ोन में VP Honda ऐप की सूचना बंद है, इसलिए ग्राहकों की याद और सुबह के काम की PDF आपको नहीं मिल रही।\n\n1. यह link Chrome में खोलें: ${HOME}/reminders?notify=1\n2. अपने login से जाएँ।\n3. ऊपर पीली पट्टी में "🔔 सूचना चालू करें" दबाएँ, फिर Allow।\n\nएक मिनट का काम है।`)}`;
 
 // ── 🩺 जाँच ──────────────────────────────────────────────────────────────────
 function Problem({ x, area, fix, busy, start }) {
@@ -59,6 +67,7 @@ function Problem({ x, area, fix, busy, start }) {
           {x.act && <button type="button" disabled={busy} onClick={() => fix(x.act)} style={{ ...btn(C.green), marginTop: 9 }}>{busy ? 'ठीक हो रहा है…' : `🔧 ${x.btn}`}</button>}
           {!x.act && x.to && <button type="button" onClick={() => nav(x.to)} style={{ ...btn(C.navy), marginTop: 9 }}>{x.btn || 'खोलें'} →</button>}
         </div>
+        {x.wa?.length > 0 && <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 9 }}>{x.wa.map(p => <a key={p.p} href={waUrl(p)} target="_blank" rel="noreferrer" style={{ ...btn('#128C7E'), textDecoration: 'none' }}>💬 {String(p.n).split(' ')[0]} को WhatsApp पर भेजें</a>)}</div>}
         {x.tech && <div style={{ ...small, marginTop: 7, fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{x.tech}{x.at ? ` · आख़िरी बार ${new Date(x.at).toLocaleString('hi-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</div>}
       </div>}
     </div>
@@ -69,7 +78,7 @@ function Check() {
   const [d, setD] = useState(null), [here, setHere] = useState({ out: [], good: [] }), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [area, setArea] = useState(''), [ok, setOk] = useState(false), [cp, setCp] = useState(false);
   const load = useCallback(async fresh => {
     setBusy(true); setErr(''); const t0 = Date.now();
-    try { const r = await apiFetch(`/api/home/health?ver=${appVer()}${fresh ? '&fresh=1' : ''}`), ms = Date.now() - t0; setD(r); setHere(await phoneCheck(r.at, ms)); }
+    try { const r = await apiFetch(`/api/home/health?ver=${appVer()}${fresh ? '&fresh=1' : ''}`), ms = Date.now() - t0; setD(r); setHere(await phoneCheck(r.at, ms, r)); }
     catch (e) { setErr(e.status === 404 ? 'सर्वर की नई फ़ाइलें अभी चालू नहीं हुईं। backend वाली फ़ाइलें GitHub पर डालें और Render का Deploy पूरा होने दें।' : e.message); }
     setBusy(false);
   }, []);
@@ -202,6 +211,7 @@ function Settings({ open, setOpen }) {
 
 // ── 🧰 औज़ार ─────────────────────────────────────────────────────────────────
 const KEEP = ['vpHondaUser', 'vpSession', 'vpAdminSession', 'vpStaffSession', 'vpAssistToken', 'vpDev', 'deletedServiceKeys', 'vp_targets', 'vph_expense_overrides'];
+const FP = /^vp(Passkey|OtpTrust)/;      // 🆕 👆 फिंगरप्रिंट चालू है, और OTP का बचा समय — सफ़ाई में न मिटे
 const BACK = [['customers', 'ग्राहक'], ['invoices', 'bill'], ['parts', 'Parts'], ['staff', 'स्टाफ़'], ['salaries', 'वेतन दिया'], ['salary-entities', 'वेतन / किराया खाते'], ['attendance', 'हाज़िरी']];
 function Tools({ user, open }) {
   const nav = useNavigate(), [m, setM] = useState(''), [busy, setBusy] = useState(''), [sv, setSv] = useState(null), black = getLS('deletedServiceKeys', []);
@@ -209,8 +219,8 @@ function Tools({ user, open }) {
   useEffect(() => { ping(); }, []);
   const fix = async (what, l) => { setBusy(what); try { setM((await apiPost('/api/home/fix', { what })).say); } catch (e) { setM(`⚠️ ${l}: ${e.message}`); } setBusy(''); };
   const back = async (k, l) => { setBusy(k); try { const r = await fetch(api(`/api/${k}`)); if (!r.ok) throw new Error(`सर्वर ने मना किया (${r.status})`); const d = await r.json(), u = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `vphonda_${k}_${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); setM(`✅ ${l}: ${d.length ?? ''} record उतर गए`); } catch (e) { setM(`⚠️ ${l}: ${e.message}`); } setBusy(''); };
-  const wipe = () => { if (!window.confirm('इस फ़ोन में रखी पुरानी copy साफ़ करें?\n\nसर्वर का data नहीं मिटता और login बना रहता है।')) return; Object.keys(localStorage).forEach(k => { if (!KEEP.includes(k)) localStorage.removeItem(k); }); try { window.caches?.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch { /* */ } setM('✅ साफ़ हो गया, ऐप दोबारा खुल रहा है…'); setTimeout(() => window.location.reload(), 900); };
-  const out = () => { if (!window.confirm('इस फ़ोन से logout करें?')) return; const d = localStorage.getItem('vpDev'); localStorage.clear(); if (d) localStorage.setItem('vpDev', d); window.location.href = '/login'; };
+  const wipe = () => { if (!window.confirm('इस फ़ोन में रखी पुरानी copy साफ़ करें?\n\nसर्वर का data नहीं मिटता और login बना रहता है।')) return; Object.keys(localStorage).forEach(k => { if (!KEEP.includes(k) && !FP.test(k)) localStorage.removeItem(k); }); try { window.caches?.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch { /* */ } setM('✅ साफ़ हो गया, ऐप दोबारा खुल रहा है…'); setTimeout(() => window.location.reload(), 900); };
+  const out = () => { if (!window.confirm('इस फ़ोन से logout करें?')) return; Object.keys(localStorage).forEach(k => { if (k !== 'vpDev' && !FP.test(k)) localStorage.removeItem(k); }); window.location.href = '/login'; };
   const B = ({ k, on, children, bg = '#fff', fg = C.ink }) => <button type="button" disabled={!!busy} onClick={on} style={{ ...btn(bg, fg, bg === '#fff' ? C.line : bg), textAlign: 'left' }}>{busy === k ? '⏳ ' : ''}{children}</button>, G = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(165px,1fr))', gap: 7, marginTop: 9 }}>{children}</div>;
   return <>
     {m && <div role="status" style={{ ...card, fontWeight: 800, color: m.startsWith('⚠️') ? BAD : GOOD }}>{m}</div>}

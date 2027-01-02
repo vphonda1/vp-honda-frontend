@@ -11,12 +11,13 @@
 //       /api/sop/day, /api/sop/ledger (काम की रिपोर्ट — मालिक की पहचान से)
 // ════════════════════════════════════════════════════════════════════════════
 import { b3, pageBg } from '../utils/ui3d';      // 🆕 3D बटन
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../utils/apiConfig';
 import { ledger, leavesOf, istToday, fmtFull, fmtMonth, rs, nextMonth, MON } from '../utils/salaryLedger';
 import { getAssistSession } from '../utils/assistantSession';
 import { tFetch, PinCard } from '../components/SopCommon';
+import { useFresh } from '../utils/pollControl';      // 🆕 🔗 कहीं और बदले तो यहाँ भी अपने-आप
 
 const C = { ink: '#0f172a', sub: '#64748b', line: '#e2e8f0', soft: '#f8fafc', bg: '#f1f5f9', red: '#DC0000', green: '#16a34a', amber: '#c2410c', blue: '#2563eb', navy: '#1e1b4b', purple: '#7c3aed' };
 const btn = (bg, fg = '#fff', bd) => ({ ...b3(bg), color: fg, border: `1px solid ${bd || bg}`, borderRadius: 10, padding: '8px 12px', fontSize: 13, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 });
@@ -60,6 +61,7 @@ export default function AttendanceDashboardPage() {
   const [mk, setMk] = useState(today.slice(0, 7));
   const [who, setWho] = useState('');
 
+  const loaded = useRef(false);
   const load = useCallback(async () => {
     setErr('');
     const j = async (p, def) => { try { const r = await fetch(api(p)); return r.ok ? await r.json() : def; } catch { return def; } };
@@ -68,9 +70,10 @@ export default function AttendanceDashboardPage() {
       j('/api/leaves', []),                                             // 🆕 छुट्टी के आवेदन
     ]);
     if (!staff) setErr('⚠️ Server से कर्मचारी सूची नहीं मिली — internet जाँचें / थोड़ी देर बाद खोलें।');
-    setData({ staff: (staff || []).filter(s => s.active !== false), att: Array.isArray(att) ? att : [], shop: (Array.isArray(sh) ? sh[0] : sh) || {}, ents: Array.isArray(ents) ? ents : [], pays: Array.isArray(pays) ? pays : [], leaves: Array.isArray(leaves) ? leaves : [] });
+    if (staff || !loaded.current) { loaded.current = !!staff; setData({ staff: (staff || []).filter(s => s.active !== false), att: Array.isArray(att) ? att : [], shop: (Array.isArray(sh) ? sh[0] : sh) || {}, ents: Array.isArray(ents) ? ents : [], pays: Array.isArray(pays) ? pays : [], leaves: Array.isArray(leaves) ? leaves : [] }); }      // net गया तो पहले वाला ही दिखे
   }, []);
   useEffect(() => { load(); }, [load]);
+  useFresh(load);
 
   // हर चालू कर्मचारी + उसका सैलरी खाता (न हो तो Staff सूची से) + उसकी हाज़िरी (तारीख़ → record)
   const people = useMemo(() => {

@@ -1,11 +1,11 @@
 // ════════════════════════════════════════════════════════════════════════════
 // SopPage.jsx — 📘 SOP व दैनिक रिपोर्ट 🆕   (route: /sop?tab=…)
 //
-// कर्मचारी:  📋 आज की रिपोर्ट (अपने पद का फॉर्म — Excel वाला ही, online)
+// कर्मचारी:  📋 आज की रिपोर्ट (अपने पद का फॉर्म — Excel वाला ही, online) · 🆕 🎯 मेरा टारगेट, रिज़ल्ट (components/StaffMonth.jsx)
 //            📖 मेरा SOP (व्यक्तिगत पत्रक + सबके नियम + "पढ़ लिया" घोषणा)
 //            📅 कैलेंडर (बैठक हर सोमवार, स्टॉक मिलान अंतिम शनिवार)
 //            🛠️ मैकेनिक रिपोर्ट (सिर्फ़ सर्विस मैनेजर — "सर्विस मैनेजर जाँच")
-// मालिक:     👥 टीम का दिन · 📅 लेखा-जोखा · 👑 मालिक मॉनिटरिंग · 🗓️ बैठक ·
+// मालिक:     👥 टीम का दिन · 🆕 🏆 स्टाफ़ का रिज़ल्ट (components/StaffResult.jsx) · 📅 लेखा-जोखा · 👑 मालिक मॉनिटरिंग · 🗓️ बैठक ·
 //            📦 स्टॉक मिलान · ⚙️ पद व लक्ष्य   (components/SopOwner.jsx — सिर्फ़ मालिक के लिए load)
 // ════════════════════════════════════════════════════════════════════════════
 import { pageBg } from '../utils/ui3d';      // 🆕 🎨
@@ -18,7 +18,7 @@ import {
 } from '../utils/sopData';
 import { C, btn, fld, card, pill, tFetch, post, Msg, Loading, PinCard, ReportForm, ReportView } from '../components/SopCommon';
 
-const SopOwner = lazy(() => import('../components/SopOwner'));
+const SopOwner = lazy(() => import('../components/SopOwner')), StaffResult = lazy(() => import('../components/StaffResult')), MyMonth = lazy(() => import('../components/StaffMonth').then(m => ({ default: m.MyMonth })));      // 🆕 🏆 🎯
 
 export default function SopPage({ user }) {
   const [sp, setSp] = useSearchParams();
@@ -35,8 +35,8 @@ export default function SopPage({ user }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const staffTabs = [['report', '📋 आज की रिपोर्ट'], ['sop', '📖 मेरा SOP'], ['calendar', '📅 कैलेंडर'], ...(me?.role === 'service' ? [['mech', '🛠️ मैकेनिक रिपोर्ट']] : [])];
-  const ownerTabs = [['team', '👥 टीम का दिन'], ['ledger', '📅 लेखा-जोखा'], ['owner', '👑 मालिक मॉनिटरिंग'], ['meeting', '🗓️ साप्ताहिक बैठक'],
+  const staffTabs = [['report', '📋 आज की रिपोर्ट'], ['month', '🎯 मेरा टारगेट, रिज़ल्ट'], ['sop', '📖 मेरा SOP'], ['calendar', '📅 कैलेंडर'], ...(me?.role === 'service' ? [['mech', '🛠️ मैकेनिक रिपोर्ट']] : [])];
+  const ownerTabs = [['team', '👥 टीम का दिन'], ['result', '🏆 स्टाफ़ का रिज़ल्ट'], ['ledger', '📅 लेखा-जोखा'], ['owner', '👑 मालिक मॉनिटरिंग'], ['meeting', '🗓️ साप्ताहिक बैठक'],
     ['audit', '📦 स्टॉक मिलान'], ['mech', '🛠️ मैकेनिक'], ['sop', '📖 SOP'], ['calendar', '📅 कैलेंडर'], ['settings', '⚙️ पद व लक्ष्य']];
   const tabs = isOwner ? ownerTabs : staffTabs;
   const tab = tabs.some(t => t[0] === sp.get('tab')) ? sp.get('tab') : tabs[0][0];
@@ -65,10 +65,12 @@ export default function SopPage({ user }) {
             {!me ? (!err && <Loading />) : (
               <>
                 {tab === 'report' && !isOwner && <StaffReport me={me} />}
+                {tab === 'month' && !isOwner && <Suspense fallback={<Loading />}><MyMonth /></Suspense>}
+                {tab === 'result' && isOwner && <Suspense fallback={<Loading />}><StaffResult /></Suspense>}
                 {tab === 'sop' && <SopRead me={me} isOwner={isOwner} reload={load} />}
                 {tab === 'calendar' && <SopCalendar />}
                 {tab === 'mech' && <MechReports me={me} />}
-                {isOwner && !['sop', 'calendar', 'mech'].includes(tab) && (
+                {isOwner && !['sop', 'calendar', 'mech', 'result'].includes(tab) && (
                   <Suspense fallback={<Loading />}><SopOwner tab={tab} me={me} /></Suspense>
                 )}
               </>
